@@ -99,7 +99,9 @@ impl Walker<'_> {
             self.list(node, path, rect);
             return;
         }
-        self.widgets.push(self.descriptor(node, path, rect));
+        let mut descriptor=self.descriptor(node,path,rect);
+        super::research::frame(&mut descriptor);
+        self.widgets.push(descriptor);
         if self.atomic(node, path, rect, widget_index) {
             return;
         }
@@ -601,6 +603,12 @@ fn hidden(view: &ManagerView, path: &str) -> bool {
     }
     if super::diplomacy::review::hidden(view, path) {
         return true;
+    }
+    /* sci_advancescreen.cpp::displayMyWindow(from=0) hides the LDL
+     * SciAdvanceScreen.Background.CancelButton; manual entry retains Cancel.
+     */
+    if view.kind == ManagerKind::Research && path == "Background.CancelButton" {
+        return view.selections.contains_key("research-completed");
     }
     if view.kind == ManagerKind::Library && path == "SearchLabel" {
         return true;

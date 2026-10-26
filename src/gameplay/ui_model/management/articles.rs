@@ -1,6 +1,6 @@
 //! Installed article bindings, shared hyperlink rectangles and safe rule variables.
 
-use alloc::collections::BTreeMap;
+use alloc::{borrow::Cow, collections::BTreeMap};
 
 use super::{ManagementUi, ManagerIntent, ManagerKind, ManagerView, ManagerWidget, data};
 use crate::gameplay::assets::layout::LayoutNode;
@@ -48,8 +48,9 @@ pub(super) fn append_widgets(
     let Some((document, id)) = document(ui, state, view, path) else {
         return false;
     };
+    let margin=i32::try_from(inset(node)).unwrap_or(0_i32);
     let scroll = view.scroll.get(path).copied().unwrap_or(0_usize);
-    let layout = layout(ui, state, document, &id, rect, scroll, node);
+    let layout = layout(ui, state, &document, &id, rect, scroll, node);
     for (index, fragment) in layout.fragments.into_iter().enumerate() {
         let mut fields = BTreeMap::new();
         fields.insert("richtext".to_owned(), "true".to_owned());
@@ -104,8 +105,8 @@ pub(super) fn append_widgets(
             id: format!("{path}/word-{index}"),
             label: fragment.text,
             rect: MenuRect {
-                x: rect.x.saturating_add(3_i32).saturating_add(fragment.x),
-                y: rect.y.saturating_add(3_i32).saturating_add(fragment.y),
+                x: rect.x.saturating_add(margin).saturating_add(fragment.x),
+                y: rect.y.saturating_add(margin).saturating_add(fragment.y),
                 width: fragment.width,
                 height: fragment.height,
             },
@@ -128,7 +129,18 @@ pub(super) fn scroll_limit(
 ) -> Option<usize> {
     let (document, id) = document(ui, state, view, path)?;
     let node = source_node(ui, view, path)?;
-    Some(layout(ui, state, document, &id, rect, 0_usize, node).max_scroll)
+    Some(layout(ui, state, &document, &id, rect, 0_usize, node).max_scroll)
+}
+
+/* Released ui/aui_ctp2/ctp2_hypertextbox.cpp::DrawThis restores the original
+ * LDL content rectangle after painting its outside bevel. science.ldl::
+ * SciAdvanceScreen.Background.Message/GlStats start text at0,0, without3px padding.
+ * Limit this correction to the audited Research controls; other screen margins
+ * remain separate acceptance work, not a global scaling/typography change.
+ */
+/// Audited original Research has no inner margin; retain other screens unchanged.
+fn inset(node: &LayoutNode) -> u32 {
+    if node.field("research-hypertext")==Some("true") {0_u32} else {3_u32}
 }
 
 /// Centralizes font, margins and variable resolution for rendering and scrolling.
@@ -143,10 +155,11 @@ fn layout(
 ) -> LibraryLayout {
     let key = super::typography::SourceFont::from_node(node);
     let metrics = ui.font_metrics.get(&key);
+    let padding=inset(node).saturating_mul(2_u32);
     document_layout(
         document,
-        rect.width.saturating_sub(6_u32),
-        rect.height.saturating_sub(6_u32),
+        rect.width.saturating_sub(padding),
+        rect.height.saturating_sub(padding),
         metrics.map_or(ui.line_height.max(8_u32), |metrics| metrics.line_height),
         |text| {
             metrics.map_or_else(
@@ -182,9 +195,10 @@ pub(super) fn visible_lines(
                 .get(&super::typography::SourceFont::from_node(node))
         })
         .map_or(ui.line_height.max(8_u32), |metrics| metrics.line_height);
+    let padding=source_node(ui,view,path).map_or(6_u32,|node|inset(node).saturating_mul(2_u32));
     usize::try_from(
         rect.height
-            .saturating_sub(6_u32)
+            .saturating_sub(padding)
             .div_ceil(height.max(1_u32)),
     )
     .unwrap_or(1_usize)
@@ -197,7 +211,10 @@ fn document<'catalog>(
     state: &GameState,
     view: &ManagerView,
     path: &str,
-) -> Option<(&'catalog LibraryDocument, String)> {
+) -> Option<(Cow<'catalog, LibraryDocument>, String)> {
+    if view.kind == ManagerKind::Research {
+        return Some((Cow::Owned(super::research_content::document(ui,state,view,path)?), String::new()));
+    }
     let (id, section) = match view.kind {
         ManagerKind::Library => {
             let id = ui.library.current.as_ref()?.clone();
@@ -220,7 +237,7 @@ fn document<'catalog>(
                 .and_then(|art| art.summary.as_deref())
                 .and_then(|tag| ui.library.catalog.document(tag))
             {
-                return Some((document, id));
+                return Some((Cow::Borrowed(document), id));
             }
             (id, LibrarySection::Summary)
         }
@@ -228,13 +245,9 @@ fn document<'catalog>(
             super::science::description_target(view, state)?.to_owned(),
             LibrarySection::Statistics,
         ),
-        ManagerKind::Research if path == "Background.GlStats" => (
-            super::research::selected(view, state)?.to_owned(),
-            LibrarySection::Statistics,
-        ),
         _ => return None,
     };
-    Some((ui.library.catalog.article(&id)?.sections.get(&section)?, id))
+    Some((Cow::Borrowed(ui.library.catalog.article(&id)?.sections.get(&section)?), id))
 }
 
 /// Released queue-first content/Library identity; explicit left choice only without queue.

@@ -98,6 +98,7 @@ pub(super) fn apply(
             authority.session.apply_projection(*snapshot);
             movement.actors.reconcile(&before, state);
             ui.management.reconcile(state);
+            ui.management.observe_research_completion(&before,state);
             if pending {
                 state.network = NetworkStatus::Pending;
             }
@@ -118,6 +119,7 @@ pub(super) fn apply(
                 authority.session.apply_projection(*snapshot);
                 movement.actors.reconcile(&before, state);
                 ui.management.reconcile(state);
+                ui.management.observe_research_completion(&before,state);
             }
             state.network = NetworkStatus::Ready;
             ui.command_rejection=None;

@@ -4,6 +4,8 @@
 mod entry_tests;
 /// Shared attack intent, source alert and inert immutable enqueue journeys.
 mod combat_tests;
+/// Completion, mandatory selection and Library-parent lifecycle through inert receipts.
+mod completion_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

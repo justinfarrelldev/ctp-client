@@ -7,8 +7,48 @@ use crate::gameplay::{
 };
 use serde_json::json;
 
-/// Cache the original constructor's StringTable.string0 instruction on its box.
+/* Released ui/interface/sci_advancescreen.cpp::sci_advancescreen_Initialize
+ * creates the strongly modal C3Window and all Background controls from LDL.
+ * The installed retail GOG default/uidata/layouts/science.ldl::SciAdvanceScreen
+ * has the 449x552 variant shown in research.png; english/uidata/layouts/science.ldl
+ * still contains the obsolete 352-high version. Restore the default variant's
+ * exact logical dimensions/bottom strip, not a screen-fitting scale adjustment.
+ * CTP2_STANDARD_DIALOG_PATTERN/CTP2_LISTBOX/CTP2_HYPER_TEXT_BOX (ctp_template.ldl)
+ * continue to own art, bevels, fonts and list border expansion. No assets copied.
+ */
+/// Restore the reference's retail-default geometry and cache its instruction.
 pub(super) fn configure(root: &mut LayoutNode, book: &LayoutBook) -> Result<(), GameplayError> {
+    root.fields.insert("heightpix".to_owned(), "552".to_owned());
+    for (path, properties) in [
+        ("Background", vec![("heightpix", 552_i32)]),
+        ("Background.SciAdvanceList", vec![("xpix",40_i32),("ypix",173_i32),("widthpix",149_i32),("heightpix",300_i32)]),
+        ("Background.GlStats", vec![("heightpix",304_i32)]),
+        ("Background.GoalButton", vec![("ypix",508_i32)]),
+        ("Background.BackButton", vec![("ypix",508_i32)]),
+        ("Background.CancelButton", vec![("ypix",508_i32)]),
+        ("Background.TurnsLabel", vec![("ypix",482_i32)]),
+        ("Background.TurnsBox", vec![("ypix",482_i32)]),
+        ("Background.ResearchGoal", vec![("ypix",480_i32)]),
+    ] {
+        if let Some(node) = super::fidelity::node(root, path) {
+            for (key, value) in properties { node.fields.insert(key.to_owned(),value.to_string()); }
+        }
+    }
+    /* aui_common/aui_region.cpp::InitCommonLdl starts at0x0; science.ldl::
+     * Background.ChangeBox has no size. Keep its logical selected-name value
+     * without painting a stray parent-sized caption over the lower HUD.
+     */
+    if let Some(change) = super::fidelity::node(root,"Background.ChangeBox") {
+        change.fields.insert("widthpix".to_owned(),"0".to_owned());
+        change.fields.insert("heightpix".to_owned(),"0".to_owned());
+    }
+    for path in ["Background.Message","Background.GlStats"] {
+        if let Some(node)=super::fidelity::node(root,path) {
+            node.fields.insert("research-hypertext".to_owned(),"true".to_owned());
+            node.fields.insert("beveltype".to_owned(),"1".to_owned());
+            if path=="Background.GlStats" {node.fields.insert("bevelwidth".to_owned(),"2".to_owned());}
+        }
+    }
     let Some(message) = super::fidelity::node(root, "Background.Message") else {
         return Ok(());
     };
@@ -17,6 +57,23 @@ pub(super) fn configure(root: &mut LayoutNode, book: &LayoutBook) -> Result<(), 
         message.fields.insert("text".to_owned(), key.to_owned());
     }
     Ok(())
+}
+
+/* Released ui/aui_ctp2/ctp2_hypertextbox.cpp::{InitCommonLdl,DrawThis}
+ * defaults bevel2, expands the painted rectangle5px left/top/bottom (not right),
+ * then restores the LDL origin for DrawThisHyperText. science.ldl::Background.
+ * Message overrides bevel1; GlStats inherits the default. Preserve content bounds
+ * separately for scrolling/accessibility; this is source geometry, not scaling.
+ */
+/// Apply only the original Research hypertext outside frame, not its content bounds.
+pub(super) fn frame(widget: &mut super::ManagerWidget) {
+    if widget.node.field("research-hypertext") != Some("true") {return;}
+    let content=widget.rect;
+    super::lists::stamp(&mut widget.node,content);
+    widget.rect.x=content.x.saturating_sub(5_i32);
+    widget.rect.y=content.y.saturating_sub(5_i32);
+    widget.rect.width=content.width.saturating_add(5_u32);
+    widget.rect.height=content.height.saturating_add(10_u32);
 }
 
 /// Source loadList selects the exact researching identity after populating options.

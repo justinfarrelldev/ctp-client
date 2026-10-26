@@ -256,7 +256,7 @@ fn original_instruction_goal_name_and_goal_button_open_library_then_restore_exac
     let chooser = ui.view.clone();
     let fields = ui.widgets(&state);
     assert_eq!(
-        label(&fields, "Background.Message"),
+        fields.iter().filter(|widget|widget.id.starts_with("Background.Message/word-")).map(|widget|widget.label.as_str()).collect::<Vec<_>>().join(" "),
         ui.book.label("str_tbl_ldl_Select_a_new"),
         "original SciAdvanceString.string0, not client-written instructions"
     );

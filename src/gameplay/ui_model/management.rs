@@ -98,6 +98,10 @@ mod reconcile_tests;
 mod reference_art;
 /// Original research chooser values and identity-safe source callbacks.
 mod research;
+/// Source-generated chooser messages, unlock headings and display-only goal ancestry.
+mod research_content;
+/// Receipt-driven completion mode and source Library-parent lifecycle.
+mod research_lifecycle;
 /// Original item enabling-advance goal mapping consumes current public rules.
 mod research_goal;
 /// Fileless item/advance goal, corruption and revision regressions.
@@ -106,6 +110,9 @@ mod research_goal_tests;
 /// Source research chooser presentation and exact related navigation regressions.
 #[cfg(test)]
 mod research_tests;
+/// Tall original chooser, source Gives and recursive goal marker regressions.
+#[cfg(test)]
+mod research_screen_tests;
 /// Source row shapes, numeric values and research-list visibility regressions.
 #[cfg(test)]
 mod row_tests;
@@ -423,41 +430,39 @@ impl ManagementUi {
 
     /// Opens a view without changing units/cities/queues/research in the model.
     pub fn open(&mut self, kind: ManagerKind, state: &GameState, city_id: Option<&str>) {
-        self.focused = (kind == ManagerKind::Library).then(|| "SearchWord".to_owned());
-        self.parents.clear();
-        if kind == ManagerKind::Library && self.library.current.is_none() {
-            if let Some(id) = state
-                .viewer
-                .as_ref()
-                .and_then(|viewer| viewer.interface.research.as_ref())
-                .map(|research| research.target_id.as_str())
-            {
-                self.library.navigate(id);
-            }
-        }
-        self.clipboard_request = None;
-        self.search_dragging = false;
-        self.scroll_drag = None;
-        self.value_drag = None;
-        if kind == ManagerKind::Library {
-            self.editor.reset(&self.library.query);
-        }
-        let mut selections = BTreeMap::new();
-        selections.insert("build-category".to_owned(), "Units".to_owned());
-        if kind == ManagerKind::Research {
-            if let Some(id) = research::initial(state) {
-                selections.insert("advance".to_owned(), id.to_owned());
-            }
-        }
-        let selected_city = city_id
-            .map(str::to_owned)
-            .or_else(|| data::owned_city_ids(state).into_iter().next());
-        self.view = Some(ManagerView {
-            kind,
-            city_id: selected_city,
-            selections,
-            scroll: BTreeMap::new(),
-        });
+        research_lifecycle::open(self, kind, state, city_id);
+    }
+
+    /// Received active-target discovery opens the mandatory chooser once.
+    pub fn observe_research_completion(&mut self, before: &GameState, after: &GameState) {
+        research_lifecycle::observe(self, before, after);
+    }
+
+    /// Completion mode cannot be abandoned through Cancel/ESC.
+    #[must_use]
+    pub fn research_cancel_allowed(&self) -> bool { research_lifecycle::cancel_allowed(self) }
+
+    /// Confirming the unchanged received target requires no destructive redundant order.
+    #[must_use]
+    pub fn research_choice_unchanged(&self, command: &ManagerCommand, state: &GameState) -> bool {
+        research_lifecycle::unchanged(self, command, state)
+    }
+
+    /// Current authorized popup choices; arbitrary keys cannot open a chooser.
+    #[must_use]
+    pub fn dropdown_choices(&self, state: &GameState) -> Vec<(String, String)> {
+        self.view
+            .as_ref()
+            .filter(|view| {
+                view.selections
+                    .get("dropdown")
+                    .is_some_and(|path| selectors::valid_path(view.kind, path))
+            })
+            .map_or_else(Vec::new, |view| {
+                view.selections
+                    .get("dropdown")
+                    .map_or_else(Vec::new, |path| selectors::options(self, state, view, path))
+            })
     }
 
     /// Opens a related source window while retaining its parent's selections.
@@ -593,23 +598,6 @@ impl ManagementUi {
     /// Revalidates comparison identity against this receipt before changing the view.
     pub fn select_government(&mut self, id: &str, state: &GameState) -> bool {
         government::select(self, state, id)
-    }
-
-    /// Current authorized popup choices; arbitrary keys cannot open a chooser.
-    #[must_use]
-    pub fn dropdown_choices(&self, state: &GameState) -> Vec<(String, String)> {
-        self.view
-            .as_ref()
-            .filter(|view| {
-                view.selections
-                    .get("dropdown")
-                    .is_some_and(|path| selectors::valid_path(view.kind, path))
-            })
-            .map_or_else(Vec::new, |view| {
-                view.selections
-                    .get("dropdown")
-                    .map_or_else(Vec::new, |path| selectors::options(self, state, view, path))
-            })
     }
 
     /// Flattens the active source tree and inserts only viewer-safe dynamic rows.

@@ -302,6 +302,7 @@ pub(super) fn apply(
     ui: &mut InGameUiModel,
     authority: Option<&mut RuntimeAuthority>,
 ) {
+    if intent == ManagerIntent::Close && !ui.management.research_cancel_allowed() {return;}
     match intent {
         /* Released EditQueue.cpp::{CustomButton,Add,InsertInQueue,Remove,Up,
          * Down,ClearButton,LoadCustom} edits m_customBuildList without CityData.
@@ -327,6 +328,10 @@ pub(super) fn apply(
                     view.kind == ManagerKind::DiplomacyReview
                         || (view.kind == ManagerKind::Research && command.route == "set-research")
                 });
+                if ui.management.research_choice_unchanged(&command,state) {
+                    ui.management.apply_local(ManagerIntent::Close);
+                    return;
+                }
                 if submit_authoritative_command(authority, state, &command.route, command.payload) && close {
                     ui.management.apply_local(ManagerIntent::Close);
                 }
@@ -427,6 +432,13 @@ fn select_identity(ui: &mut InGameUiModel, state: &GameState, key: &str, id: &st
 
 /// Opens a newly founded city's Build Manager exactly once after its receipt.
 pub(super) fn open_pending_build(state: &mut GameState, ui: &mut InGameUiModel) {
+    /* Released ui/interface/sci_advancescreen.cpp::sci_advancescreen_Initialize
+     * makes science.ldl::SciAdvanceScreen strongly modal; GoalCallback/StatsCallback
+     * leave it alive under Library. The client's deferred receipt-driven Build
+     * presentation must wait for that entire stack, not replace the chosen advance.
+     */
+    if ui.management.view.as_ref().is_some_and(|view|view.kind==ManagerKind::Research)
+        || ui.management.parents.iter().any(|view|view.kind==ManagerKind::Research) {return;}
     let Some(id) = state.city_build_menu.take() else {
         return;
     };

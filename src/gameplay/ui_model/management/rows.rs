@@ -439,9 +439,15 @@ pub(super) fn advances(ui: &ManagementUi, state: &GameState, known: bool, descen
     } else {
         &research.available
     };
+    let goals = if known { alloc::collections::BTreeSet::new() } else { super::research_content::goal_tree(state) };
     let mut result: Vec<_> = ids
         .iter()
-        .map(|id| (id.clone(), data::label(ui, id)))
+        .filter(|id| known || !research.advances.contains(id))
+        .map(|id| {
+            let mut label=data::label(ui,id);
+            if goals.contains(id.as_str()) {label.push('*');}
+            (id.clone(),label)
+        })
         .collect();
     result.sort_unstable_by(|left, right| left.0.cmp(&right.0));
     result.dedup_by(|left, right| left.0 == right.0);
