@@ -188,7 +188,11 @@ pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<Gam
                 ControlIntent::Action(InGameAction::Disband),
                 legal_selected_order(state, "disband"),
             ),
-            1 if !settler => ("Attack", ControlIntent::ActivateUnit, true),
+            /* Released ArmyData.cpp::VerifyAttack and script.slc110/110b
+             * guard explicit Attack too. Controlpanel orders keep their current
+             * source slot/art; army-level combatActions supply exact targets.
+             */
+            1 if !settler => ("Attack", ControlIntent::SelectedOrder("combat"), !candidate_orders(state, "combat").is_empty()),
             2 if !settler => (
                 "Fortify",
                 ControlIntent::Action(InGameAction::Fortify),
@@ -254,12 +258,16 @@ fn selected_order<'state>(
     (candidates.len() == 1).then(|| candidates[0])
 }
 
+/* Server visibility.go::combatActions advertises attacker ArmyID as entity_id,
+ * unlike unit orders. Released ArmyData.cpp::VerifyAttack acts on that army;
+ * retain the selected unit's received army, never choose another owned army.
+ */
 /// Exact selected-unit candidates; multiple targets require an explicit chooser.
 fn candidate_orders<'state>(state: &'state GameState, route: &str) -> Vec<&'state crate::gameplay::server::interface::LegalAction> {
     let Some(unit) = state.selected_unit() else { return Vec::new(); };
     let Some(viewer) = state.viewer.as_ref() else { return Vec::new(); };
     let Some(source) = viewer.units.iter().find(|source| crate::gameplay::model::UnitId::from_server_id(&source.id) == unit.id) else { return Vec::new(); };
-    viewer.interface.legal_actions.iter().filter(|action| action.route == route && action.entity_id == source.id && action.http_supported()).collect()
+    viewer.interface.legal_actions.iter().filter(|action| action.route == route && (if route == "combat" { source.facts["army_id"].as_str() == Some(action.entity_id.as_str()) } else { action.entity_id == source.id }) && action.http_supported()).collect()
 }
 
 /// Resolves a semantic interaction by accessible label, with no coordinate clicking.

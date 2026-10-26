@@ -15,6 +15,8 @@ mod geometry;
 mod string_tests;
 /// Original ordered localization imports, including addon and tooltip databases.
 mod strings;
+/// Exact original civilization plural substitutions for SLIC-style text.
+mod civilizations;
 
 use crate::gameplay::{GameplayError, asset_error};
 
@@ -183,6 +185,7 @@ impl LayoutBook {
             book.nodes.extend(parsed.nodes);
         }
         book.labels = strings::load(root)?;
+        civilizations::load(root, &mut book.labels)?;
         book.root = Some(root.to_path_buf());
         Ok(book)
     }

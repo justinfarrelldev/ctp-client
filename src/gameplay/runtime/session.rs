@@ -157,6 +157,7 @@ fn save_capture(canvas: &Canvas<Window>) {
 /// Measures the active input with exactly the font used by its renderer.
 fn measure_operation(ui: &mut InGameUiModel, fonts: RenderFonts<'_, '_, '_>) {
     if let Some(dialog)=ui.operation.as_mut() {
+        crate::gameplay::ui_model::management::confirmation::combat::measure(dialog, |node,text| fonts.control(node).or(fonts.body).and_then(|font|font.size_of(text).ok()).map_or(0_u32,|size|size.0));
         let font=dialog.confirmation.iter().find(|widget|widget.node.name=="TextField").and_then(|widget|fonts.control(&widget.node)).or(fonts.body);
         if let Some(font)=font {dialog.metrics.measure(&dialog.text,|text|font.size_of(text).map_or(0_u32,|size|size.0));}
     }

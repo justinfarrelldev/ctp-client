@@ -267,10 +267,16 @@ fn unit_rows(state: &GameState, unit: &Unit) -> Vec<ContextRow> {
         });
     }
     if unit.kind != UnitKind::Settler {
-        rows.push(unavailable(
-            "Attack",
-            "Choose a legal target through combat planning",
-        ));
+        /* Released ArmyData.cpp::VerifyAttack and script.slc attack alerts apply
+         * after an explicit target choice. Exact army identity, not the first
+         * foreign unit or a locally inferred battle, supplies this chooser.
+         */
+        let dialog = state.viewer.as_ref().and_then(|viewer| {
+            let source = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit.id)?;
+            let army = source.facts["army_id"].as_str()?;
+            super::operations::OperationDialog::actions(state, "Attack", viewer.interface.legal_actions.iter().filter(|action| action.route == "combat" && action.entity_id == army).cloned())
+        });
+        rows.push(ContextRow { label: "Attack", intent: dialog.map_or(ContextIntent::Unavailable("No legal attack target for this army"), |dialog| ContextIntent::Dialog(Box::new(dialog))) });
     }
     for (label, route) in [
         ("Fortify", "fortify"),
@@ -473,13 +479,5 @@ fn legal_for_unit<'viewer>(
         None
     } else {
         Some(action)
-    }
-}
-
-/// Preserves a source control without substituting a different engine command.
-const fn unavailable(label: &'static str, reason: &'static str) -> ContextRow {
-    ContextRow {
-        label,
-        intent: ContextIntent::Unavailable(reason),
     }
 }

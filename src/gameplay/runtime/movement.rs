@@ -181,6 +181,11 @@ impl MovementInputState {
         Some((preview.unit_id, preview.good_path))
     }
 
+    /// Exact live gesture actor; combat does not need an unoccupied movement path.
+    pub(super) fn attack_drag_unit(&self) -> Option<UnitId> {
+        self.drag.filter(|drag| drag.has_left_origin).map(|drag| drag.unit_id)
+    }
+
     /// Completes the drag, leaving the unit active for subsequent orders.
     pub(super) fn finish_drag(&mut self) -> Option<(UnitId, Vec<MapPoint>)> {
         let drag = self.drag.take()?;

@@ -51,6 +51,51 @@ fn build_clear_question_native_source_art_stays_inside_original_bounds_over_visi
     assert!(result.is_ok(),"native original320x174 question overlay: {result:?}");
 }
 
+/* Released ArmyData.cpp::VerifyAttack -> script.slc110b -> MessageModal uses
+ * ModalWindow/c3_PopupWindow corners and CTP2_BUTTON_SMALL three-part art.
+ * Verify source-native bounds/every outside pixel and independent corner ink;
+ * this is not certification of global scaling, GDI raster or a reference frame.
+ */
+#[test]
+fn combat_source_slic_modal_paints_original_borders_and_text_sized_buttons() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");let creator=canvas.texture_creator();
+        let mut textures=GameplayTextures::load(&root,&creator,true).map_err(|error|error.to_string())?;
+        let projection:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,"legal_actions":[{"route":"combat","entity_id":"japan","target_id":"usa","payload":{"attacker_army_id":"japan","defender_army_id":"usa"}}]})).map_err(|error|error.to_string())?;
+        let state=GameState::from_server_projection(&projection,2,7);
+        let mut ui=InGameUiModel{management:ManagementUi::new(LayoutBook::load(&root).map_err(|error|error.to_string())?).map_err(|error|error.to_string())?,..InGameUiModel::default()};
+        let command=crate::gameplay::ui_model::management::ManagerCommand{revision:7,route:"combat".to_owned(),payload:json!({"attacker_army_id":"japan","defender_army_id":"usa"})};
+        let mut dialog=crate::gameplay::ui_model::management::confirmation::combat::dialog(&ui.management,&state,command).ok_or("missing original alert")?;
+        let context=sdl2::ttf::init().map_err(|error|error.to_string())?;
+        let fonts=crate::gameplay::runtime::fonts::ManagementFonts::load(&context,&ui.management).map_err(|error|error.to_string())?;
+        let view=RenderFonts{body:None,management:Some(&fonts)};
+        crate::gameplay::ui_model::management::confirmation::combat::measure(&mut dialog,|node,text|view.control(node).and_then(|font|font.size_of(text).ok()).map_or(0,|size|size.0));
+        for button in dialog.confirmation.iter().filter(|widget|widget.intent.is_some()) {
+            let font=view.control(&button.node).ok_or("original button face absent")?;
+            if button.rect.width!=font.size_of(&button.label).map_err(|error|error.to_string())?.0.saturating_add(15){return Err("button does not use source text+15 width".to_owned());}
+        }
+        let bounds=dialog.confirmation[0].rect;
+        canvas.set_draw_color(Color::RGB(17,31,47));canvas.clear();
+        let before=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;ui.operation=Some(dialog);
+        super::operations::draw(canvas,&mut textures,&state,&ui,view).map_err(|error|error.to_string())?;
+        let after=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;
+        for (index,(old,new)) in before.chunks_exact(4).zip(after.chunks_exact(4)).enumerate() {
+            let x=i32::try_from(index.rem_euclid(800)).map_err(|error|error.to_string())?;
+            let y=i32::try_from(index.div_euclid(800)).map_err(|error|error.to_string())?;
+            if !bounds.contains(x,y)&&old!=new{return Err("attack alert changed outside pixel".to_owned());}
+        }
+        let corner=load_rim_rgba_entry(&root,PICTURE_ARCHIVE,"uptg03a.rim",Some((248,0,248))).map_err(|error|error.to_string())?;
+        let (index,pixel)=corner.data.chunks_exact(4).enumerate().find(|entry|entry.1[3]!=0).ok_or("missing original corner ink")?;
+        let width=usize::try_from(corner.width).map_err(|error|error.to_string())?;
+        let x=usize::try_from(bounds.x).map_err(|error|error.to_string())?.saturating_add(index.checked_rem(width).ok_or("zero corner width")?);
+        let y=usize::try_from(bounds.y).map_err(|error|error.to_string())?.saturating_add(index.checked_div(width).ok_or("zero corner width")?);
+        let target=y.saturating_mul(800).saturating_add(x).saturating_mul(4);
+        if after[target..target.saturating_add(3)]!=pixel[..3]{return Err("SLIC popup corner art mismatch".to_owned());}
+        Ok(())
+    });
+    assert!(result.is_ok(),"original attack modal native pixels: {result:?}");
+}
+
 /* Source: EditQueue.cpp::{LoadModeCallback,DisplayQueueContents,LoadCallback}
  * and editqueue.ldl::{BuildEditorWindow.LoadBox,eq_LoadListItem,eq_ContentsItem}
  * use the original uptg20e2 pane; QueryLoadQueue then uses messagebox.ldl's

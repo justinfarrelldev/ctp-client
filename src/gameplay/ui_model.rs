@@ -15,6 +15,8 @@ use super::model::{GameState, MapPoint};
 
 /// Source-aligned, viewer-safe map context menus.
 pub mod context;
+/// Shared exact-target combat intent and pre-war approval.
+pub mod combat;
 #[cfg(test)]
 mod context_tests;
 /// Actual own-history metrics and overflow-safe native graph geometry.

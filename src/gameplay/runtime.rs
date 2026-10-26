@@ -65,6 +65,8 @@ mod network_tests;
 mod network_worker_tests;
 /// Exclusive source-style operation/target form input.
 mod operation_input;
+/// Shared pre-war approval for all combat order origins.
+mod combat;
 /// Gameplay frame rendering.
 mod render;
 /// Original source information modal without constructing a game world.
@@ -449,7 +451,7 @@ fn handle_left_release(
     x: i32,
     y: i32,
     state: &mut GameState,
-    ui: &InGameUiModel,
+    ui: &mut InGameUiModel,
     camera: &Camera,
     movement: &mut MovementInputState,
     authority: Option<&mut RuntimeAuthority>,
@@ -466,6 +468,10 @@ fn handle_left_release(
     movement.retain_selectable(state);
     if let Some(point) = camera.screen_to_tile(x, y) {
         movement.extend_drag_to(state, point);
+        if combat::foreign_drop(state, movement, point) {
+            combat::release(state, ui, movement, point, authority);
+            return None;
+        }
     }
     let (unit_id, path) = movement.finish_drag()?;
     apply_finalized_move_path(state, movement, authority, unit_id, &path);

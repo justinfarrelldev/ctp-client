@@ -91,11 +91,19 @@ pub(super) fn consume(
             ..
         } => {
             dialog.clipboard = None;
+            dialog.confirmation_focus = None;
             dialog.editor.clear_composition();
             (false, None)
         }
         _ => (false, None),
     };
+    // A target chooser is not approval to break peace. Only the captured source
+    // alert's explicit Yes can pass this gate; stale commands never open/rebase it.
+    if ui.operation.as_ref().is_some_and(|current| current.confirmation.is_empty()) {
+        if let Some(command) = selected.as_ref().filter(|command| command.valid_for(state)) {
+            if super::combat::confirm(state, ui, command) { return true; }
+        }
+    }
     let submitted = selected
         .filter(|command| command.valid_for(state))
         .is_some_and(|command| {

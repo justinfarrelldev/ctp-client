@@ -1,4 +1,6 @@
 //! Cached original MessageBoxDialog controls for source Query and TextQuery.
+/// Original SLIC attack alert descriptors and response geometry.
+pub(in crate::gameplay) mod combat;
 use super::{ManagementUi, ManagerCommand, ManagerIntent, ManagerWidget, tree};
 use crate::gameplay::{
     assets::layout::LayoutNode,

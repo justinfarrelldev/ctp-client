@@ -282,7 +282,7 @@ fn plain_left_click_on_map_tile_does_not_move_unit() {
     let (x, y) = camera.tile_click_center_to_screen(target);
 
     let down = handle_left_click(x, y, &mut state, &mut ui, &mut camera, &mut movement, None);
-    let up = handle_left_release(x, y, &mut state, &ui, &camera, &mut movement, None);
+    let up = handle_left_release(x, y, &mut state, &mut ui, &camera, &mut movement, None);
 
     assert_eq!(
         down, None,
@@ -350,7 +350,7 @@ fn plain_left_click_with_authority_does_not_submit_move_request() {
         x,
         y,
         &mut state,
-        &ui,
+        &mut ui,
         &camera,
         &mut movement,
         Some(&mut authority),
@@ -503,7 +503,7 @@ fn first_unit_click_drag_release_moves_along_computed_path() {
         target_x,
         target_y,
         &mut state,
-        &ui,
+        &mut ui,
         &camera,
         &mut movement,
         None,
@@ -535,7 +535,7 @@ fn mouse_up_without_drag_path_submits_nothing() {
 
     let _activate_and_drag_start =
         handle_left_click(x, y, &mut state, &mut ui, &mut camera, &mut movement, None);
-    let outcome = handle_left_release(x, y, &mut state, &ui, &camera, &mut movement, None);
+    let outcome = handle_left_release(x, y, &mut state, &mut ui, &camera, &mut movement, None);
 
     assert_eq!(
         outcome, None,

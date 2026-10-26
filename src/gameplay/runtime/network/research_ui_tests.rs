@@ -2,6 +2,8 @@
 //! No sockets, workers, files, service calls, or coordinate-coded target choices.
 /// Actual panel/shortcut input entry, including fresh games with no research target.
 mod entry_tests;
+/// Shared attack intent, source alert and inert immutable enqueue journeys.
+mod combat_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

@@ -314,6 +314,7 @@ pub(super) fn apply(
         }
         ManagerIntent::Dialog(dialog) => ui.operation = Some(*dialog),
         ManagerIntent::Submit(command) => {
+            if command.valid_for(state) && super::combat::confirm(state, ui, &command) { return; }
             if !command.valid_for(state) {
                 "This choice belongs to an outdated server revision"
                     .clone_into(&mut ui.status_text);

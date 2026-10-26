@@ -19,7 +19,7 @@ pub(super) fn apply_context_intent(
     match intent {
         ContextIntent::Dialog(dialog) => ui.operation = Some(*dialog),
         ContextIntent::Command(command) => {
-            if command.valid_for(state) {
+            if command.valid_for(state) && !super::combat::confirm(state, ui, &command) {
                 if let Some(authority) = authority {
                     submit_authoritative_command(authority, state, &command.route, command.payload);
                 }
@@ -71,6 +71,11 @@ pub(super) fn apply_context_intent(
                     .as_ref()
                     .is_some_and(|viewer| viewer.interface.legal_actions.contains(&action));
             if still_legal {
+                let command = crate::gameplay::ui_model::management::ManagerCommand {
+                    revision: state.viewer.as_ref().map_or(-1_i64, |viewer| viewer.revision),
+                    route: action.route.clone(), payload: action.payload.clone(),
+                };
+                if super::combat::confirm(state, ui, &command) { return; }
                 if let Some(authority) = authority {
                     submit_authoritative_command(authority, state, &action.route, action.payload);
                 }
