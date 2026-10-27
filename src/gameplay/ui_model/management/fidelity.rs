@@ -15,6 +15,7 @@ pub(super) fn configure(
     root: &mut LayoutNode,
     book: &LayoutBook,
 ) -> Result<(), GameplayError> {
+    super::audio_options::configure(kind, root);
     match kind {
         ManagerKind::Empire => empire(root, book)?,
         ManagerKind::Graphics => graphics(root, book)?,

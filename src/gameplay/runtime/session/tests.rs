@@ -12,6 +12,41 @@ fn nation_borders_actual_bootstrap_respects_shell_political_and_influence_switch
 }
 
 
+/// Records the actual frame service, without a mixer/device/filesystem.
+#[derive(Default)]
+struct AudioProbe {
+    /// Preferences copied into the real gameplay interface before first paint.
+    options: crate::gameplay::audio::options::AudioOptions,
+    /// Number of actual game frames serviced.
+    frames: u32,
+}
+impl crate::gameplay::audio::options::AudioRuntime for AudioProbe {
+    fn options(&self) -> crate::gameplay::audio::options::AudioOptions { self.options.clone() }
+    fn frame(&mut self, options: &crate::gameplay::audio::options::AudioOptions, selected_track: Option<usize>) {
+        assert_eq!(options, &self.options, "gameplay inherits live menu options rather than defaults");
+        assert!(selected_track.is_none(), "entering gameplay never invents a user-track request");
+        self.frames = self.frames.saturating_add(1_u32);
+    }
+}
+
+#[test]
+fn in_game_music_actual_gameplay_loop_services_menu_owned_audio_on_every_frame() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let config = SinglePlayerLaunchConfig { installation_root: PathBuf::from("absent-preview-assets"), setup: crate::gameplay::setup::GameSetup::default(), seed: 1_u64, server: ServerConfig::disabled_for_test(), graphics: Ctp2GraphicsOptions::default() };
+        let mut audio = AudioProbe::default();
+        audio.options.music.auto_repeat = true;
+        audio.options.music.random_order = true;
+        audio.options.sound.music_volume = 3_i32;
+        let sdl = canvas.window().subsystem().sdl();
+        let mut events = sdl.event_pump()?;
+        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio)).map_err(|error| error.to_string())?;
+        assert_eq!(outcome, crate::gameplay::GameplayOutcome::Closed, "bounded in-memory game");
+        assert_eq!(audio.frames, 3_u32, "blocking gameplay must not suspend menu-owned completion checks");
+        Ok(())
+    });
+    assert!(result.is_ok(), "actual audio handoff: {result:?}");
+}
+
 #[test]
 fn unicode_input_scope_enables_events_and_restores_inactive_or_active_shell_state() {
     let result = with_canvas((80_u32, 60_u32), |canvas| {

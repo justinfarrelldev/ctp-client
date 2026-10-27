@@ -10,6 +10,11 @@ use crate::gameplay::ui_model::InGameUiModel;
 
 /// Focused source Build-list keys delegate to exact current controls.
 mod build_input;
+/// Live local volume capture, independent of authoritative command sliders.
+mod audio_input;
+/// Native and accessible audio lifecycle journeys, entirely fileless.
+#[cfg(test)]
+mod audio_tests;
 /// Native Build head-selection/quote requests use an isolated gateway only.
 #[cfg(test)]
 mod build_tests;
@@ -156,6 +161,7 @@ pub(super) fn consume(
 
 /// Preserve existing thumb/dropdown/editor ownership before focused list keys.
 fn local_input(event: &Event, ui: &mut InGameUiModel, state: &GameState) -> value_input::Outcome {
+    if audio_input::consume(event, ui, state) { return value_input::Outcome::Consumed; }
     let outcome = value_input::consume(event, ui, state);
     if !matches!(outcome, value_input::Outcome::Ignored) { return outcome; }
     if scroll_input::consume(event, ui, state) || selector_input::consume(event, ui, state) || editor_input::consume(event, ui, state) {

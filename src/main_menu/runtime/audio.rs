@@ -1,4 +1,4 @@
-//! SDL_mixer-backed CTP2 menu music and option-volume helpers.
+//! SDL_mixer-backed CTP2 music owner shared by menu/gameplay and volume helpers.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -13,6 +13,11 @@ use sdl2::rwops::RWops;
 use unciv::ZfsFile;
 
 use crate::config::ctp2_options::Ctp2Options;
+use crate::gameplay::audio::options::{AudioOptions, AudioRuntime};
+
+/// Fileless, shared menu/gameplay completion and live-setting state machine.
+mod playback;
+use playback::{MusicOutput, Playback};
 use crate::main_menu::runtime::shell_runtime::ShellRuntimeEffects;
 use crate::main_menu::{MainMenuError, MainMenuModel, MainMenuMusicBackend, MenuMusicPolicy};
 
@@ -45,17 +50,6 @@ const SLIDER_DOWN_SOUND_ENTRY: &str = "CSLIDEDN.WAV";
 #[cfg(test)]
 pub(in crate::main_menu) type SoundAssetSummary = (String, String, usize, [u8; 4]);
 
-/// Original CTP2 music playback style.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MusicPlaybackStyle {
-    /// Sequential playlist playback.
-    Playlist,
-    /// Random-order playback.
-    Random,
-    /// One explicitly selected user track.
-    User,
-}
-
 /// SDL_mixer-backed menu music player.
 pub(super) struct SdlMenuMusicBackend {
     /// SDL context kept alive for the audio subsystem.
@@ -64,24 +58,16 @@ pub(super) struct SdlMenuMusicBackend {
     _audio: AudioSubsystem,
     /// Mixer context lifetime guard.
     _mixer_context: Sdl2MixerContext,
-    /// Currently loaded music, kept alive while playback continues.
-    music: Option<Music<'static>>,
+    /// SDL output owns the loaded stream while the shared lifecycle chooses tracks.
+    output: SdlMusicOutput,
+    /// Live preferences and exact current playlist/user identity.
+    playback: Playback,
     /// Original CTP2 button-click sound, kept alive for repeated UI clicks.
     button_click: Option<Chunk>,
     /// Original CTP2 slider-up sound, kept alive for slider movement.
     slider_up: Option<Chunk>,
     /// Original CTP2 slider-down sound, kept alive for slider release.
     slider_down: Option<Chunk>,
-    /// Whether playlist/user playback repeats according to original CTP2 rules.
-    auto_repeat: bool,
-    /// Whether playlist ordering should be randomized.
-    random_order: bool,
-    /// Current original music playback style.
-    playback_style: MusicPlaybackStyle,
-    /// Current one-based music picker row being played.
-    current_track: Option<usize>,
-    /// Whether music is enabled rather than paused.
-    music_enabled: bool,
 }
 
 impl SdlMenuMusicBackend {
@@ -123,71 +109,18 @@ impl SdlMenuMusicBackend {
             _sdl: sdl,
             _audio: audio,
             _mixer_context: mixer_context,
-            music: None,
+            output: SdlMusicOutput { music: None, installation_root: installation_root.to_path_buf() },
+            playback: Playback::new(AudioOptions::default()),
             button_click,
             slider_up,
             slider_down,
-            auto_repeat: false,
-            random_order: false,
-            playback_style: MusicPlaybackStyle::Playlist,
-            current_track: None,
-            music_enabled: true,
         })
     }
 
     /// Applies persisted audio options before the first runtime frame.
-    pub(super) fn apply_initial_options(&mut self, model: &MainMenuModel, options: &Ctp2Options) {
-        Self::set_channel_volume(options.sound.sound_volume);
-        Self::set_music_volume(options.sound.music_volume);
-        self.set_auto_repeat(options.music.auto_repeat);
-        self.set_random_order(options.music.random_order);
-        self.music_enabled = options.music.music_enabled;
-
-        if !options.music.music_enabled {
-            return;
-        }
-
-        let track_number = initial_music_track_number(options);
-        let result = self.play_track_number(&model.installation_root, track_number);
-        if let Err(error) = result {
-            log::warn!("Main menu music could not be started: {error}");
-        }
-    }
-
-    /// Plays a numbered CTP2 music track from the installation.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MainMenuError::Music`] when loading or playback fails.
-    pub(super) fn play_track_number(
-        &mut self,
-        installation_root: &Path,
-        track_number: usize,
-    ) -> Result<(), MainMenuError> {
-        let bounded_track = bounded_music_track(track_number);
-        let relative_path = music_track_relative_path(bounded_track);
-        let policy = MenuMusicPolicy {
-            autoplay: true,
-            relative_path: relative_path.clone(),
-            loops: self.current_loop_count(),
-        };
-        self.play_music(&policy, installation_root.join(relative_path))?;
-        self.current_track = Some(bounded_track);
-        Ok(())
-    }
-
-    /// Plays a user-selected numbered CTP2 music track.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MainMenuError::Music`] when loading or playback fails.
-    pub(super) fn play_user_track_number(
-        &mut self,
-        installation_root: &Path,
-        track_number: usize,
-    ) -> Result<(), MainMenuError> {
-        self.playback_style = MusicPlaybackStyle::User;
-        self.play_track_number(installation_root, track_number)
+    pub(super) fn apply_initial_options(&mut self, _model: &MainMenuModel, options: &Ctp2Options) {
+        self.playback = Playback::new(AudioOptions { music: options.music.clone(), sound: options.sound.clone() });
+        self.playback.start(&mut self.output, random_music_seed());
     }
 
     /// Plays the original CTP2 button-click sound once.
@@ -205,68 +138,6 @@ impl SdlMenuMusicBackend {
         play_loaded_chunk(self.slider_down.as_ref(), "Slider-down sound");
     }
 
-    /// Applies auto-repeat behavior for subsequently selected tracks.
-    pub(super) const fn set_auto_repeat(&mut self, enabled: bool) {
-        self.auto_repeat = enabled;
-    }
-
-    /// Records random-order behavior for playlist expansion.
-    pub(super) const fn set_random_order(&mut self, enabled: bool) {
-        self.random_order = enabled;
-        if !matches!(self.playback_style, MusicPlaybackStyle::User) {
-            self.playback_style = if enabled {
-                MusicPlaybackStyle::Random
-            } else {
-                MusicPlaybackStyle::Playlist
-            };
-        }
-    }
-
-    /// Pauses or resumes current music playback.
-    pub(super) fn set_music_enabled(&mut self, enabled: bool) {
-        self.music_enabled = enabled;
-        if enabled {
-            Music::resume();
-        } else {
-            Music::pause();
-        }
-    }
-
-    /// Advances to the next original CTP2 track after natural playback completion.
-    pub(super) fn advance_after_finished(&mut self, installation_root: &Path) {
-        if !self.music_enabled || self.music.is_none() || Music::is_playing() || Music::is_paused()
-        {
-            return;
-        }
-        let Some(current_track) = self.current_track else {
-            return;
-        };
-        let next = next_music_track_after_finish(
-            current_track,
-            self.auto_repeat,
-            matches!(self.playback_style, MusicPlaybackStyle::Random),
-            matches!(self.playback_style, MusicPlaybackStyle::User),
-            random_music_seed(),
-        );
-        if let Some(track) = next {
-            if let Err(error) = self.play_track_number(installation_root, track) {
-                log::warn!("Music track {track} could not be advanced to: {error}");
-            }
-        } else {
-            self.current_track = None;
-            self.music = None;
-        }
-    }
-
-    /// Returns the `SDL_mixer` loop count for the current playback style.
-    const fn current_loop_count(&self) -> i32 {
-        if matches!(self.playback_style, MusicPlaybackStyle::User) && self.auto_repeat {
-            -1_i32
-        } else {
-            0_i32
-        }
-    }
-
     /// Applies music volume using the original 0-10 option scale.
     pub(super) fn set_music_volume(value: i32) {
         Music::set_volume(option_volume_to_mixer_volume(value));
@@ -281,38 +152,63 @@ impl SdlMenuMusicBackend {
 /// Advances SDL music after one event-loop frame when a track naturally ended.
 pub(super) fn advance_audio_after_frame(
     audio_backend: Option<&mut SdlMenuMusicBackend>,
-    installation_root: &Path,
+    _installation_root: &Path,
 ) {
     if let Some(backend) = audio_backend {
-        backend.advance_after_finished(installation_root);
+        backend.playback.tick(&mut backend.output, random_music_seed());
     }
 }
 
 /// Applies shell effects to the `SDL_mixer` backend.
 pub(super) fn apply_audio_effects(
     backend: &mut SdlMenuMusicBackend,
-    model: &MainMenuModel,
+    _model: &MainMenuModel,
     effects: &ShellRuntimeEffects,
 ) {
-    if let Some(volume) = effects.sfx_volume.or(effects.voice_volume) {
-        SdlMenuMusicBackend::set_channel_volume(volume);
+    let mut options = backend.options();
+    if let Some(value) = effects.sfx_volume { options.sound.sound_volume = value; }
+    if let Some(value) = effects.voice_volume { options.sound.voice_volume = value; }
+    if let Some(value) = effects.music_volume { options.sound.music_volume = value; }
+    if let Some(value) = effects.music_enabled { options.music.music_enabled = value; }
+    if let Some(value) = effects.auto_repeat { options.music.auto_repeat = value; }
+    if let Some(value) = effects.random_order { options.music.random_order = value; }
+    if let Some(value) = effects.music_track { options.music.selected_track = value; }
+    backend.playback.apply(&options, effects.music_track, &mut backend.output, random_music_seed());
+    // Preserve the shell's existing shared SFX/voice channel-volume effect.
+    if let Some(volume) = effects.voice_volume { SdlMenuMusicBackend::set_channel_volume(volume); }
+}
+
+/// SDL stream lifetime is separate from the testable completion policy.
+struct SdlMusicOutput {
+    /// Original OGG stream kept alive during playback.
+    music: Option<Music<'static>>,
+    /// Read-only installation music directory.
+    installation_root: PathBuf,
+}
+
+impl MusicOutput for SdlMusicOutput {
+    fn playing(&self) -> bool { Music::is_playing() }
+    fn paused(&self) -> bool { Music::is_paused() }
+    fn play(&mut self, track: usize) -> Result<(), String> {
+        let music = Music::from_file(self.installation_root.join(music_track_relative_path(track)))?;
+        music.play(0_i32)?;
+        self.music = Some(music);
+        Ok(())
     }
-    if let Some(volume) = effects.music_volume {
-        SdlMenuMusicBackend::set_music_volume(volume);
+    fn enable(&mut self, enabled: bool) {
+        if enabled { Music::resume(); } else { Music::pause(); }
     }
-    if let Some(track) = effects.music_track {
-        if let Err(error) = backend.play_user_track_number(&model.installation_root, track) {
-            log::warn!("Music track {track} could not be played: {error}");
-        }
+    fn volumes(&mut self, options: &AudioOptions) {
+        SdlMenuMusicBackend::set_music_volume(options.sound.music_volume);
+        SdlMenuMusicBackend::set_channel_volume(options.sound.sound_volume);
     }
-    if let Some(enabled) = effects.music_enabled {
-        backend.set_music_enabled(enabled);
-    }
-    if let Some(enabled) = effects.auto_repeat {
-        backend.set_auto_repeat(enabled);
-    }
-    if let Some(enabled) = effects.random_order {
-        backend.set_random_order(enabled);
+}
+
+impl AudioRuntime for SdlMenuMusicBackend {
+    fn options(&self) -> AudioOptions { self.playback.options.clone() }
+    fn frame(&mut self, options: &AudioOptions, selected_track: Option<usize>) {
+        self.playback.apply(options, selected_track, &mut self.output, random_music_seed());
+        self.playback.tick(&mut self.output, random_music_seed());
     }
 }
 
@@ -328,7 +224,7 @@ impl MainMenuMusicBackend for SdlMenuMusicBackend {
         music
             .play(policy.loops)
             .map_err(|message| MainMenuError::Music { message })?;
-        self.music = Some(music);
+        self.output.music = Some(music);
         Ok(())
     }
 }
@@ -354,15 +250,6 @@ pub(super) fn music_track_relative_path(track_number: usize) -> PathBuf {
     let bounded_track = bounded_music_track(track_number);
     let file_track = bounded_track.saturating_add(MUSIC_FILE_TRACK_OFFSET);
     PathBuf::from(format!("ctp2_program/ctp/music/Track{file_track:02}.ogg"))
-}
-
-/// Returns the startup music track for persisted CTP2 music options.
-fn initial_music_track_number(options: &Ctp2Options) -> usize {
-    initial_music_track_number_from_seed(
-        options.music.selected_track,
-        options.music.random_order,
-        random_music_seed(),
-    )
 }
 
 /// Returns a deterministic startup music track for a seed.

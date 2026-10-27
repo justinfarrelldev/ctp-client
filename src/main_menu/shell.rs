@@ -653,6 +653,13 @@ impl SinglePlayerShellModel {
         Some(self.apply_action(action))
     }
 
+    /// Reconciles game audio without replacing the calling setup/navigation.
+    pub(super) fn update_audio(&mut self, audio: &crate::gameplay::audio::options::AudioOptions) {
+        let mut options = self.options.to_persisted();
+        options.music = audio.music.clone(); options.sound = audio.sound.clone();
+        self.options = options_state::ShellOptionsState::from_persisted(&options);
+    }
+
     /// Applies a shell action and returns whether it launched or quit.
     pub(super) fn apply_action(&mut self, action: ShellAction) -> ShellFlowOutcome {
         match action {

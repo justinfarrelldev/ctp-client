@@ -167,6 +167,8 @@ pub enum InGameAction {
     OpenGraphicsOptions,
     /// Open sound options.
     OpenSoundOptions,
+    /// Open original music enable/order/repeat controls, not the Sound sliders.
+    OpenMusicOptions,
     /// Open advanced options placeholder.
     OpenAdvancedOptions,
     /// Zoom the map in.
@@ -599,7 +601,8 @@ impl InGameUiModel {
             (Keycode::NUM_0, true) | (Keycode::F, false) => InGameAction::OpenGameplayOptions,
             (Keycode::F, true) => InGameAction::OpenGraphicsOptions,
             (Keycode::P, true) => InGameAction::OpenAdvancedOptions,
-            (Keycode::V | Keycode::M, true) => InGameAction::OpenSoundOptions,
+            (Keycode::V, true) => InGameAction::OpenSoundOptions,
+            (Keycode::M, true) => InGameAction::OpenMusicOptions,
             (Keycode::PERIOD, false) => InGameAction::OpenArmyManager,
             (Keycode::C, false) => InGameAction::ToggleCityNames,
             (Keycode::QUOTE, false) => InGameAction::ToggleTradeRoutes,
@@ -735,6 +738,7 @@ impl InGameUiModel {
             InGameAction::OpenGameplayOptions
             | InGameAction::OpenGraphicsOptions
             | InGameAction::OpenSoundOptions
+            | InGameAction::OpenMusicOptions
             | InGameAction::OpenAdvancedOptions
             | InGameAction::OpenScienceStatus
             | InGameAction::OpenDiplomacy

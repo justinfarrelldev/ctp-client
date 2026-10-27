@@ -5,9 +5,10 @@ use crate::gameplay::{GameplayError,GameplayOutcome};
 use sdl2::{EventPump,event::{Event,WindowEvent},render::Canvas,video::Window};
 use crate::gameplay::runtime::information::Information;
 use std::thread;
+use crate::gameplay::audio::options::AudioRuntime;
 
 /// Production and injected launches share the same actual menu loop/window owner.
-pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
+pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
     let sdl = sdl2::init().map_err(runtime_error)?;
     let video = sdl.video().map_err(runtime_error)?;
     let text_input = video.text_input();
@@ -52,7 +53,8 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
         if selected_action==Some(MainMenuAction::LaunchSinglePlayer) {
             if let Some(config)=gameplay_config {
                 log::info!("Launching single-player gameplay in the existing SDL menu window");
-                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump)) {
+                apply_shell_runtime_effects(&mut canvas,model,audio_backend.as_deref_mut(),&shell_state.take_effects())?;
+                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}))) {
                     Ok(GameplayOutcome::Quit|GameplayOutcome::Closed)=>selected_action=Some(MainMenuAction::Quit),
                     Ok(GameplayOutcome::NewGame)=>selected_action=None,
                     Err(error)=>{
@@ -60,6 +62,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                         information=Some(Information::new(&model.installation_root,&texture_creator,ttf_context.as_ref(),message).map_err(|render_error|runtime_error(render_error.to_string()))?);selected_action=None;
                     }
                 }
+                if let Some(backend)=audio_backend.as_deref() {shell_state.update_audio(&backend.options());}
                 canvas.window_mut().set_title("Call to Power II").map_err(|error|runtime_error(error.to_string()))?;
             }
         }

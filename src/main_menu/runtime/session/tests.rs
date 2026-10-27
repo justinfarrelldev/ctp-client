@@ -28,7 +28,7 @@ fn exercise(script:Script)->Result<(),MainMenuError> {
         let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");let model=MainMenuModel::ctp2_landing(root.clone());let landing=model.buttons.iter().find(|button|button.action==MainMenuAction::SinglePlayer).expect("accessible Single Player");let start=shell_click(ShellScreenId::NewGame,ShellAction::LaunchGame);
         let options=RuntimeLoopOptions {initial_events:vec![click(landing.rect),shell_click(ShellScreenId::SinglePlayerHub,ShellAction::Navigate(ShellScreenId::NewGame)),start.clone()],initial_window_size:(800_u32,600_u32),frame_limit:Some(4_u32)};
         let config=SinglePlayerLaunchConfig {installation_root:root,setup:crate::gameplay::setup::GameSetup {empire_count:4_u8,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:crate::config::ctp2_options::Ctp2GraphicsOptions::default()};let mut attempts=0_u8;let mut window=None;let mut violation=None;
-        let result=super::run(&model,options,None,Some(&config),|received,canvas,_| {
+        let result=super::run(&model,options,None,Some(&config),|received,canvas,_,_audio| {
             attempts=attempts.saturating_add(1_u8);if received.setup!=crate::gameplay::setup::GameSetup::default() {violation=Some("native launch discarded the visible New Game leader/empire selections");}
             if let Some(id)=window {if canvas.window().id()!=id {violation=Some("retry/New Game replaced the existing window");}}else{window=Some(canvas.window().id());}
             let events=canvas.window().subsystem().sdl().event().expect("same window events");

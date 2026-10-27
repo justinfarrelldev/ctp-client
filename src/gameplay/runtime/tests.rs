@@ -691,6 +691,7 @@ fn headless_gameplay_reuses_existing_sdl_window_and_scales_to_viewport() {
             },
             &mut canvas,
             &mut event_pump,
+            None,
         )
         .expect("gameplay should run on a menu-owned window");
 

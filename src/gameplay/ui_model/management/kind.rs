@@ -4,7 +4,7 @@ use crate::gameplay::ui_model::InGameAction;
 use super::ManagerKind;
 impl ManagerKind {
     /// All implemented source-layout roots, including nested research selection.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Build,
         Self::Empire,
         Self::National,
@@ -21,6 +21,8 @@ impl ManagerKind {
         Self::Statistics,
         Self::Graphics,
         Self::Sound,
+        Self::Music,
+        Self::MusicTrack,
     ];
     /// Diagnostic/automation name, independent of localized dialog titles.
     #[must_use]
@@ -42,6 +44,8 @@ impl ManagerKind {
             Self::Statistics => "statistics",
             Self::Graphics => "graphics",
             Self::Sound => "sound",
+            Self::Music => "music",
+            Self::MusicTrack => "music-track",
         }
     }
     /// Parses an explicit diagnostic name without falling back to another manager.
@@ -71,6 +75,8 @@ impl ManagerKind {
             Self::Statistics => "InfoDialog",
             Self::Graphics => "GraphicsWindow",
             Self::Sound => "SoundWindow",
+            Self::Music => "MusicScreen",
+            Self::MusicTrack => "MusicTrackScreen",
         }
     }
 }
@@ -93,6 +99,7 @@ pub(super) const fn kind_for_action(action: InGameAction) -> Option<ManagerKind>
         }
         InGameAction::OpenGraphicsOptions => Some(ManagerKind::Graphics),
         InGameAction::OpenSoundOptions => Some(ManagerKind::Sound),
+        InGameAction::OpenMusicOptions => Some(ManagerKind::Music),
         _ => None,
     }
 }

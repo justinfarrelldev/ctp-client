@@ -139,6 +139,10 @@ mod selectors;
 mod trade;
 /// Original local display switches shared by native/accessibility and startup.
 pub mod map_filters;
+/// Original local audio controls; never server-authoritative gameplay commands.
+pub(crate) mod audio_options;
+/// Shared nonexecuting manager return and input-capture cleanup.
+mod lifecycle;
 /// Resolved three-tab Trade reference revision without shipped assets.
 mod trade_layout;
 /// Native reference trade tab geometry and empty/projection accounting.
@@ -202,6 +206,10 @@ pub enum ManagerKind {
     Graphics,
     /// Live local sound options.
     Sound,
+    /// Original music enable/order/repeat popup.
+    Music,
+    /// Original explicit music track chooser.
+    MusicTrack,
 }
 /// Preserves the stable action API while delegating its bounded source mapping.
 #[must_use]
@@ -329,6 +337,10 @@ pub struct ManagerValueDrag {
 pub struct ManagementUi {
     /// Installed localized source data, absent only in explicit asset-free tests.
     pub book: LayoutBook,
+    /// Live audio preferences survive receipts and manager navigation.
+    pub audio: crate::gameplay::audio::options::AudioOptions,
+    /// Explicit track selection is an event even when selecting the same track again.
+    pub audio_track: Option<usize>,
     /// Resolved manager roots cached once, not reparsed every SDL frame.
     pub layouts: BTreeMap<ManagerKind, LayoutNode>,
     /// Cached source docked advice windows, sharing the main manager lifecycle.
@@ -403,6 +415,8 @@ impl ManagementUi {
         let advisor_layouts = advisors::templates(&book)?;
         Ok(Self {
             advisor_layouts,
+            audio: crate::gameplay::audio::options::AudioOptions::default(),
+            audio_track: None,
             book,
             layouts,
             chart,
@@ -669,28 +683,8 @@ impl ManagementUi {
             .intent
     }
 
-    /// Restores a parent while cancelling native capture, composition and deferred I/O.
-    fn close(&mut self) {
-        /* Released ui/interface/EditQueue.cpp::{CustomButton,SetMode} and
-         * editqueue.ldl::CustomModeButtons.CancelButton restore old mode;
-         * client ESC shares this non-executing local cancellation path.
-         */
-        if saved::custom::cancel(self) { return; }
-        if self
-            .view
-            .as_ref()
-            .is_some_and(|view| view.kind == ManagerKind::DiplomacyReview)
-        {
-            self.diplomatic_review = None;
-        }
-        self.search_dragging = false;
-        self.scroll_drag = None;
-        self.value_drag = None;
-        self.clipboard_request = None;
-        self.editor.clear_composition();
-        self.view = self.parents.pop();
-        self.focused = None;
-    }
+    /// Cancels transient input and restores the exact saved parent.
+    fn close(&mut self) { lifecycle::close(self); }
 
     /// Applies presentation-only interactions; submissions/opening require the
     /// runtime and return false rather than claiming a game order was executed.
@@ -703,6 +697,7 @@ impl ManagementUi {
             return false;
         };
         match intent {
+            ManagerIntent::Select(key, value) if key.starts_with("audio:") => audio_options::apply(&mut self.audio, &mut self.audio_track, view, &key, &value),
             ManagerIntent::Select(key, value) => selection::apply(view, key, value),
             ManagerIntent::EditCaret(offset, extend) => {
                 self.editor.set_caret(&self.library.query, offset, extend);

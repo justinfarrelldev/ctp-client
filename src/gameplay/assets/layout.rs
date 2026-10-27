@@ -168,6 +168,8 @@ impl LayoutBook {
             "infoscreen.ldl",
             "graphics.ldl",
             "sound.ldl",
+            // musicscreen.cpp/musictrackscreen.cpp construct these original popups.
+            "musicscreen.ldl",
         ]
         .map(|name| directory.join(name));
         let sources = paths

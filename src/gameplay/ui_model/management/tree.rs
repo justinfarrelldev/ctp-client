@@ -44,8 +44,13 @@ pub(super) fn widgets(ui: &ManagementUi, state: &GameState) -> Vec<ManagerWidget
     if let Some((window, path, popup_rect)) = selectors::popup(ui, state, view, &walker.widgets) {
         walker.walk(&window, &path, popup_rect);
     }
-    if matches!(view.kind, ManagerKind::Graphics | ManagerKind::Sound) {
-        // c3_PopupWindow::AddClose constructs this control at runtime, not in LDL.
+    /* Released ui/interface/{musicscreen,musictrackscreen}.cpp::*_Initialize
+     * calls ui/aui_ctp2/c3_popupwindow.cpp::AddClose: source c3_PopupClose
+     * (ctp_template.ldl) is70x24, at width-buttonWidth-17/height-buttonHeight-17.
+     * musicscreen.ldl::MusicScreen/MusicTrackScreen retain their own centered
+     *260x260/235x194 bounds; Close/ESC restore only the caller, never map input.
+     */
+    if matches!(view.kind, ManagerKind::Graphics | ManagerKind::Sound | ManagerKind::Music | ManagerKind::MusicTrack) {
         walker.widgets.push(ManagerWidget {
             id: "PopupClose".to_owned(),
             label: "Close".to_owned(),
@@ -67,6 +72,7 @@ pub(super) fn widgets(ui: &ManagementUi, state: &GameState) -> Vec<ManagerWidget
             selected: false,
         });
     }
+    super::audio_options::decorate(ui, view.kind, &mut walker.widgets);
     walker.widgets
 }
 
@@ -537,7 +543,7 @@ fn row_height(ui: &ManagementUi, kind: ManagerKind, path: &str) -> i32 {
     }
     if kind == ManagerKind::Build && path == "QueueGroup.QueueList" {
         16_i32
-    } else if kind == ManagerKind::Library {
+    } else if matches!(kind, ManagerKind::Library | ManagerKind::MusicTrack) {
         20_i32
     } else if kind == ManagerKind::Science {
         14_i32
@@ -593,6 +599,7 @@ fn selection_key(kind: ManagerKind, path: &str) -> &'static str {
         | ManagerKind::Statistics
         | ManagerKind::Graphics
         | ManagerKind::Sound => "row",
+        ManagerKind::Music | ManagerKind::MusicTrack => "audio:track",
     }
 }
 

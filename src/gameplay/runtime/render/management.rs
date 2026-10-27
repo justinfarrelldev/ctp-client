@@ -43,7 +43,7 @@ pub(super) fn draw_management<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         return Ok(());
     };
     let widgets = ui.management.widgets(state);
-    let popup = matches!(view.kind, ManagerKind::Graphics | ManagerKind::Sound);
+    let popup = matches!(view.kind, ManagerKind::Graphics | ManagerKind::Sound | ManagerKind::Music | ManagerKind::MusicTrack);
     if popup {
         if let Some(root) = widgets.first() {
             draw_gold_frame(canvas, textures, rect(root))?;

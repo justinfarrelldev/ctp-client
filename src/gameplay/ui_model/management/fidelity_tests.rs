@@ -141,6 +141,21 @@ fn reference_graphics_has_two_sliders_and_twelve_labeled_switches_without_fake_c
 }
 
 #[test]
+fn in_game_audio_settings_have_live_semantic_controls_and_distinct_music_entry() {
+    let (ui, state) = fixture(ManagerKind::Sound);
+    let widgets = ui.widgets(&state);
+    for id in ["SFXSlider", "MusicSlider"] {
+        let slider = widgets.iter().find(|widget| widget.id == id).expect("source slider");
+        assert!(slider.intent.is_some(), "in-game {id} must affect the actual audio player");
+    }
+    let model = crate::gameplay::ui_model::InGameUiModel::default();
+    let entries = &model.menu_items;
+    let sound = entries.iter().find(|entry| entry.label == "Sound").expect("Sound menu entry");
+    let music = entries.iter().find(|entry| entry.label == "Music").expect("Music menu entry");
+    assert_ne!(sound.action, music.action, "Music must not alias the volume-only Sound popup");
+}
+
+#[test]
 fn sound_sliders_are_atomic_so_thumbs_never_remain_at_the_left_edge() {
     let (ui, state) = fixture(ManagerKind::Sound);
     let widgets = ui.widgets(&state);

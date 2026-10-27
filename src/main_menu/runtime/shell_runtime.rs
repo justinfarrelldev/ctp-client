@@ -437,6 +437,15 @@ impl ShellRuntimeState {
         }
     }
 
+    /// Preserve gameplay audio changes in the calling menu/profile, without stale reloads.
+    pub(super) fn update_audio(&mut self, audio: &crate::gameplay::audio::options::AudioOptions) {
+        let before = self.model.options().to_persisted();
+        if before.music != audio.music || before.sound != audio.sound {
+            self.model.update_audio(audio);
+            self.record_persisted_options();
+        }
+    }
+
     /// Current graphics choices for gameplay launch, without reading settings again.
     pub(super) fn gameplay_graphics(&self) -> crate::config::ctp2_options::Ctp2GraphicsOptions {
         self.model.options().to_persisted().graphics

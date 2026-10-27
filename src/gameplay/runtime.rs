@@ -180,7 +180,7 @@ fn run_sdl_game_with_options(
         event_subsystem.push_event(event).map_err(runtime_error)?;
     }
     let mut event_pump = sdl.event_pump().map_err(runtime_error)?;
-    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit)
+    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None)
 }
 
 /// Runs gameplay on an existing SDL window/canvas owned by the menu runtime.
@@ -192,12 +192,13 @@ pub(crate) fn run_sdl_game_on_existing_window(
     config: &SinglePlayerLaunchConfig,
     canvas: &mut Canvas<Window>,
     event_pump: &mut EventPump,
+    audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
 ) -> Result<GameplayOutcome, GameplayError> {
     canvas
         .window_mut()
         .set_title("Call to Power II - Game")
         .map_err(|error| runtime_error(error.to_string()))?;
-    run_sdl_game_on_canvas(config, canvas, event_pump, None)
+    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio)
 }
 
 /// Uniformly scales the reference game frame with minimal aspect-ratio borders.

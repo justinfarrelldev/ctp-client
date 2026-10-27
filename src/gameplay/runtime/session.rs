@@ -104,6 +104,7 @@ fn bootstrap_state(
 fn interface(
     config: &SinglePlayerLaunchConfig,
     font: Option<&sdl2::ttf::Font<'_, '_>>,
+    audio: Option<&dyn crate::gameplay::audio::options::AudioRuntime>,
 ) -> Result<InGameUiModel, GameplayError> {
     let mut ui = InGameUiModel::default();
     if config.server.required {
@@ -111,6 +112,7 @@ fn interface(
             crate::gameplay::assets::layout::LayoutBook::load(&config.installation_root)?,
         )?;
     }
+    if let Some(backend) = audio { ui.management.audio = backend.options(); }
     if let Some(font) = font {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |size| size.0));
         ui.management.line_height = u32::try_from(font.height()).unwrap_or(16_u32);
@@ -169,12 +171,26 @@ fn measure_inputs(ui:&mut InGameUiModel,fonts:RenderFonts<'_, '_, '_>) {
     measure_operation(ui,fonts);
 }
 
+/* Released ctp2_source/ctp2_code/ctp/civapp.cpp::Process/ProcessProfile
+ * service SoundManager::Process -> ProcessRedbook during gameplay too.
+ * Keep the menu-owned SDL stream alive and serviced even while a manager,
+ * popup or server Pending owns input. Apply this frame's local controls
+ * before completion so a repeat/order change affects the ending song.
+ */
+/// Services the same audio owner throughout the blocking gameplay loop.
+fn service_audio(audio: &mut Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>, ui: &mut InGameUiModel) {
+    if let Some(backend) = audio.as_deref_mut() {
+        backend.frame(&ui.management.audio, ui.management.audio_track.take());
+    }
+}
+
 /// Runs gameplay on the existing canvas, preserving the main menu's window.
 pub(super) fn run_sdl_game_on_canvas(
     config: &SinglePlayerLaunchConfig,
     canvas: &mut Canvas<Window>,
     event_pump: &mut EventPump,
     frame_limit: Option<u32>,
+    mut audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
 ) -> Result<GameplayOutcome, GameplayError> {
     configure_gameplay_canvas(canvas)?;
     let texture_creator = canvas.texture_creator();
@@ -191,7 +207,7 @@ pub(super) fn run_sdl_game_on_canvas(
         .as_ref()
         .and_then(|context| load_gameplay_font(context, Some(&config.installation_root)));
     let (mut authority, mut state) = bootstrap(config)?;
-    let mut ui = interface(config, font.as_ref())?;
+    let mut ui = interface(config, font.as_ref(), audio.as_deref())?;
     let management_fonts = load_management_fonts(ttf_context.as_ref(), &mut ui)?;
     let mut movement = MovementInputState::default();
     movement.actors.speed = config.graphics.unit_speed;
@@ -231,6 +247,7 @@ pub(super) fn run_sdl_game_on_canvas(
             flush_clipboard(&mut ui, &mut clipboard);
             super::operation_input::flush(&mut ui, &mut clipboard);
         }
+        service_audio(&mut audio, &mut ui);
         super::sync::frame(authority.as_mut(), &mut state, &mut ui, &mut movement);
         super::management_input::open_pending_build(&mut state, &mut ui);
         super::saved_queues::service(&mut ui);

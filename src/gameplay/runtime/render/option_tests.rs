@@ -13,6 +13,36 @@ use sdl2::pixels::{Color, PixelFormatEnum};
 use std::path::Path;
 
 #[test]
+fn in_game_music_source_popups_preserve_geometry_art_and_every_outside_pixel() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let creator = canvas.texture_creator();
+        let mut textures = GameplayTextures::load(&root, &creator, true).map_err(|error| error.to_string())?;
+        let state = GameState::from_server_projection(&ServerProjection::default(), 1_u8, 1_u64);
+        let mut ui = InGameUiModel { management: ManagementUi::new(LayoutBook::load(&root).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?, ..InGameUiModel::default() };
+        for (kind, left, top, width, height) in [(ManagerKind::Music, 270_usize, 170_usize, 260_usize, 260_usize), (ManagerKind::MusicTrack, 282_usize, 203_usize, 235_usize, 194_usize)] {
+            ui.management.open(kind, &state, None);
+            canvas.set_draw_color(Color::RGB(12_u8, 23_u8, 34_u8)); canvas.clear();
+            let before = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
+            draw_management(canvas, &mut textures, &state, &ui, None).map_err(|error| error.to_string())?;
+            let after = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
+            for y in 0_usize..600_usize { for x in 0_usize..800_usize {
+                let index = y.saturating_mul(800_usize).saturating_add(x).saturating_mul(4_usize);
+                if !(left..left.saturating_add(width)).contains(&x) || !(top..top.saturating_add(height)).contains(&y) {
+                    assert_eq!(&after[index..index.saturating_add(4_usize)], &before[index..index.saturating_add(4_usize)], "{kind:?} spills outside source popup at {x},{y}");
+                }
+            }}
+            let corner = load_rim_rgba_entry(&root, PICTURE_ARCHIVE, "uptg03a.rim", None).map_err(|error| error.to_string())?;
+            let dest = top.saturating_add(2_usize).saturating_mul(800_usize).saturating_add(left.saturating_add(2_usize)).saturating_mul(4_usize);
+            let source = 2_usize.saturating_mul(corner.pitch).saturating_add(8_usize);
+            assert_eq!(&after[dest..dest.saturating_add(3_usize)], &corner.data[source..source.saturating_add(3_usize)], "actual original gold corner art");
+        }
+        Ok(())
+    });
+    assert!(result.is_ok(), "original music popup art/clip: {result:?}");
+}
+
+#[test]
 fn native_option_thumbs_and_tick_pairs_match_source_and_do_not_erase_popup_corners() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");

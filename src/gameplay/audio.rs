@@ -2,6 +2,9 @@
 
 extern crate alloc;
 
+/// Shared local preferences and session-spanning playback service.
+pub mod options;
+
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;

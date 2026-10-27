@@ -95,6 +95,7 @@ pub(super) fn rows(
         let owner = path.strip_suffix(".window.listbox").unwrap_or(path);
         return super::selectors::options(ui, state, view, owner);
     }
+    if view.kind == ManagerKind::MusicTrack && path == "TrackList" { return super::audio_options::tracks(ui); }
     if view.kind == ManagerKind::Library {
         return super::index::rows(ui, state);
     }
@@ -180,6 +181,8 @@ pub(super) fn rows(
         | ManagerKind::Statistics
         | ManagerKind::Graphics
         | ManagerKind::Sound
+        | ManagerKind::Music
+        | ManagerKind::MusicTrack
         | ManagerKind::Build
         | ManagerKind::Library
         | ManagerKind::DiplomacyDetails => Vec::new(),

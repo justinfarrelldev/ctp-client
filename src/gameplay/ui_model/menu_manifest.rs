@@ -237,13 +237,20 @@ pub(super) fn original_menu_items() -> Vec<MenuItem> {
             true,
             "controlpanelwindow.cpp:1685",
         ),
+        /* Released ui/interface/optionsscreen.cpp::optionsscreen_musicPress ->
+         * musicscreen.cpp::musicscreen_displayMyWindow opens musicscreen.ldl::
+         * MusicScreen, not sound.ldl::SoundWindow. Released controlpanelwindow.cpp::
+         * BuildOptionsMenu/OptionsMenuCallback lacks Music: keep this client's
+         * existing reference-variant entry/Ctrl+M as explicit user-requested QoL,
+         * now opening the original music workflow rather than a Sound alias.
+         */
         menu_item(
             MenuCategory::Options,
             "Music",
             "ctrl + m",
-            InGameAction::OpenSoundOptions,
+            InGameAction::OpenMusicOptions,
             true,
-            "retail Options screenshot: Music",
+            "musicscreen.cpp::musicscreen_displayMyWindow",
         ),
         menu_item(
             MenuCategory::Options,

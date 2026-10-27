@@ -12,7 +12,7 @@ use core::cmp::Ordering;
 pub(super) fn templates(
     book: &LayoutBook,
 ) -> Result<BTreeMap<&'static str, LayoutNode>, GameplayError> {
-    let mut templates = [
+    let mut templates: BTreeMap<&'static str, LayoutNode> = [
         "eq_UnitItem",
         "eq_BuildingWonderItem",
         "eq_QueueListItem",
@@ -39,6 +39,9 @@ pub(super) fn templates(
     .into_iter()
     .map(|name| book.resolve(name).map(|node| (name, node)))
     .collect::<Result<_, _>>()?;
+    if let Some(template) = book.resolve("MusicTrackScreen")?.child("MusicTrackListItem") {
+        templates.insert("MusicTrackListItem", template.clone());
+    }
     super::national::templates(&mut templates)?;
     Ok(templates)
 }
@@ -118,6 +121,9 @@ impl Row<'_> {
 
     /// Numeric fields use verified runtime semantics; unknown scales/rates stay unknown.
     fn value(&self, name: &str) -> String {
+        if self.view.kind == ManagerKind::MusicTrack {
+            return super::audio_options::tracks(self.ui).into_iter().find(|row| row.0 == self.id).map_or_else(String::new, |row| row.1);
+        }
         /* Released EditQueue.cpp::AddChoiceItem(-1)/UpdateQueueList explicitly
          * blanks Custom Time/Turns in editqueue.ldl::eq_UnitItem/eq_BuildingWonderItem/
          * eq_QueueListItem. No city ETA is applicable to an independent template.
@@ -375,6 +381,7 @@ fn template_name(kind: ManagerKind, path: &str) -> Option<&'static str> {
         ManagerKind::Build => Some("eq_BuildingWonderItem"),
         ManagerKind::Science => Some("ScienceAdvanceListItem"),
         ManagerKind::Research => Some("SciListItem"),
+        ManagerKind::MusicTrack => Some("MusicTrackListItem"),
         ManagerKind::Unit if path == "Advisor.List" => Some("UnitManagerAdviceItem"),
         ManagerKind::Unit if path.contains("Tactical") => Some("UnitTacticalItem"),
         ManagerKind::Unit => Some("UnitStatsItem"),
