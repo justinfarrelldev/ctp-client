@@ -94,6 +94,7 @@ fn player_colors_bootstrap_retries_capacity_limited_setup_request_and_retains_pu
             ),
             (200_u16, json!({"id":44_i32}).to_string()),
             (200_u16, json!({"id":44_i32}).to_string()),
+            (200_u16, json!({"id":44_i32}).to_string()),
             (
                 429_u16,
                 json!({"status":"Request Failed","body":"The API is at capacity, try again later."})
@@ -138,7 +139,7 @@ fn player_colors_bootstrap_retries_capacity_limited_setup_request_and_retains_pu
     .expect("client should parse config");
 
     let session = client
-        .bootstrap_local_singleplayer("Tester", 2)
+        .bootstrap_local_singleplayer(&crate::gameplay::setup::GameSetup {leader_name:"Tester".to_owned(),empire_count:2,..crate::gameplay::setup::GameSetup::default()})
         .expect("bootstrap should retry a transient 429 and complete");
 
     assert_eq!(session.game_id, 44);
@@ -166,6 +167,7 @@ fn bootstrap_posts_authoritative_setup_sequence() {
             json!({"id":44_i32}).to_string(),
             json!({"id":44_i32}).to_string(),
             json!({"id":44_i32}).to_string(),
+            json!({"id":44_i32}).to_string(),
             synthetic_starting_resync_event(),
         ];
         for response in responses {
@@ -179,6 +181,7 @@ fn bootstrap_posts_authoritative_setup_sequence() {
                     || request_text.contains("/account/login")
                     || request_text.contains("/game/create_game")
                     || request_text.contains("/game/select_country")
+                    || request_text.contains("/game/update_style")
                     || request_text.contains("/game/add_ai")
                     || request_text.contains("/game/start_game")
                     || request_text.contains("/game/44/events?session_id=11"),
@@ -213,7 +216,7 @@ fn bootstrap_posts_authoritative_setup_sequence() {
     .expect("client should parse config");
 
     let session = client
-        .bootstrap_local_singleplayer("Tester", 2)
+        .bootstrap_local_singleplayer(&crate::gameplay::setup::GameSetup {leader_name:"Tester".to_owned(),empire_count:2,..crate::gameplay::setup::GameSetup::default()})
         .expect("bootstrap should complete against fake server");
 
     assert_eq!(session.game_id, 44);

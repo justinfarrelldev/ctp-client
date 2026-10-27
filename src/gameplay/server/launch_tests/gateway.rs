@@ -14,7 +14,7 @@ struct Trace {
     limited:u8,
 }
 /// Reads complete HTTP bodies rather than assuming a single TCP fragment.
-fn request(stream:&mut TcpStream)->(String,Value) {
+pub(super) fn request(stream:&mut TcpStream)->(String,Value) {
     let mut reader=BufReader::new(stream);let mut first=String::new();reader.read_line(&mut first).expect("mock request line");let path=first.split_whitespace().nth(1_usize).expect("request path").to_owned();let mut length=0_usize;
     loop {let mut line=String::new();reader.read_line(&mut line).expect("mock headers");if line=="\r\n" {break;}
         if let Some((name,value))=line.split_once(':'){if name.eq_ignore_ascii_case("Content-Length"){length=value.trim().parse().expect("bounded client body");}}}
@@ -30,7 +30,7 @@ fn serve(listener:&TcpListener,reject_start:bool)->Trace {
             "/health"=>(200_u16,json!({"status":"OK"}).to_string()),
             "/account/create_account"=>(200_u16,"1".to_owned()),
             "/account/login"=>(200_u16,json!({"account_id":7_i64,"session_id":11_i64}).to_string()),
-            "/game/create_game"=>(200_u16,json!({"id":44_i64}).to_string()),
+            "/game/create_game"|"/game/update_style"=>(200_u16,json!({"id":44_i64}).to_string()),
             "/game/select_country"=>{trace.countries.push(body["country"].as_str().expect("explicit human country").to_owned());(200_u16,json!({"id":44_i64}).to_string())},
             "/game/add_ai" if trace.countries.len()==3_usize&&trace.limited<3_u8=>{
                 if let Some(previous)=limited_body.as_ref(){assert_eq!(&body,previous,"429 retry must keep the exact AI request, never append a different/duplicate slot");}else{limited_body=Some(body.clone());}trace.limited=trace.limited.saturating_add(1_u8);(429_u16,json!({"status":"Request Failed","body":"The API is at capacity, try again later."}).to_string())
@@ -49,11 +49,11 @@ fn serve(listener:&TcpListener,reject_start:bool)->Trace {
 }
 #[test]
 fn launch_recovery_all_eight_empires_use_supported_countries_and_capacity_retry_keeps_same_setup() {
-    let listener=TcpListener::bind("127.0.0.1:0").expect("ephemeral gateway");let port=listener.local_addr().expect("port").port();let worker=thread::spawn(move||serve(&listener,false));let client=ServerClient::from_config(&ServerConfig {base_url:format!("http://127.0.0.1:{port}"),required:true}).expect("mock client");let session=client.bootstrap_local_singleplayer("Tester",8_u8).expect("all original-compatible participants start");let trace=worker.join().expect("gateway");
+    let listener=TcpListener::bind("127.0.0.1:0").expect("ephemeral gateway");let port=listener.local_addr().expect("port").port();let worker=thread::spawn(move||serve(&listener,false));let client=ServerClient::from_config(&ServerConfig {base_url:format!("http://127.0.0.1:{port}"),required:true}).expect("mock client");let session=client.bootstrap_local_singleplayer(&crate::gameplay::setup::GameSetup {leader_name:"Tester".to_owned(),empire_count:8,..crate::gameplay::setup::GameSetup::default()}).expect("all original-compatible participants start");let trace=worker.join().expect("gateway");
     assert_eq!(trace.countries.len(),8_usize,"never silently reduce requested empires");assert_eq!(trace.starts,1_u8,"exactly one validated game start");assert_eq!(trace.limited,3_u8,"reproduce the three reported incidental admission warnings");assert_eq!(session.game_id,44_i64,"same authoritative game throughout setup/retries");
 }
 #[test]
 fn launch_recovery_terminal_setup_rejection_retains_exact_stage_status_without_retry_or_world_fetch() {
-    let listener=TcpListener::bind("127.0.0.1:0").expect("ephemeral gateway");let port=listener.local_addr().expect("port").port();let worker=thread::spawn(move||serve(&listener,true));let client=ServerClient::from_config(&ServerConfig {base_url:format!("http://127.0.0.1:{port}"),required:true}).expect("mock client");let result=client.bootstrap_local_singleplayer("Tester",4_u8);let trace=worker.join().expect("gateway");
+    let listener=TcpListener::bind("127.0.0.1:0").expect("ephemeral gateway");let port=listener.local_addr().expect("port").port();let worker=thread::spawn(move||serve(&listener,true));let client=ServerClient::from_config(&ServerConfig {base_url:format!("http://127.0.0.1:{port}"),required:true}).expect("mock client");let result=client.bootstrap_local_singleplayer(&crate::gameplay::setup::GameSetup {leader_name:"Tester".to_owned(),empire_count:4,..crate::gameplay::setup::GameSetup::default()});let trace=worker.join().expect("gateway");
     assert!(matches!(result,Err(GameplayError::Setup {stage,status:Some(400_u16),message}) if stage=="/game/start_game"&&message.contains("civilization")),"bare retail validation failure must not become generic order rejection or fatal menu error");assert_eq!(trace.starts,1_u8,"a semantic rejection cannot trigger country substitution/replayed start");assert_eq!(trace.countries.len(),4_usize,"preserve requested count on failure");
 }

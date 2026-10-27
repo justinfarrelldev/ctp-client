@@ -57,22 +57,19 @@ const SETUP_RETRY_DELAYS: [Duration; 5] = [
     Duration::from_secs(2),
 ];
 /* Released ctp2/ctp2_data/default/gamedata/civilisation.txt and
- * english/gamedata/civ_str.txt define these original country aliases.
+ * english/gamedata/civ_str.txt define these original country IDs/labels.
  * Aztecs are absent in this released42-record catalog (an installation extension,
  * not a base-game default). Server internal/game/start_gameplay.go resolves
  * pinned civilization aliases and rejects the whole start for an unknown one.
+ * Eight canonical pool IDs permit seven unique AIs even when the human picks
+ * one pool member; setup::bootstrap excludes that exact human ID BEFORE sending.
+ * This fixed pool is a server-integration choice, not retail's random civ picker.
  * Use supported defaults, never silently retry a rejected setup with fewer AIs,
  * a different country or injected rules. Custom catalogs may still reject safely.
  */
 /// Original-compatible default AI slots, independent of encounter/render ordering.
-const AI_COUNTRIES: [&str; 7] = [
-    "Romans",
-    "English",
-    "Egyptians",
-    "Japanese",
-    "Vikings",
-    "Persians",
-    "Zulu",
+const AI_COUNTRIES: [&str; 8] = [
+    "GREEK", "ROMAN", "ENGLISH", "EGYPTIAN", "JAPANESE", "VIKING", "PERSIAN", "ZULU",
 ];
 
 /// Server use policy for gameplay launch.
@@ -359,10 +356,9 @@ impl ServerClient {
     /// Returns [`GameplayError`] when any authoritative setup endpoint fails.
     pub fn bootstrap_local_singleplayer(
         &self,
-        leader_name: &str,
-        empire_count: u8,
+        options: &crate::gameplay::setup::GameSetup,
     ) -> Result<ServerGameplaySession, GameplayError> {
-        setup::bootstrap(self,leader_name,empire_count)
+        setup::bootstrap(self,options)
     }
 
     /// Submits a gameplay command through the authoritative command gateway.
@@ -675,7 +671,7 @@ fn json_i64(value: &Value, field: &str) -> Result<i64, GameplayError> {
 
 /// Actual startup catalog/legacy rejection regressions, no file or live effects.
 #[cfg(test)]
-mod launch_tests;
+pub(crate) mod launch_tests;
 #[cfg(test)]
 mod command_tests;
 /// Exact command input shapes and current viewer authorization.

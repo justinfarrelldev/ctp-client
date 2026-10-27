@@ -15,6 +15,8 @@ fn retail_aliases()->BTreeSet<String> {
 }
 /// Accurate isolated startup gateway, including bare setup errors and admission retries.
 mod gateway;
+/// Shared isolated exact-wire setup harness, including the real native menu handoff.
+pub mod settings;
 #[test]
 fn launch_recovery_default_ai_countries_are_real_original_retail_catalog_aliases() {
     let aliases=retail_aliases();

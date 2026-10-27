@@ -71,7 +71,7 @@ impl PlayerRoster {
 #[cfg(test)]
 mod tests {
     use super::PlayerRoster;
-    use serde_json::json;
+    use serde_json::{Value,json};
     #[test]
     fn player_colors_public_roster_freezes_membership_order_not_account_numbers_or_countries() {
         let game=json!({"id":44_i64,"players":[{"id":90_i64,"account_id":41_i64,"country":"Greeks"},{"id":101_i64,"account_id":7_i64,"country":"Romans"},{"id":120_i64,"account_id":999_i64,"country":"Greeks"}]});
@@ -79,6 +79,19 @@ mod tests {
         assert_eq!((roster.slot("account-41"),roster.slot("account-7"),roster.slot("account-999")),(Some(1_u8),Some(2_u8),Some(3_u8)),"public slot order, not ID suffix/modulo or fixed civilization colors");
         assert_eq!(roster.for_account(7_i64),roster,"same authenticated account preserves display slots");assert_eq!(roster.for_account(999_i64).slot("account-41"),None,"another authenticated viewer cannot inherit cached membership");assert_eq!(PlayerRoster::default().for_account(7_i64).viewer(),Some("account-7"),"self remains exact even when colors are unavailable");assert_eq!(roster.for_account(0_i64),PlayerRoster::default(),"invalid authentication has no identity");
         assert_eq!(roster.viewer(),Some("account-7"),"viewer need not be slot1");assert_eq!(roster.slot("account-8"),None,"unobserved membership is not guessed");
+    }
+    #[test]
+    fn new_game_explicit_hostile_barbarian_identity_uses_reserved_color_not_an_empire_slot() {
+        let viewer:crate::gameplay::server::ServerProjection=serde_json::from_value(json!({"revision":1_i64,"turn":1_u32,"viewer_player_id":"account-7","players":[{"id":"account-7","nation_id":"nation-account-7","color_index":0_u8},{"id":"account-99","nation_id":"nation-barbarian","is_barbarian":true}]})).expect("new public hostile faction contract");
+        let roster=PlayerRoster::from_projection(&viewer.interface).expect("repaired identities");
+        assert_eq!(roster.slot("account-99"),Some(0_u8),"explicit hostile faction is native barbarian0, not gray/ordinary empire");
+        assert_eq!(roster.slot("account-7"),Some(1_u8),"barbarian never consumes a requested empire/palette slot");
+        assert_eq!(crate::gameplay::model::PlayerId::observed_color_slot("account-99",&roster),Some(0_u8),"territorial rendering shares opaque exact identity");
+        for role in [json!(false),Value::Null,json!("true")] {
+            let mut interface=viewer.interface.clone();interface.players.as_mut().expect("identities")[1_usize]["is_barbarian"]=role;
+            let unknown=PlayerRoster::from_projection(&interface).expect("explicit schema");assert_eq!(unknown.slot("account-99"),None,"only explicit true grants barbarian0");
+        }
+        let mut conflict=viewer.interface;conflict.players.as_mut().expect("identities")[1_usize]["color_index"]=json!(1_u8);assert_eq!(PlayerRoster::from_projection(&conflict).expect("schema").slot("account-99"),None,"contradictory empire/barbarian identity fails closed");
     }
     #[test]
     fn player_colors_missing_duplicate_overflow_and_foreign_game_rosters_stay_unavailable() {

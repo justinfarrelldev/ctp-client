@@ -39,7 +39,14 @@ impl World {
     /// Representable zero-origin storage extents; preceding cells stay hidden.
     #[must_use]
     pub fn dimensions(&self) -> Option<(u16, u16)> {
-        if self.min_x < 0 || self.min_y < 0 || self.width <= 0 || self.height <= 0 || self.wrap_x || self.wrap_y {
+        /* Released ctp2_source/ctp2_code/ui/interface/spnewgamemapshapescreen.cpp::
+         * setMapShapeIndex (spnewgamepopups.ldl::SPNewGameMapShapeScreen) changes
+         * wrap flags, not map dimensions. Server internal/gameplay/visibility/
+         * metadata.go::worldProjection publishes those independent bounds.
+         * Accept received Earth/Donut extents without shrinking them to sight;
+         * this grants no local movement authority or inferred hidden terrain.
+         */
+        if self.min_x < 0 || self.min_y < 0 || self.width <= 0 || self.height <= 0 {
             return None;
         }
         Some((u16::try_from(self.min_x.checked_add(self.width)?).ok()?, u16::try_from(self.min_y.checked_add(self.height)?).ok()?))

@@ -24,6 +24,8 @@ pub mod model;
 pub mod runtime;
 /// Authoritative Open CTP server HTTP client.
 pub mod server;
+/// Complete authoritative New Game intent and validation.
+pub mod setup;
 /// Testable in-game menu/control-panel model.
 pub mod ui_model;
 
@@ -101,11 +103,9 @@ pub enum GameplayOutcome {
 pub struct SinglePlayerLaunchConfig {
     /// Installation root containing CTP2 assets.
     pub installation_root: PathBuf,
-    /// Number of non-barbarian empires requested by setup.
-    pub empire_count: u8,
-    /// Leader name selected before launch.
-    pub leader_name: String,
-    /// Deterministic world seed.
+    /// All New Game selections captured together at Launch.
+    pub setup: setup::GameSetup,
+    /// Preview/test seed only; authoritative new games use the server-generated seed.
     pub seed: u64,
     /// Authoritative server connection settings.
     pub server: server::ServerConfig,
@@ -119,8 +119,7 @@ impl SinglePlayerLaunchConfig {
     pub fn from_installation(installation: &GameInstallation) -> Self {
         Self {
             installation_root: installation.path.clone(),
-            empire_count: 4,
-            leader_name: "Leader".to_owned(),
+            setup: setup::GameSetup::default(),
             seed: 0x4354_5032_u64,
             server: server::ServerConfig::interactive_default(),
             graphics: crate::config::ctp2_options::Ctp2GraphicsOptions::default(),
@@ -151,8 +150,7 @@ pub fn run_headless_gameplay_smoke_for_test(
 ) -> Result<GameplayOutcome, GameplayError> {
     runtime::run_headless_smoke_for_test(&SinglePlayerLaunchConfig {
         installation_root,
-        empire_count: 2,
-        leader_name: "Tester".to_owned(),
+        setup: setup::GameSetup {empire_count:2,leader_name:"Tester".to_owned(),..setup::GameSetup::default()},
         seed: 1,
         server: server::ServerConfig::disabled_for_test(),
         graphics: crate::config::ctp2_options::Ctp2GraphicsOptions::default(),

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 #[test]
 fn nation_borders_actual_bootstrap_respects_shell_political_and_influence_switches() {
-    let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),empire_count:2_u8,leader_name:"Tester".to_owned(),seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {political_borders:Ctp2Toggle::new(false),city_influence:Ctp2Toggle::new(false),..Ctp2GraphicsOptions::default()}};
+    let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),setup:crate::gameplay::setup::GameSetup {empire_count:2_u8,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {political_borders:Ctp2Toggle::new(false),city_influence:Ctp2Toggle::new(false),..Ctp2GraphicsOptions::default()}};
     let (authority,state)=super::bootstrap(&config).expect("fileless explicit preview bootstrap");assert!(authority.is_none(),"no service calls in this test");assert!(!state.filters.political_borders&&!state.filters.city_influence,"actual startup must apply shell options before any paint");
 }
 

@@ -1,6 +1,6 @@
 //! One server-authoritative setup attempt; no automatic restart, rule substitution or cleanup.
 use super::{ServerClient,ServerGameplaySession,LoginResponse,AI_COUNTRIES,json_i64,roster::PlayerRoster};
-use crate::gameplay::{GameplayError,runtime_error};
+use crate::gameplay::{GameplayError,runtime_error,setup::GameSetup};
 use serde_json::{Value,json};
 use std::time::{SystemTime,UNIX_EPOCH};
 
@@ -19,15 +19,30 @@ fn failure(stage:&'static str,error:GameplayError)->GameplayError {
 /// semantic rejection/transport loss never creates a second setup or another country.
 fn post(client:&ServerClient,path:&'static str,body:&Value)->Result<Value,GameplayError> {client.post_json(path,body).map_err(|error|failure(path,error))}
 /// Creates the documented local game using the complete requested participant count.
-pub(super) fn bootstrap(client:&ServerClient,leader_name:&str,empire_count:u8)->Result<ServerGameplaySession,GameplayError> {
-    // Server internal/game MaxGamePlayers is8: reject, never truncate the requested roster.
-    if !(1_u8..=8_u8).contains(&empire_count){return Err(GameplayError::Setup {stage:"setup options".to_owned(),status:None,message:"Choose between 1 and 8 empires; no server setup was created.".to_owned()});}
+pub(super) fn bootstrap(client:&ServerClient,setup:&GameSetup)->Result<ServerGameplaySession,GameplayError> {
+    setup.validate()?;
     client.check_health().map_err(|error|failure("/health",error))?;
-    let login=login(client,leader_name)?;
-    let game=post(client,"/game/create_game",&json!({"session_id":login.session_id,"owner_account_id":login.account_id,"name":format!("{leader_name}'s Local Game"),"style":"sequential","starting_settlers":1_i32,"starting_gold":0_i32,"is_public":false,"is_locked":true,"password_protected":false}))?;
+    let account_name=if setup.leader_name.trim().is_empty(){"CTP Player"}else{setup.leader_name.trim()};
+    let login=login(client,account_name)?;
+    /* Released spnewgamescreen.cpp::spnewgamescreen_startPress -> CivApp::
+     * PostStartGameAction/StartGameAction::Execute -> gs/utility/gameinit.cpp
+     * reads selected ProfileDB settings, not constructor defaults. Source
+     * english/uidata/layouts/spnewgame.ldl::SPNewGameWindow.StartButton starts
+     * the whole setup. Server d05750d internal/game/{create_game,endpoints,
+     * player_endpoints}.go consume this create -> update_style -> select_country ->
+     * add_ai -> start_game, using the same session/game. rules_json is an array,
+     * map_size/map_shape are top-level update_style fields, and leader_name is
+     * a player field, NOT account identity. Empty leader explicitly requests
+     * the civilization default; the generic account name is not that default.
+     * Omit starting_gold: do not overwrite the server's default/difficulty
+     * starting economy with zero. No local world/rule evaluation, guessed seed,
+     * post-rejection substitutions, automatic replay or destructive cleanup.
+     */
+    let game=post(client,"/game/create_game",&json!({"session_id":login.session_id,"owner_account_id":login.account_id,"name":format!("{account_name}'s Local Game"),"style":"sequential","starting_settlers":1_i32,"rules_json":setup.rules(),"map_shape":setup.map_shape,"is_public":false,"is_locked":true,"password_protected":false}))?;
     let game_id=json_i64(&game,"id").map_err(|error|failure("/game/create_game",error))?;
-    post(client,"/game/select_country",&json!({"session_id":login.session_id,"game_id":game_id,"country":"Greeks"}))?;
-    for (index,country) in AI_COUNTRIES.iter().take(usize::from(empire_count.saturating_sub(1_u8))).enumerate() {post(client,"/game/add_ai",&json!({"session_id":login.session_id,"game_id":game_id,"country":country,"name":format!("AI {}",index.saturating_add(1_usize))}))?;}
+    post(client,"/game/update_style",&json!({"session_id":login.session_id,"game_id":game_id,"style":"sequential","map_size":setup.map_size,"map_shape":setup.map_shape}))?;
+    post(client,"/game/select_country",&json!({"session_id":login.session_id,"game_id":game_id,"country":setup.country,"leader_name":setup.leader_name}))?;
+    for (index,country) in AI_COUNTRIES.iter().filter(|country|**country!=setup.country).take(usize::from(setup.empire_count.saturating_sub(1_u8))).enumerate() {post(client,"/game/add_ai",&json!({"session_id":login.session_id,"game_id":game_id,"country":country,"name":format!("AI {}",index.saturating_add(1_usize))}))?;}
     let started=post(client,"/game/start_game",&json!({"session_id":login.session_id,"game_id":game_id}))?;
     let mut roster=PlayerRoster::from_game(&started,game_id,login.account_id).unwrap_or_else(|| {
         log::warn!("Original foreign player colors unavailable: start response lacks a complete bounded public roster");PlayerRoster::default().for_account(login.account_id)

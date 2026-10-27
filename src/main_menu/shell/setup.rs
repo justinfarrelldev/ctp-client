@@ -7,6 +7,9 @@ use alloc::string::String;
 
 use super::pickers;
 
+/// Canonical server launch snapshot derived from the editable source controls.
+mod launch;
+
 /// Configurable game-setup field shown on the new-game screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::main_menu) enum GameSetupField {
@@ -188,6 +191,9 @@ impl Default for GameSetupState {
 }
 
 impl GameSetupState {
+    /// Validated complete setup captured from current source controls at Launch.
+    pub(in crate::main_menu) fn launch_options(&self)->Result<crate::gameplay::setup::GameSetup,crate::gameplay::GameplayError> {launch::options(self)}
+
     /// Returns the selected value for a setup field.
     pub(super) fn selected(&self, field: GameSetupField) -> &str {
         match field {

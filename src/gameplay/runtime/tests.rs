@@ -646,8 +646,7 @@ fn right_click_lower_panel_does_not_open_context_actions() {
 fn headless_gameplay_smoke_opens_and_closes() {
     let outcome = run_headless_smoke_for_test(&SinglePlayerLaunchConfig {
         installation_root: PathBuf::from("/tmp/ctp2"),
-        empire_count: 2,
-        leader_name: "Tester".to_owned(),
+        setup: crate::gameplay::setup::GameSetup {empire_count:2,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},
         seed: 42,
         server: crate::gameplay::server::ServerConfig::disabled_for_test(),
         graphics: crate::config::ctp2_options::Ctp2GraphicsOptions::default(),
@@ -685,8 +684,7 @@ fn headless_gameplay_reuses_existing_sdl_window_and_scales_to_viewport() {
         let outcome = run_sdl_game_on_existing_window(
             &SinglePlayerLaunchConfig {
                 installation_root: PathBuf::from("/tmp/ctp2"),
-                empire_count: 2,
-                leader_name: "Tester".to_owned(),
+                setup: crate::gameplay::setup::GameSetup {empire_count:2,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},
                 seed: 42,
                 server: crate::gameplay::server::ServerConfig::disabled_for_test(),
                 graphics: crate::config::ctp2_options::Ctp2GraphicsOptions::default(),

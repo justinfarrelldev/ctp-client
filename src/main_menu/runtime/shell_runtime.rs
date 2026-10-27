@@ -91,6 +91,11 @@ impl ShellRuntimeState {
         }
     }
 
+    /// Copies every current setup/graphics selection while preserving connection/assets.
+    pub(super) fn launch_config(&self,base:&crate::gameplay::SinglePlayerLaunchConfig)->Result<crate::gameplay::SinglePlayerLaunchConfig,crate::gameplay::GameplayError> {
+        let mut config=base.clone();config.setup=self.model.setup().launch_options()?;config.graphics=self.gameplay_graphics();Ok(config)
+    }
+
     /// Returns whether the landing page is currently active.
     pub(super) fn is_landing(&self) -> bool {
         self.model.current() == ShellScreenId::Landing

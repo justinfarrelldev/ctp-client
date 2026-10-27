@@ -51,9 +51,8 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
          */
         if selected_action==Some(MainMenuAction::LaunchSinglePlayer) {
             if let Some(config)=gameplay_config {
-                let mut configured=config.clone();configured.graphics=shell_state.gameplay_graphics();
                 log::info!("Launching single-player gameplay in the existing SDL menu window");
-                match launch(&configured,&mut canvas,&mut event_pump) {
+                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump)) {
                     Ok(GameplayOutcome::Quit|GameplayOutcome::Closed)=>selected_action=Some(MainMenuAction::Quit),
                     Ok(GameplayOutcome::NewGame)=>selected_action=None,
                     Err(error)=>{
@@ -91,3 +90,6 @@ fn safe_message(error:&GameplayError)->String {
 /// Native failure-path regression uses only injected launch operations and SDL memory.
 #[cfg(test)]
 mod tests;
+/// Native semantic inputs through the exact isolated setup gateway.
+#[cfg(test)]
+mod setup_tests;

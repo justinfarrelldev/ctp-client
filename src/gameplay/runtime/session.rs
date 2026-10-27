@@ -67,11 +67,11 @@ fn bootstrap_state(
     if !config.server.required {
         return Ok((
             None,
-            GameState::new(64, 48, config.empire_count, config.seed),
+            GameState::new(64, 48, config.setup.empire_count, config.seed),
         ));
     }
     let client = ServerClient::from_config(&config.server)?;
-    let session = client.bootstrap_local_singleplayer(&config.leader_name, config.empire_count)?;
+    let session = client.bootstrap_local_singleplayer(&config.setup)?;
     let authority = RuntimeAuthority {
         io: Some(
             super::network::Network::start(client.clone(), session.clone())
@@ -79,14 +79,14 @@ fn bootstrap_state(
         ),
         client,
         session,
-        empire_count: config.empire_count,
+        empire_count: config.setup.empire_count,
         seed: config.seed,
     };
     let mut state = authority.session.projection.as_ref().map_or_else(
         || {
             GameState::from_server_projection(
                 &crate::gameplay::server::ServerProjection::default(),
-                config.empire_count,
+                config.setup.empire_count,
                 config.seed,
             )
         },

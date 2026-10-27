@@ -44,6 +44,18 @@ fn v2_retains_public_private_and_optional_contracts() {
 }
 
 #[test]
+fn new_game_wrapped_world_retains_received_extents_without_revealing_terrain() {
+    for (wrap_x,wrap_y) in [(true,false),(true,true),(false,false)] {
+        let mut projection=snapshot();
+        let world=projection.interface.world.as_mut().expect("public world");world.wrap_x=wrap_x;world.wrap_y=wrap_y;
+        assert_eq!(world.dimensions(),Some((40_u16,30_u16)),"topology is not a reason to discard public extents");
+        let state=GameState::from_server_projection(&projection,5_u8,1_u64);
+        assert_eq!((state.width,state.height),(40_u16,30_u16),"unexplored bounds cannot shrink to sight");
+        assert!(state.tile(MapPoint::new(39_u16,29_u16)).is_some_and(|tile|tile.fog==FogState::Hidden),"no generated hidden facts");
+    }
+}
+
+#[test]
 fn v2_unknown_tile_metadata_is_distinct_from_explicit_negatives() {
     let projection = snapshot();
     assert_eq!(projection.tiles[0].river, Some(false), "known negative");

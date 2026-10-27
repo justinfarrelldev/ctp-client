@@ -15,11 +15,11 @@ enum Script {
     ExplicitRetry,
 }
 /// Resolve original semantic control identity, never fixed screenshot click coordinates.
-fn shell_click(screen:ShellScreenId,action:ShellAction)->Event {
+pub(super) fn shell_click(screen:ShellScreenId,action:ShellAction)->Event {
     let source=screen_for_test_defaults(screen);let control=source.controls().iter().find(|control|control.action()==Some(action)).expect("source semantic control");let rect=control.rect();let parent=source.rect();click(MenuRect::new(parent.x.saturating_add(rect.x),parent.y.saturating_add(rect.y),rect.width,rect.height))
 }
 /// Source descriptor activation in original800x600 window coordinates.
-fn click(rect:MenuRect)->Event {Event::MouseButtonDown {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:MouseButton::Left,clicks:1_u8,x:rect.x.saturating_add(i32::try_from(rect.width.div_euclid(2_u32)).expect("source width")),y:rect.y.saturating_add(i32::try_from(rect.height.div_euclid(2_u32)).expect("source height"))}}
+pub(super) fn click(rect:MenuRect)->Event {Event::MouseButtonDown {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:MouseButton::Left,clicks:1_u8,x:rect.x.saturating_add(i32::try_from(rect.width.div_euclid(2_u32)).expect("source width")),y:rect.y.saturating_add(i32::try_from(rect.height.div_euclid(2_u32)).expect("source height"))}}
 /// Benign Information acknowledgement; cannot also activate the underlying Start.
 fn enter()->Event {Event::KeyDown {timestamp:0_u32,window_id:0_u32,keycode:Some(Keycode::RETURN),scancode:None,keymod:Mod::NOMOD,repeat:false}}
 /// Run real owner/frames/semantic inputs; fake only the gameplay handoff.
@@ -27,9 +27,9 @@ fn exercise(script:Script)->Result<(),MainMenuError> {
     with_sdl_test_lock(|| {
         let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");let model=MainMenuModel::ctp2_landing(root.clone());let landing=model.buttons.iter().find(|button|button.action==MainMenuAction::SinglePlayer).expect("accessible Single Player");let start=shell_click(ShellScreenId::NewGame,ShellAction::LaunchGame);
         let options=RuntimeLoopOptions {initial_events:vec![click(landing.rect),shell_click(ShellScreenId::SinglePlayerHub,ShellAction::Navigate(ShellScreenId::NewGame)),start.clone()],initial_window_size:(800_u32,600_u32),frame_limit:Some(4_u32)};
-        let config=SinglePlayerLaunchConfig {installation_root:root,empire_count:4_u8,leader_name:"Tester".to_owned(),seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:crate::config::ctp2_options::Ctp2GraphicsOptions::default()};let mut attempts=0_u8;let mut window=None;let mut violation=None;
+        let config=SinglePlayerLaunchConfig {installation_root:root,setup:crate::gameplay::setup::GameSetup {empire_count:4_u8,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:crate::config::ctp2_options::Ctp2GraphicsOptions::default()};let mut attempts=0_u8;let mut window=None;let mut violation=None;
         let result=super::run(&model,options,None,Some(&config),|received,canvas,_| {
-            attempts=attempts.saturating_add(1_u8);if received.leader_name!=config.leader_name||received.empire_count!=config.empire_count {violation=Some("failed launch discarded captured setup or reduced empires");}
+            attempts=attempts.saturating_add(1_u8);if received.setup!=crate::gameplay::setup::GameSetup::default() {violation=Some("native launch discarded the visible New Game leader/empire selections");}
             if let Some(id)=window {if canvas.window().id()!=id {violation=Some("retry/New Game replaced the existing window");}}else{window=Some(canvas.window().id());}
             let events=canvas.window().subsystem().sdl().event().expect("same window events");
             if attempts>1_u8 {events.push_event(Event::Quit {timestamp:0_u32}).expect("explicit later quit");return Ok(GameplayOutcome::NewGame);}

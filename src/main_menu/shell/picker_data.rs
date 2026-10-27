@@ -45,6 +45,29 @@ pub(super) const NATION_VALUES: &[&str] = &[
     "NICARAGUANS",
 ];
 
+/* Released ctp2_source/ctp2_code/ui/interface/spnewgametribescreen.cpp::
+ * spnewgametribescreen_Initialize builds tribes from the civilization database;
+ * spnewgamepopups.ldl::SPNewGameTribeScreen uses singular labels while selected
+ * empire display uses plurals. ctp2/ctp2_data/default/gamedata/civilisation.txt
+ * and ctp2/ctp2_data/english/gamedata/civ_str.txt provide these exact IDs/strings.
+ * Keep installation variants explicit: POLISH is a label here, not a record ID.
+ * Server internal/gameplay/rules/city_naming.go::Resolve accepts canonical IDs.
+ */
+/// Canonical installed civilisation.txt IDs in the same order as the source picker.
+///
+/// The released English installation calls JAMAICA's localized nation Polish;
+/// retain that installation's ID rather than inventing a POLISH server record.
+/// Other nontrivial IDs include SCOTTISH, `NATIVE_AMERICAN`, KOREA and NICARAGUAN.
+pub(super) const NATION_IDS: &[&str] = &[
+    "GREEK", "AMERICANS", "SCOTTISH", "IRISH", "ENGLISH", "NATIVE_AMERICAN",
+    "GERMAN", "FRENCH", "JAPANESE", "CHINESE", "RUSSIAN", "SPANISH",
+    "PORTUGUESE", "DUTCH", "VIKING", "ROMAN", "EGYPTIAN", "PERSIAN",
+    "TURKISH", "PHOENICIAN", "WELSH", "CUBAN", "ZULU", "HEBREW",
+    "ASSYRIAN", "INDIAN", "THAI", "POLYNESIAN", "INDONESIAN", "JAMAICA",
+    "INCAN", "MAYAN", "CANADIANS", "NIGERIAN", "KOREA", "BRAZIL",
+    "AUSTRALIA", "MEXICO", "ETHIOPIA", "MONGOL", "NICARAGUAN",
+];
+
 /// Original singular tribe labels shown by `SPNewGameTribeScreen`.
 pub(super) const NATION_PICKER_LABELS: &[&str] = &[
     "Greek",
