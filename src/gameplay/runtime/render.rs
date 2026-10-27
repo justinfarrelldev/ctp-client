@@ -89,7 +89,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     cities::draw_labels(canvas, textures, state, ui, camera, fonts.map())?;
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
-        radar::draw_radar(canvas, textures, state)?;
+        radar::draw_radar(canvas, textures, state, camera)?;
     }
     menus::draw_top_menu(canvas, textures, state, ui, font)?;
     context::draw_context(canvas, textures, state, ui, font)?;

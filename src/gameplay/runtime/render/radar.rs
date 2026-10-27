@@ -7,25 +7,32 @@
 
 use super::chrome::{draw_art, draw_art_rect, tile_texture};
 use super::tile_color;
-use crate::gameplay::model::{FogState, GameState, MapPoint};
+use crate::gameplay::model::{FogState, GameState};
 use crate::gameplay::runtime::layout::{RADAR_TOOLBAR_HEIGHT, radar_rect};
+use crate::gameplay::runtime::radar::Projection;
 use crate::gameplay::runtime::textures::GameplayTextures;
+use crate::gameplay::runtime::view::Camera;
 use crate::gameplay::{GameplayError, runtime_error};
 use sdl2::pixels::Color;
 use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 
+/// In-memory camera-oriented raster and clipping regressions.
+#[cfg(test)]
+mod tests;
+
 /// Draws the release radar art rather than a labeled debug rectangle.
 pub(super) fn draw_radar(
     canvas: &mut Canvas<Window>,
     textures: &GameplayTextures<'_>,
     state: &GameState,
+    camera: &Camera,
 ) -> Result<(), GameplayError> {
     let rect = radar_rect();
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.fill_rect(rect).map_err(runtime_error)?;
-    let inner = Rect::new(12, rect.y().saturating_add(54_i32), 174, 174);
+    let inner = crate::gameplay::runtime::layout::radar_map_rect();
     if let Some(background) = textures.ui_texture("uptb00.rim") {
         tile_texture(
             canvas,
@@ -102,71 +109,94 @@ pub(super) fn draw_radar(
         draw_art_rect(canvas, textures, "radar-off", target)?;
         draw_art(canvas, textures, name, x.saturating_add(2_i32), target.y())?;
     }
-    draw_minimap(canvas, state, inner)
+    draw_minimap(canvas, state, camera, inner)
 }
 
-/// Hidden cells stay black; this view never reveals undiscovered server terrain.
-fn draw_minimap(
+/// Hidden cells stay black; pixel sampling is bounded by radar size, not world size.
+pub(super) fn draw_minimap(
     canvas: &mut Canvas<Window>,
     state: &GameState,
+    camera: &Camera,
     rect: Rect,
 ) -> Result<(), GameplayError> {
-    let width = i32::try_from(rect.width()).map_or(1_i32, |v| v);
-    let height = i32::try_from(rect.height()).map_or(1_i32, |v| v);
-    for y in 0_u16..state.height {
-        for x in 0_u16..state.width {
-            let Some(tile) = state
-                .tile(MapPoint::new(x, y))
+    /* Released ui/aui_ctp2/radarmap.cpp::RenderMap/RenderTile consult the visible
+     * player's knowledge; RenderViewRect tracks TiledMap, not selected units.
+     * controlpanel.ldl::RadarWindow.RadarMap sits within the uprb* border art.
+     * Shared Projection is the user's camera-aligned Cartesian adaptation.
+     * Sample each pixel's exact inverse cell (including remembered terrain),
+     * never paint oversized cell rectangles into hidden neighbors. Row runs
+     * bound work to 174x174 even when world dimensions exceed radar resolution.
+     */
+    canvas.set_draw_color(Color::RGB(0, 0, 0));
+    canvas.fill_rect(rect).map_err(runtime_error)?;
+    let Some(projection) = Projection::new(state) else {
+        return Ok(());
+    };
+    for y in rect.y()..rect.bottom() {
+        draw_row(canvas, state, projection, rect, y)?;
+    }
+    let previous = canvas.clip_rect();
+    let clip = previous.map_or(Some(rect), |old| old.intersection(rect));
+    let Some(clip) = clip else {
+        return Ok(());
+    };
+    canvas.set_clip_rect(clip);
+    let result = draw_markers(canvas, state, camera, projection);
+    canvas.set_clip_rect(previous);
+    result
+}
+
+/// Coalesces contiguous pixels to avoid one SDL draw call per terrain sample.
+fn draw_row(
+    canvas: &mut Canvas<Window>,
+    state: &GameState,
+    projection: Projection,
+    rect: Rect,
+    y: i32,
+) -> Result<(), GameplayError> {
+    let mut start = rect.x();
+    let mut color = Color::RGB(0, 0, 0);
+    for x in rect.x()..=rect.right() {
+        let next = if x == rect.right() {
+            Color::RGB(0, 0, 0)
+        } else {
+            projection
+                .tile_at(x, y)
+                .and_then(|point| state.tile(point))
                 .filter(|tile| tile.fog != FogState::Hidden)
-            else {
-                continue;
-            };
-            let color = tile_color(tile.terrain);
-            canvas.set_draw_color(color);
-            let px = rect.x().saturating_add(
-                i32::from(x)
-                    .saturating_mul(width)
-                    .div_euclid(i32::from(state.width).max(1_i32)),
-            );
-            let py = rect.y().saturating_add(
-                i32::from(y)
-                    .saturating_mul(height)
-                    .div_euclid(i32::from(state.height).max(1_i32)),
-            );
-            canvas
-                .fill_rect(Rect::new(
-                    px,
-                    py,
-                    rect.width()
-                        .div_euclid(u32::from(state.width).max(1_u32))
-                        .max(1_u32),
-                    rect.height()
-                        .div_euclid(u32::from(state.height).max(1_u32))
-                        .max(1_u32),
-                ))
-                .map_err(runtime_error)?;
+                .map_or(Color::RGB(0, 0, 0), |tile| tile_color(tile.terrain))
+        };
+        if next != color || x == rect.right() {
+            if color != Color::RGB(0, 0, 0) {
+                canvas.set_draw_color(color);
+                canvas
+                    .draw_line((start, y), (x.saturating_sub(1_i32), y))
+                    .map_err(runtime_error)?;
+            }
+            start = x;
+            color = next;
         }
     }
-    if let Some(unit) = state.selected_unit() {
-        let x = rect.x().saturating_add(
-            i32::from(unit.position.x)
-                .saturating_mul(width)
-                .div_euclid(i32::from(state.width).max(1_i32)),
-        );
-        let y = rect.y().saturating_add(
-            i32::from(unit.position.y)
-                .saturating_mul(height)
-                .div_euclid(i32::from(state.height).max(1_i32)),
-        );
+    Ok(())
+}
+
+/// Actual viewport and known selected position, clipped to the radar interior.
+fn draw_markers(
+    canvas: &mut Canvas<Window>,
+    state: &GameState,
+    camera: &Camera,
+    projection: Projection,
+) -> Result<(), GameplayError> {
+    if let Some(viewport) = projection.viewport(camera) {
         canvas.set_draw_color(Color::RGB(192, 192, 192));
-        canvas
-            .draw_rect(Rect::new(
-                x.saturating_sub(18_i32),
-                y.saturating_sub(26_i32),
-                36,
-                52,
-            ))
-            .map_err(runtime_error)?;
+        canvas.draw_rect(viewport).map_err(runtime_error)?;
+    }
+    if let Some(unit) = state.selected_unit().filter(|unit| {
+        state
+            .tile(unit.position)
+            .is_some_and(|tile| tile.fog != FogState::Hidden)
+    }) {
+        let (x, y) = projection.pixel(unit.position);
         canvas.set_draw_color(Color::RGB(248, 220, 80));
         canvas
             .draw_rect(Rect::new(

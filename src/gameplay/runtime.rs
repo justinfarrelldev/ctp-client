@@ -35,6 +35,9 @@ mod animation;
 mod authority;
 #[cfg(test)]
 mod bounds_tests;
+/// Camera-only radar navigation across public world topologies.
+#[cfg(test)]
+mod minimap_tests;
 /// Explicit source-aligned context selection and map information.
 mod context_input;
 /// Labeled controls shared by accessible automation and SDL pointer events.
@@ -51,6 +54,8 @@ mod journey_tests;
 mod journeys;
 /// Original drawing/hit-test geometry.
 mod layout;
+/// Camera-oriented radar projection and camera-only pointer navigation.
+mod radar;
 /// Exclusive source-layout manager focus and authoritative interaction dispatch.
 mod management_input;
 /// Private semantic result selection and observed eye/location navigation.
@@ -91,7 +96,7 @@ mod viewport;
 #[cfg(test)]
 use authority::state_from_authority_projection;
 use authority::{RuntimeAuthority, replace_state_from_projection, server_unit_id_for_unit};
-use layout::{click_in_non_map_ui, end_turn_button_rect};
+use layout::{click_in_non_map_ui, end_turn_button_rect, top_menu_click_action};
 use movement::{MovementInputState, begin_or_activate_unit_drag};
 use session::run_sdl_game_on_canvas;
 use view::Camera;
@@ -213,6 +218,7 @@ fn handle_event(
     movement: &mut MovementInputState,
     mut authority: Option<&mut RuntimeAuthority>,
 ) -> Option<GameplayOutcome> {
+    radar::cancel_blocked(event, state, ui, movement);
     cursor::track_pointer(event, ui, movement);
     if operation_input::consume(event, state, ui, authority.as_deref_mut()) {
         return None;
@@ -220,7 +226,9 @@ fn handle_event(
     if message_input::consume(event, state, ui, camera) {
         return None;
     }
-    if management_input::consume(event, state, ui, movement, authority.as_deref_mut()) {
+    if management_input::consume(event, state, ui, movement, authority.as_deref_mut())
+        || radar::consume(event, state, ui, camera, movement)
+    {
         return None;
     }
     match event.clone() {
@@ -759,22 +767,6 @@ fn submit_authoritative_command(
 /// Returns whether a point hits the end-turn button.
 fn click_in_end_turn_button(x: i32, y: i32) -> bool {
     end_turn_button_rect().contains(x, y)
-}
-
-/// Returns whether a top-menu/dropdown click was consumed and any selected action.
-fn top_menu_click_action(x: i32, y: i32, ui: &mut InGameUiModel) -> (bool, Option<InGameAction>) {
-    if let Some(category) = ui.menu_button_at(x, y) {
-        ui.open_menu = (ui.open_menu != Some(category)).then_some(category);
-        return (true, None);
-    }
-    let Some(category) = ui.open_menu else {
-        return (false, None);
-    };
-    let action = ui
-        .dropdown_item_at(category, x, y)
-        .and_then(|item| item.enabled.then_some(item.action));
-    ui.open_menu = None;
-    (true, action)
 }
 
 /// Scoped dummy SDL drivers for renderer tests.

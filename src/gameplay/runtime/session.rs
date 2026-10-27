@@ -239,10 +239,15 @@ pub(super) fn run_sdl_game_on_canvas(
             .actors
             .begin_frame(u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX));
         let before_pan = camera;
+        /* ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::MouseLGrabInside
+         * owns radar navigation; civ3_main.cpp::ui_CheckForScroll owns edge pan.
+         * User-requested continuous RadarWindow.RadarMap drag must retain that
+         * ownership outside the control, not race the edge-scroll timer.
+         */
         edge_scroll.update(
             &mut camera,
             ui.pointer,
-            pointer_blocked(&state, &ui),
+            pointer_blocked(&state, &ui) || movement.radar_drag,
             movement.actors.now_ms,
         );
         camera.constrain(&state);

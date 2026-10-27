@@ -29,6 +29,8 @@ const NEIGHBOR_DELTAS: [(i16, i16); 8] = [
 /// Input state for CTP2-style unit activation and click-drag movement.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct MovementInputState {
+    /// Radar-origin pointer capture, independent of unit activation/path previews.
+    pub(super) radar_drag: bool,
     /// Unit currently activated by the player for path planning.
     active_unit: Option<UnitId>,
     /// Drawable CTP2 path preview, matching `SelectedItem::SetDrawablePathDest`.

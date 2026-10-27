@@ -8,7 +8,7 @@ use sdl2::rect::Rect;
 use super::{DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH};
 use crate::gameplay::ui_model::{
     CONTROL_PANEL_HEIGHT, CONTROL_PANEL_WIDTH, END_TURN_BUTTON_HEIGHT, END_TURN_BUTTON_WIDTH,
-    END_TURN_BUTTON_X, END_TURN_BUTTON_Y, MENU_BAR_HEIGHT, MenuRect,
+    END_TURN_BUTTON_X, END_TURN_BUTTON_Y, InGameAction, InGameUiModel, MENU_BAR_HEIGHT, MenuRect,
 };
 
 /// Radar width in the original low-resolution layout.
@@ -63,6 +63,41 @@ pub(super) fn radar_rect() -> Rect {
         RADAR_WIDTH,
         RADAR_HEIGHT,
     )
+}
+
+/// Existing map interior below both toolbar rows, excluding all frame artwork.
+pub(super) fn radar_map_rect() -> Rect {
+    /* ui/interface/radarwindow.cpp::radarwindow_Initialize resizes RadarMap
+     * between Left/Right/Top/BottomBorder; controlpanel.ldl::RadarWindow uses
+     * uprb* art. Preserve the current 12px borders/54px two-row client toolbar
+     * and 174px square rather than changing global or per-widget scaling.
+     */
+    Rect::new(
+        12_i32,
+        radar_rect().y().saturating_add(54_i32),
+        174_u32,
+        174_u32,
+    )
+}
+
+/// Returns whether a top-menu/dropdown click was consumed and any selected action.
+pub(super) fn top_menu_click_action(
+    x: i32,
+    y: i32,
+    ui: &mut InGameUiModel,
+) -> (bool, Option<InGameAction>) {
+    if let Some(category) = ui.menu_button_at(x, y) {
+        ui.open_menu = (ui.open_menu != Some(category)).then_some(category);
+        return (true, None);
+    }
+    let Some(category) = ui.open_menu else {
+        return (false, None);
+    };
+    let action = ui
+        .dropdown_item_at(category, x, y)
+        .and_then(|item| item.enabled.then_some(item.action));
+    ui.open_menu = None;
+    (true, action)
 }
 
 /// Tests actual chrome regions; unused upper-right space remains interactive map.

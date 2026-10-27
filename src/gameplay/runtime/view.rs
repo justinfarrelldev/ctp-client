@@ -7,9 +7,9 @@ pub(super) const TILE_WIDTH: i32 = 94;
 /// Original terrain image height in screen pixels, including headroom.
 pub(super) const TILE_HEIGHT: i32 = 72;
 /// Horizontal step between adjacent isometric tiles.
-const TILE_STEP_X: i32 = 47;
+pub(super) const TILE_STEP_X: i32 = 47;
 /// Vertical step between adjacent isometric tiles.
-const TILE_STEP_Y: i32 = 24;
+pub(super) const TILE_STEP_Y: i32 = 24;
 /// Default viewport center X.
 const VIEW_CENTER_X: i32 = 400;
 /// Default viewport center Y.

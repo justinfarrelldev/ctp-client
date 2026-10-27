@@ -120,7 +120,11 @@ pub(super) fn cursor_for_frame(
     ui: &InGameUiModel,
     input: &MovementInputState,
 ) -> CursorKind {
-    if pointer_blocked(state, ui) {
+    /* ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::MouseLGrabInside owns
+     * RadarWindow.RadarMap pointer input. Keep civ3.ldl::CivMouse's hand during
+     * the user's extended drag, rather than promising a competing edge pan.
+     */
+    if pointer_blocked(state, ui) || input.radar_drag {
         return CursorKind::Hand;
     }
     if let Some(edge) = edge_direction(ui.pointer) {
