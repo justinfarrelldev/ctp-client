@@ -433,6 +433,8 @@ pub struct GameState {
     pub public_works: i32,
     /// Currently selected unit.
     pub selected_unit: Option<UnitId>,
+    /// Exclusive local map-city selection; separate from manager city history.
+    pub selected_city: Option<CityId>,
     /// Pending popups.
     pub popups: Vec<GameplayPopup>,
     /// Active map filters.
@@ -451,6 +453,8 @@ pub struct GameState {
 
 /// Game-state actions, turn processing, fog, combat, and generation helpers.
 mod actions;
+/// Exclusive map identities and received movement-selection handoff.
+pub(crate) mod selection;
 /// Deterministic world generation and movement helper functions.
 mod generation;
 /// Selected-unit movement order helpers.

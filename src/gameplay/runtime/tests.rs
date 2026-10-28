@@ -464,6 +464,7 @@ fn first_unit_click_drag_release_moves_along_computed_path() {
     let mut state = crate::gameplay::model::GameState::new(24, 18, 1, 86);
     state.popups.clear();
     make_world_passable_for_movement_test(&mut state);
+    let mover = state.selected_unit().expect("selected unit should exist").id;
     let start = state
         .selected_unit()
         .expect("selected unit should exist")
@@ -512,8 +513,8 @@ fn first_unit_click_drag_release_moves_along_computed_path() {
     assert_eq!(outcome, None, "drag release should not close gameplay");
     assert_eq!(
         state
-            .selected_unit()
-            .expect("selected unit should still exist")
+            .units.iter().find(|unit| unit.id == mover)
+            .expect("exact mover should still exist")
             .position,
         target,
         "local fallback should execute only after a completed computed path"

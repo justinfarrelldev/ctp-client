@@ -62,6 +62,9 @@ mod management_input;
 mod message_input;
 /// CTP2-style movement input handling.
 mod movement;
+/// Exclusive city/unit selection and completed movement handoff.
+mod selection;
+use selection::apply_finalized_move_path;
 /// Nonblocking worker transport and injectable retry/recovery boundary.
 mod network;
 #[cfg(test)]
@@ -406,18 +409,7 @@ fn handle_left_click(
         movement.cancel_drag();
         return None;
     }
-    if movement::begin_presented_unit_drag(state, movement, camera, x, y) {
-        return None;
-    }
-    if let Some(point) = camera.screen_to_tile(x, y) {
-        if let Some((unit_id, path)) = movement.finish_preview_order_to(state, point) {
-            apply_finalized_move_path(state, movement, authority, unit_id, &path);
-            return None;
-        }
-        if movement::begin_map_unit_drag(state, movement, point) {
-            return None;
-        }
-    }
+    selection::map_click(state, ui, camera, movement, x, y, authority);
     None
 }
 
@@ -477,6 +469,10 @@ fn handle_left_release(
     movement.retain_selectable(state);
     if let Some(point) = camera.screen_to_tile(x, y) {
         movement.extend_drag_to(state, point);
+        if let Some(id) = movement.finish_city_click(state) {
+            selection::select_city(state, ui, movement, id);
+            return None;
+        }
         if combat::foreign_drop(state, movement, point) {
             combat::release(state, ui, movement, point, authority);
             return None;
@@ -485,47 +481,6 @@ fn handle_left_release(
     let (unit_id, path) = movement.finish_drag()?;
     apply_finalized_move_path(state, movement, authority, unit_id, &path);
     None
-}
-
-/// Applies or submits one finalized CTP2 movement path.
-fn apply_finalized_move_path(
-    state: &mut GameState,
-    movement: &mut MovementInputState,
-    authority: Option<&mut RuntimeAuthority>,
-    unit_id: UnitId,
-    path: &[MapPoint],
-) {
-    if state.network != super::model::NetworkStatus::Ready {
-        return;
-    }
-    if !state.select_unit(unit_id) {
-        movement.retain_selectable(state);
-        return;
-    }
-    let before = state
-        .units
-        .iter()
-        .filter(|unit| unit.id == unit_id)
-        .cloned()
-        .collect::<Vec<_>>();
-    if let Some(active_authority) = authority {
-        submit_authoritative_move_path(active_authority, state, unit_id, path);
-        if state.network == super::model::NetworkStatus::Pending {
-            movement.actors.remember(unit_id, path);
-            if let (Some(unit), Some(target)) = (before.first(), path.first()) {
-                if super::model::planning::cost(state, *target)
-                    .is_none_or(|cost| cost <= u32::try_from(unit.movement_points).unwrap_or(0))
-                {
-                    movement.actors.preview(unit, *target);
-                }
-            }
-        }
-    } else {
-        state.order_selected_along_path(path.to_vec());
-    }
-    movement.actors.confirm(&before, state, path);
-    movement.retain_selectable(state);
-    // Keep the viewport stable while the accepted move is animated.
 }
 
 /// Handles a right click.
@@ -788,3 +743,5 @@ mod snapshot_tests;
 mod stack_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod selection_tests;

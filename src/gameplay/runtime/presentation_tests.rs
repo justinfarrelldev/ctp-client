@@ -37,7 +37,8 @@ fn keyboard_movement_preserves_camera_and_starts_confirmed_animation_at_old_tile
         camera, before_camera,
         "do not snap camera to endpoint before animation"
     );
-    let moved = state.selected_unit().expect("selected unit retained");
+    assert_ne!(state.selected_unit, Some(unit.id), "completed movement hands off selection without losing animation");
+    let moved = state.units.iter().find(|candidate| candidate.id == unit.id).expect("exact mover retained");
     assert_eq!(
         moved.position, target,
         "model receives the confirmed endpoint"

@@ -51,13 +51,13 @@ pub(super) fn replace_state_from_projection(
     let filters = state.filters;
     let selected = state.selected_unit;
     let mut next = state_from_authority_projection(authority, projection);
-    if selected.is_some_and(|id| {
-        next.units
-            .iter()
-            .any(|unit| unit.id == id && unit.alive && unit.owner == PlayerId::Human)
-    }) {
-        next.selected_unit = selected;
-    }
+    /* Released ui/aui_ctp2/SelItem.cpp::{SetSelectCity,Deselect,ClipCurrentItem}
+     * preserves local selection type until invalidated. Projection defaults are
+     * startup only; an unrelated server receipt must not restore a first unit.
+     */
+    next.selected_unit = selected.filter(|id| next.units.iter().any(|unit| unit.id == *id && unit.alive && unit.owner == PlayerId::Human));
+    next.selected_city = state.selected_city.filter(|id| super::super::model::selection::selectable_city(&next,*id).is_some());
+    if let Some(before) = state.selected_unit() { super::super::model::selection::select_after_movement(&mut next,before); }
     next.city_build_menu = next
         .cities
         .iter()

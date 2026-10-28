@@ -180,8 +180,8 @@ fn clicking_hovered_ctp2_path_destination_moves_active_settler() {
     );
     assert_eq!(
         state
-            .selected_unit()
-            .expect("selected unit should survive destination click")
+            .units.iter().find(|unit| unit.id == selected.id)
+            .expect("exact mover should survive destination click")
             .position,
         target,
         "clicking a visible CTP2 hover path destination should execute the move order"
@@ -258,8 +258,8 @@ fn drag_release_applies_computed_path_around_blocker_in_local_fallback() {
     assert_eq!(release, None, "movement release should not close gameplay");
     assert_eq!(
         state
-            .selected_unit()
-            .expect("selected unit should survive local fallback movement")
+            .units.iter().find(|unit| unit.id == selected.id)
+            .expect("exact mover should survive local fallback movement")
             .position,
         target,
         "local fallback must execute the same computed path that the drag preview displayed"

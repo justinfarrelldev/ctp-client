@@ -80,7 +80,8 @@ pub(super) fn draw_map(
     draw_goods(canvas, textures, state, camera)?;
     draw_cities(canvas, textures, state, camera)?;
     draw_settlement_preview(canvas, state, camera)?;
-    draw_units(canvas, textures, state, camera, input)
+    draw_units(canvas, textures, state, camera, input)?;
+    super::actors::draw_city_selection(canvas, textures, state, camera)
 }
 
 /// Draws fallback ground when original tiles are unavailable.

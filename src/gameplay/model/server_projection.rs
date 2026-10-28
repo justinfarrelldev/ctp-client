@@ -185,6 +185,7 @@ pub(in crate::gameplay::model) fn game_state_from_server_projection(
             .as_ref()
             .map_or(0, |diplomacy| diplomacy.public_works),
         selected_unit,
+        selected_city: None,
         popups: vec![start_popup()],
         filters: MapFilters::default(),
         seed,

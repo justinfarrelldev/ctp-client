@@ -16,6 +16,9 @@ mod hits;
 /// Pure presented-group and authoritative membership regressions.
 #[cfg(test)]
 mod stack_tests;
+/// Independent installed-mask/color/position regressions with fileless rendering.
+#[cfg(test)]
+mod selection_tests;
 /// Prepared viewer-permitted poses keep motion and hidden members out of false stacks.
 mod stacks;
 
@@ -177,7 +180,7 @@ pub(super) fn draw_units(
                 textures,
                 camera,
                 pose.position,
-                unit.movement_points > 0_i16,
+                movement::selection_feedback_color(unit.movement_points > 0_i16),
             )?;
         }
     }
@@ -301,15 +304,31 @@ pub(super) fn draw_stack_shield(
     Ok(())
 }
 
+/* Released gfx/spritesys/UnitActor.cpp::DrawSelectionBrackets uses COLOR_RED
+ * for a selected city, GREEN for a movable army, YELLOW otherwise; installed
+ * ctp2_data/default/gamedata/Colors00.txt defines these exact RGB values. Geometry is
+ * the same center +(tile width/2, grid height/2), InflateRect25 and four source
+ * icons. gfx/tilesys/tileset.h::MAPICON_BRACKET1..4 indexes8..11 and
+ * tileset.cpp::LoadMapIcons names upc008..011.rim; installed ctp2_data/default/
+ * graphics/pictures/UPC008..011.TGA supplies the masks (not an LDL widget). Reuse existing unit bracket geometry/current scaling for cities;
+ * no city-sprite-sized box or simultaneous unit/city reticles.
+ */
+/// Draws the exclusive fresh owned city reticle over any garrison sprite.
+pub(super) fn draw_city_selection(canvas: &mut Canvas<Window>, textures: &mut GameplayTextures<'_>, state: &GameState, camera: &Camera) -> Result<(), GameplayError> {
+    if let Some(city) = state.selected_city.and_then(|id| crate::gameplay::model::selection::selectable_city(state,id)) {
+        draw_selection(canvas,textures,camera,camera.tile_to_screen(city.position),Color::RGB(255_u8,0_u8,0_u8))?;
+    }
+    Ok(())
+}
+
 /// Paints the actual four shaped bracket icons; lines are only a missing-art fallback.
 fn draw_selection(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     camera: &Camera,
     position: (i32, i32),
-    can_move: bool,
+    color: Color,
 ) -> Result<(), GameplayError> {
-    let color = movement::selection_feedback_color(can_move);
     let (x, y) = position;
     let center_x = x
         .saturating_add(i32::try_from(camera.tile_width()).map_or(47_i32, |v| v.div_euclid(2_i32)));

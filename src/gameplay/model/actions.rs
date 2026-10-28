@@ -38,6 +38,7 @@ impl GameState {
             gold: 0,
             public_works: 0,
             selected_unit: None,
+            selected_city: None,
             popups: vec![start_popup()],
             filters: MapFilters::default(),
             seed,
@@ -85,19 +86,17 @@ impl GameState {
             .and_then(|index| self.tiles.get_mut(index))
     }
 
-    /// Selects a unit by id if it is alive and human-owned.
+    /* Released ui/aui_ctp2/SelItem.cpp::SetSelectUnit switches selection type;
+     * clear the city reticle here too for map, panel and semantic unit picks.
+     */
+    /// Selects an exact living owned unit, clearing exclusive map-city selection.
     pub fn select_unit(&mut self, id: UnitId) -> bool {
-        let selectable = self
-            .units
-            .iter()
-            .any(|unit| unit.id == id && unit.alive && unit.owner == PlayerId::Human);
-        if selectable {
-            self.selected_unit = Some(id);
-        }
+        let selectable = self.units.iter().any(|unit| unit.id == id && unit.alive && unit.owner == PlayerId::Human);
+        if selectable { self.selected_unit = Some(id); self.selected_city = None; }
         selectable
     }
 
-    /// Returns the selected unit.
+    /// Returns the selected living unit, independent of movement activation.
     #[must_use]
     pub fn selected_unit(&self) -> Option<&Unit> {
         let id = self.selected_unit?;

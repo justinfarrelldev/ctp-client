@@ -69,6 +69,8 @@ struct MovementDrag {
     gesture_origin: MapPoint,
     /// Whether the cursor has left the gesture tile, matching `m_isDragging`.
     has_left_origin: bool,
+    /// Exact city to cycle to on a stationary repeated click, never after a drag.
+    cycle_city: Option<crate::gameplay::model::CityId>,
 }
 
 /// One pathfinding neighbor candidate with deterministic tie-breaking.
@@ -153,6 +155,7 @@ impl MovementInputState {
             revision: state.viewer.as_ref().map(|viewer| viewer.revision),
             gesture_origin: origin,
             has_left_origin: false,
+            cycle_city: None,
         });
     }
 
@@ -188,7 +191,16 @@ impl MovementInputState {
         self.drag.filter(|drag| drag.has_left_origin).map(|drag| drag.unit_id)
     }
 
-    /// Completes the drag, leaving the unit active for subsequent orders.
+    /// Returns a captured city only on a current stationary repeated release.
+    pub(super) fn finish_city_click(&self, state: &GameState) -> Option<crate::gameplay::model::CityId> {
+        let drag = self.drag?;
+        let id = drag.cycle_city?;
+        (!drag.has_left_origin && drag.revision == state.viewer.as_ref().map(|viewer| viewer.revision)
+            && state.selected_unit == Some(drag.unit_id)
+            && super::super::model::selection::selectable_city(state,id).is_some_and(|city| city.position == drag.origin)).then_some(id)
+    }
+
+    /// Completes the drag; accepted displacement later clears unit activation.
     pub(super) fn finish_drag(&mut self) -> Option<(UnitId, Vec<MapPoint>)> {
         let drag = self.drag.take()?;
         self.active_unit = Some(drag.unit_id);
@@ -230,8 +242,11 @@ impl MovementInputState {
         }) {
             self.cancel_drag();
         }
+        /* Released ui/aui_ctp2/SelItem.cpp::Deselect clears drawable paths and
+         * pathing state. Handoff must retire the old active reticle/path as well.
+         */
         if self.active_unit.is_some_and(|unit_id| {
-            !state
+            state.selected_unit != Some(unit_id) || !state
                 .units
                 .iter()
                 .any(|unit| unit.id == unit_id && unit.alive && unit.owner == PlayerId::Human)

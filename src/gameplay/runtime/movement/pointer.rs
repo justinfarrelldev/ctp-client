@@ -71,9 +71,17 @@ fn begin_exact(state: &mut GameState, movement: &mut MovementInputState, id: Uni
     else {
         return false;
     };
+    /* Released ui/aui_ctp2/SelItemClick.cpp::{GetClickedThing,StartMoveClick,
+     * MoveDrop} cycles army/city only at stationary release. Capture exact
+     * identity/revision before select, so a first click or real drag cannot cycle.
+     * User request cycles every owned stack regardless of fortification state.
+     */
+    let cycle_city = (state.selected_unit == Some(id) && !movement.presented.moving(state, id))
+        .then(|| state.city_at(origin).filter(|city| crate::gameplay::model::selection::selectable_city(state,city.id).is_some()).map(|city| city.id)).flatten();
     if !state.select_unit(id) {
         return false;
     }
     movement.begin_drag(state, id, origin);
+    if let Some(drag) = movement.drag.as_mut() { drag.cycle_city = cycle_city; }
     true
 }

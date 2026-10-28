@@ -6,6 +6,8 @@ mod entry_tests;
 mod combat_tests;
 /// Completion, mandatory selection and Library-parent lifecycle through inert receipts.
 mod completion_tests;
+/// Map-city identity and actual-movement selection transitions through inert IO.
+mod selection_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

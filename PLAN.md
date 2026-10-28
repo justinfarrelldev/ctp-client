@@ -9,6 +9,20 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user priority: map city/unit selection and move-to-next-orders
+
+Acceptance detail: [selection workflows](plans/reference-interaction-fidelity.md#cityunit-selection-and-next-orders). One bounded selection-state/input/render/receipt batch; the two checklists below are the user-requested acceptance boundaries. Preserve current scaling, exact viewer identities and authoritative movement; no server or asset edits.
+
+### Checklist 1 — city selection and red reticle
+- [x] Trace released click/cycle/selection/reticle and control-panel chains, installed control/art references; observe focused native RED.
+- [x] Select an owned visible empty city; repeatedly click a shared tile to alternate unit/city, with mutually exclusive green/yellow/red source brackets and correct panel identity. Preserve drag, modal, stale-frame and fog/ownership safety.
+- [x] Native clicks/non-first exact city, cancellation/receipts and independent436-mask-pixel/all-outside-pixel source-art rendering verified. Adjacent released-source/LDL/icon/color provenance; required lint-fix/strict lint and final ten affected/current LLVM86.78%>=80% pass. Normal commit hooks enforce final full suite/dedicated native build.
+
+### Checklist 2 — movement selection handoff
+- [x] Trace released movement completion/auto-selection eligibility and actual server projection/order contract; observe focused RED.
+- [x] After actual movement, deselect the mover and choose the next eligible owned unit needing orders (or none). Pending/queued/rejected/no-motion orders and exhausted-unit extra orders retain selection; clear stale movement activation and preserve authoritative facts.
+- [x] Local input plus exact inert movement envelopes/receipts/stream ordering, eligibility/last-unit/exhausted cases verified. Four initial causal REDs plus a review-found unknown-first-move preference RED/ten new cases GREEN; broad904-library run initially900 pass/four obsolete selection assumptions repaired to exact mover, preserving endpoint/animation assertions, six affected GREEN. Final ten revised/current-map LLVM86.78%>=80%/lint-fix/strict lint pass; source/privacy review/all changed<800/no new suppressions complete. Normal commit hooks enforce final full tests/dedicated native build; no assets/server/scaling/test-write/live-service/Windows/full-frame claims.
+
 ## Current user fix: continuous in-game music and live audio settings
 
 Existing detail: [source interaction ledger](plans/reference-interaction-fidelity.md#in-game-music-lifecycle). One bounded audio lifecycle/settings workflow: keep the menu-owned player serviced during gameplay, honor playlist/random/user repeat and live enable/volume/order changes, restore distinct Music controls and track selection with shared native/accessibility descriptors. Audit released SoundManager/CivApp/music/sound callbacks and installed LDL read-only; preserve scaling and server authority.

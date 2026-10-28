@@ -1,0 +1,119 @@
+//! Map selection, source panel handoff and completed movement integration.
+use super::{
+    Camera, MovementInputState, RuntimeAuthority, movement, submit_authoritative_move_path,
+};
+use crate::gameplay::model::{CityId, GameState, MapPoint, NetworkStatus, UnitId};
+use crate::gameplay::ui_model::{ControlPanelTab, InGameUiModel};
+
+/* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItemClick.cpp::
+ * NewRegisterClick/GetClickedThing/SelectArmyStartMoveClick/SelectCityClick/
+ * MoveDrop and SelItem.cpp::SetSelectUnit select an army first, then city
+ * on stationary repeated clicks. SetSelectUnit calls MainControlPanel::
+ * SelectedCity/SelectedUnit (ui/interface/MainControlPanel.cpp) and, with
+ * AutoSwitchTabs, ControlPanelWindow::SetTab (controlpanelwindow.cpp).
+ * Installed English controlpanel.ldl::{CityInfoTabWindow,UnitInfoTabWindow,
+ * ControlPanelWindow.ControlPanel.ControlTabPanel.{CityTab,UnitTab}} supplies
+ * panel controls. This restores auto-switch behavior; no new preference UI.
+ * Keep existing layout/scaling: this changes identity/behavior, not dimensions.
+ * Unit press starts a potential drag; city selection cancels all unit pathing.
+ * Empty-city selection deliberately precedes hover-path dispatch per user request.
+ */
+/// Handles only unblocked map input, retaining source-pose/stale-frame picking.
+pub(super) fn map_click(
+    state: &mut GameState,
+    ui: &mut InGameUiModel,
+    camera: &Camera,
+    movement: &mut MovementInputState,
+    x: i32,
+    y: i32,
+    authority: Option<&mut RuntimeAuthority>,
+) {
+    if movement::begin_presented_unit_drag(state, movement, camera, x, y) {
+        if movement.active_unit().is_some() && !movement.presentation_stale(state) {
+            ui.active_tab = ControlPanelTab::Unit;
+        }
+        return;
+    }
+    let Some(point) = camera.screen_to_tile(x, y) else {
+        return;
+    };
+    if !state
+        .units
+        .iter()
+        .any(|unit| unit.alive && unit.position == point)
+    {
+        if let Some(id) = state.city_at(point).map(|city| city.id) {
+            if select_city(state, ui, movement, id) {
+                return;
+            }
+        }
+    }
+    if movement::begin_map_unit_drag(state, movement, point) {
+        ui.active_tab = ControlPanelTab::Unit;
+        return;
+    }
+    if let Some((unit_id, path)) = movement.finish_preview_order_to(state, point) {
+        apply_finalized_move_path(state, movement, authority, unit_id, &path);
+    }
+}
+
+/// Switches both exclusive map selection and the independent exact City panel.
+pub(super) fn select_city(
+    state: &mut GameState,
+    ui: &mut InGameUiModel,
+    movement: &mut MovementInputState,
+    id: CityId,
+) -> bool {
+    if !crate::gameplay::model::selection::select_city(state, id) {
+        return false;
+    }
+    movement.deactivate();
+    ui.selected_city = Some(id);
+    ui.active_tab = ControlPanelTab::City;
+    ui.stack_expanded = false;
+    true
+}
+
+/// Applies or submits one finalized path; selection changes only on actual motion.
+pub(super) fn apply_finalized_move_path(
+    state: &mut GameState,
+    movement: &mut MovementInputState,
+    authority: Option<&mut RuntimeAuthority>,
+    unit_id: UnitId,
+    path: &[MapPoint],
+) {
+    if state.network != NetworkStatus::Ready {
+        return;
+    }
+    if !state.select_unit(unit_id) {
+        movement.retain_selectable(state);
+        return;
+    }
+    let before = state
+        .units
+        .iter()
+        .filter(|unit| unit.id == unit_id)
+        .cloned()
+        .collect::<Vec<_>>();
+    if let Some(active_authority) = authority {
+        submit_authoritative_move_path(active_authority, state, unit_id, path);
+        if state.network == NetworkStatus::Pending {
+            movement.actors.remember(unit_id, path);
+            if let (Some(unit), Some(target)) = (before.first(), path.first()) {
+                if crate::gameplay::model::planning::cost(state, *target)
+                    .is_none_or(|cost| cost <= u32::try_from(unit.movement_points).unwrap_or(0_u32))
+                {
+                    movement.actors.preview(unit, *target);
+                }
+            }
+        }
+    } else {
+        state.order_selected_along_path(path.to_vec());
+    }
+    movement.actors.confirm(&before, state, path);
+    if let Some(unit) = before.first() {
+        crate::gameplay::model::selection::select_after_movement(state, unit);
+    }
+    movement.retain_selectable(state);
+    // Camera stays stable while the accepted mover animates, even after handoff.
+}
