@@ -248,7 +248,7 @@ pub(super) fn run_sdl_game_on_canvas(
             super::operation_input::flush(&mut ui, &mut clipboard);
         }
         service_audio(&mut audio, &mut ui);
-        super::sync::frame(authority.as_mut(), &mut state, &mut ui, &mut movement);
+        super::sync::frame(authority.as_mut(), &mut state, &mut ui, &mut camera, &mut movement);
         super::management_input::open_pending_build(&mut state, &mut ui);
         super::saved_queues::service(&mut ui);
         super::saved_queues::service_effects(&mut ui);

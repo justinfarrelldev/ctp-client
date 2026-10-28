@@ -64,14 +64,37 @@ pub fn select_after_movement(state: &mut GameState, before: &Unit) {
         .iter()
         .position(|unit| unit.id == before.id)
         .map_or(0_usize, |index| index.saturating_add(1_usize));
-    let moved_army = source_unit(state, before.id)
+    state.selected_unit = next_needing_orders(state, start, Some(before.id));
+    state.selected_city = None;
+}
+
+/* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItem.cpp::NextUnmovedUnit,
+ * CanAutoSelect and DirectorUnitSelection prefer first movers and skip armies
+ * with sleep/entrench/transport/orders. This shares movement-handoff eligibility.
+ * New-turn cycling from the current identity (including a sole eligible unit)
+ * is the user's requested policy, not the source's visibility/cycle heuristic.
+ * Server internal/gameplay/visibility/visibility.go::{UnitProjection,Projection}
+ * supplies stance, first_move, army membership and retained movement_orders;
+ * none of these facts are executed or inferred by the client.
+ */
+/// Selects the next orderable owned unit from received new-turn facts, or none.
+pub fn select_for_new_turn(state: &mut GameState) {
+    let start = state.units.iter().position(|unit| Some(unit.id) == state.selected_unit)
+        .map_or(0_usize, |index| index.saturating_add(1_usize));
+    state.selected_unit = next_needing_orders(state, start, None);
+    state.selected_city = None;
+}
+
+/// Cycles eligible units with stable first-move priority and optional moved-army exclusion.
+fn next_needing_orders(state: &GameState, start: usize, excluded: Option<UnitId>) -> Option<UnitId> {
+    let moved_army = excluded.and_then(|id| source_unit(state, id))
         .and_then(|source| source.facts["army_id"].as_str())
         .filter(|id| !id.is_empty());
-    state.selected_unit = state.units[start..]
+    state.units[start..]
         .iter()
         .chain(state.units[..start].iter())
         .filter(|unit| {
-            unit.id != before.id
+            Some(unit.id) != excluded
                 && needs_orders(state, unit)
                 && moved_army.is_none_or(|army| {
                     source_unit(state, unit.id).and_then(|source| source.facts["army_id"].as_str())
@@ -88,8 +111,7 @@ pub fn select_after_movement(state: &mut GameState, before: &Unit) {
                 Some(false) => 2_u8,
             }
         })
-        .map(|unit| unit.id);
-    state.selected_city = None;
+        .map(|unit| unit.id)
 }
 
 /// Exact owner-private source unit, never coordinate-based rebinding.

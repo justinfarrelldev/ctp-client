@@ -97,6 +97,7 @@ fn historical_rejection_display_preserves_ready_pending_and_recovery_without_rol
             Some(&mut harness.authority),
             &mut state,
             &mut ui,
+            &mut crate::gameplay::runtime::Camera::for_test_identity(),
             &mut movement,
         );
         assert_eq!(
@@ -120,6 +121,7 @@ fn historical_rejection_display_preserves_ready_pending_and_recovery_without_rol
             Some(&mut harness.authority),
             &mut state,
             &mut ui,
+            &mut crate::gameplay::runtime::Camera::for_test_identity(),
             &mut movement,
         );
         assert_eq!(
@@ -165,6 +167,7 @@ fn actual_transport_disagreement_still_rolls_back_and_verified_current_snapshot_
         Some(&mut harness.authority),
         &mut state,
         &mut ui,
+        &mut crate::gameplay::runtime::Camera::for_test_identity(),
         &mut movement,
     );
     assert_eq!(
@@ -195,6 +198,7 @@ fn actual_transport_disagreement_still_rolls_back_and_verified_current_snapshot_
         Some(&mut harness.authority),
         &mut state,
         &mut ui,
+        &mut crate::gameplay::runtime::Camera::for_test_identity(),
         &mut movement,
     );
     assert_eq!(
@@ -243,6 +247,7 @@ fn complete_receipt_with_old_rejection_stays_ready_and_background_snapshot_canno
             Some(&mut harness.authority),
             &mut state,
             &mut ui,
+            &mut crate::gameplay::runtime::Camera::for_test_identity(),
             &mut movement,
         );
         assert_eq!(

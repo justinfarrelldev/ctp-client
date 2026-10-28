@@ -9,6 +9,15 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user fix: End Turn camera and next orders
+
+Existing detail: [selection workflows](plans/reference-interaction-fidelity.md#cityunit-selection-and-next-orders). One bounded turn-selection/camera workflow: remove submission-time camera resets; on a received new turn select and center the next owned movable unit needing orders, excluding stance/cargo/retained orders. Preserve zoom, leave the camera stable when none qualifies, and avoid duplicate focus on receipt/stream replay. No server/assets/scaling changes.
+
+- [x] Trace released EndTurnButton/RegisterManualEndTurn/director and NextUnmovedUnit/CanAutoSelect/DirectorUnitSelection, existing LDL/panel controls and actual server stance/retained-order facts. Three causal native/inert-channel REDs plus review-found turn-boundary double-handoff RED observed.
+- [x] Remove submission-time reset; increasing received turn alone cycles next eligible owned unit, with first-move preference and exact unit/list/army order exclusions. Same-turn movement handoff stays independent. Preserve zoom, refresh stationary pointer, retire old activation and show Unit panel; no eligible unit means None/stable camera. Pending/unavailable/queued/rejected/failed/stale/duplicate receipt/stream cannot navigate or send extra commands.
+- [x] Eight new fileless native/inert-channel regressions GREEN, fresh912 library tests/LLVM87.55%>=80%, required lint-fix/strict lint pass. Source/privacy/diff/line-count review complete, all changed modules<800, no suppressions/server/assets/scaling/test-write/live-service changes. Normal unchanged commit hooks supply final full suite/dedicated native build; no live/Windows/full-frame certification.
+- [x] Subsequently diagnose `images/current-terrain-bug.png` read-only, narrowed by user to isolated square-sided lower-left tile: default beach13 fallback when no coast rule matches. Unknown-neighbor replacement can make all13, with zero matches in218 installed rules; known-land controls select proper coast1301/1311/1361. Source-art comparison supports13, exact historical projection/trigger (received beach versus local visual promotion) is unavailable. Detailed existing selection ledger records evidence; no terrain implementation change.
+
 ## Current user priority: map city/unit selection and move-to-next-orders
 
 Acceptance detail: [selection workflows](plans/reference-interaction-fidelity.md#cityunit-selection-and-next-orders). One bounded selection-state/input/render/receipt batch; the two checklists below are the user-requested acceptance boundaries. Preserve current scaling, exact viewer identities and authoritative movement; no server or asset edits.

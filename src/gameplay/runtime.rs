@@ -571,20 +571,17 @@ fn apply_ui_action(
             None
         }
         other => {
+            let previous_turn = state.turn;
             if let Some(active_authority) = authority {
                 if apply_authoritative_action(active_authority, state, other) {
-                    if matches!(other, InGameAction::MoveBy(_, _) | InGameAction::EndTurn) {
-                        *camera = Camera::centered_on_selected(state);
-                    }
+                    selection::turn_started(state, ui, camera, movement, previous_turn);
                     movement.retain_selectable(state);
                     return None;
                 }
             }
             ui.apply_action(state, other);
             movement.retain_selectable(state);
-            if matches!(other, InGameAction::MoveBy(_, _) | InGameAction::EndTurn) {
-                *camera = Camera::centered_on_selected(state);
-            }
+            selection::turn_started(state, ui, camera, movement, previous_turn);
             None
         }
     }

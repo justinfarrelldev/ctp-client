@@ -17,6 +17,9 @@ mod confirmation_tests;
 /// Historical display results must not become transport recovery/acknowledgements.
 #[cfg(test)]
 mod notice_tests;
+/// New-turn focus consumes only received facts and inert native input.
+#[cfg(test)]
+mod turn_focus_tests;
 /// Source research modal journeys use inert real-shaped channels, never services.
 #[cfg(test)]
 mod research_ui_tests;

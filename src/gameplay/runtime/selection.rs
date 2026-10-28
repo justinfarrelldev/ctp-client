@@ -57,6 +57,40 @@ pub(super) fn map_click(
     }
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/EndTurnButton.cpp::
+ * EndTurnButtonActionCallback -> SelItem.cpp::RegisterManualEndTurn and
+ * gfx/spritesys/director.cpp::{AddEndTurn,dh_endTurn} enqueue the turn;
+ * SelItem.cpp::{DirectorUnitSelection,NextUnmovedUnit,CanAutoSelect} later
+ * select an eligible army, SetSelectUnit -> MainControlPanel::SelectedUnit
+ * and ControlPanelWindow::SetTab drive the unit panel. Installed English
+ * controlpanel.ldl::ControlPanelWindow.ControlPanel.{TurnButton,ControlTabPanel.
+ * UnitTab} and UnitInfoTabWindow provide the unchanged controls/geometry.
+ * Server-authoritative difference: wait for a received increasing turn, never
+ * a queued pass, then always center the next eligible unit as user requested.
+ * Preserve zoom/scaling and camera when none qualifies; never fall back to
+ * (0,0), repeat navigation on a same-turn receipt or issue an automatic order.
+ */
+/// Selects and centers new-turn orders once, after authoritative turn advancement.
+pub(super) fn turn_started(
+    state: &mut GameState,
+    ui: &mut InGameUiModel,
+    camera: &mut Camera,
+    movement: &mut MovementInputState,
+    previous_turn: u32,
+) {
+    if state.turn <= previous_turn {
+        return;
+    }
+    crate::gameplay::model::selection::select_for_new_turn(state);
+    movement.deactivate();
+    ui.stack_expanded = false;
+    if let Some(unit) = state.selected_unit() {
+        camera.center_on(unit.position);
+        ui.active_tab = ControlPanelTab::Unit;
+        super::cursor::refresh_map_pointer(state, ui, camera, movement);
+    }
+}
+
 /// Switches both exclusive map selection and the independent exact City panel.
 pub(super) fn select_city(
     state: &mut GameState,

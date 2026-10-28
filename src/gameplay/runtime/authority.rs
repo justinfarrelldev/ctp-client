@@ -57,7 +57,13 @@ pub(super) fn replace_state_from_projection(
      */
     next.selected_unit = selected.filter(|id| next.units.iter().any(|unit| unit.id == *id && unit.alive && unit.owner == PlayerId::Human));
     next.selected_city = state.selected_city.filter(|id| super::super::model::selection::selectable_city(&next,*id).is_some());
-    if let Some(before) = state.selected_unit() { super::super::model::selection::select_after_movement(&mut next,before); }
+    /* SelItem.cpp::{DirectorUnitSelection,NextUnmovedUnit} has one selection
+     * transition per director action. New-turn focus owns turn-boundary motion;
+     * applying the ordinary move handoff too would skip the first eligible unit.
+     */
+    if next.turn == state.turn {
+        if let Some(before) = state.selected_unit() { super::super::model::selection::select_after_movement(&mut next,before); }
+    }
     next.city_build_menu = next
         .cities
         .iter()
