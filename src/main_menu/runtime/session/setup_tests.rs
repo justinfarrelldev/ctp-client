@@ -93,7 +93,7 @@ fn expected_setup() -> GameSetup {
     }
 }
 
-/// Source semantic picker controls; both difficulty and risk independently close the popup.
+/// Native radio clicks retain each modal until its explicit Back control.
 fn picker_events() -> Vec<Event> {
     let mut events = vec![
         shell_click(
@@ -144,8 +144,9 @@ fn picker_events() -> Vec<Event> {
         ));
         events.push(shell_click(
             popup,
-            ShellAction::SelectGameSetup(field, index),
+            ShellAction::SelectGameSetupInPlace(field, index),
         ));
+        events.push(shell_click(popup, ShellAction::Back));
     }
     events
 }

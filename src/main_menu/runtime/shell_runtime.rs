@@ -425,7 +425,6 @@ impl ShellRuntimeState {
             | ShellAction::OpenPicker(_)
             | ShellAction::OpenOption(_)
             | ShellAction::AdjustCustomMap(_)
-            | ShellAction::SelectGameSetup(_, _)
             | ShellAction::SelectGameSetupInPlace(_, _)
             | ShellAction::SelectOption(_, _)
             | ShellAction::ScrollOptionList(_, _)
@@ -623,7 +622,6 @@ const fn slider_target(action: ShellAction, kind: ShellControlKind) -> Option<Ac
         (
             ShellAction::Navigate(_)
             | ShellAction::OpenPicker(_)
-            | ShellAction::SelectGameSetup(_, _)
             | ShellAction::SelectGameSetupInPlace(_, _)
             | ShellAction::SelectOption(_, _)
             | ShellAction::ScrollOptionList(_, _)

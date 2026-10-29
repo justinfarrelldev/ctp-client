@@ -157,13 +157,14 @@ fn new_game_flow_allows_nation_difficulty_and_launch_selection() {
         "opening difficulty should keep the shell active"
     );
     assert_eq!(
-        model.apply_action(ShellAction::SelectGameSetup(
+        model.apply_action(ShellAction::SelectGameSetupInPlace(
             GameSetupField::Difficulty,
             0_usize
         )),
         ShellFlowOutcome::Continue,
-        "selecting difficulty should return to the setup screen"
+        "selecting difficulty should keep the modal open"
     );
+    model.apply_action(ShellAction::Back);
     assert_eq!(
         model.apply_action(ShellAction::LaunchGame),
         ShellFlowOutcome::LaunchGame,

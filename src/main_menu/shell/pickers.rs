@@ -705,6 +705,20 @@ fn append_radio_control(
     setup: &GameSetupState,
     source: &'static str,
 ) {
+    /*
+     * Released ctp2_source/ctp2_code/ui/interface/spnewgamediffscreen.cpp,
+     * spnewgameplayersscreen.cpp, spnewgamemapsizescreen.cpp and
+     * spnewgamemapshapescreen.cpp: each *_Initialize creates aui_Radio
+     * switches in Group (difficulty also GroupTwo), without a close callback.
+     * Only AddClose -> *_backPress -> *_removeMyWindow reads the selection,
+     * removes the modal and calls spnewgamescreen_update. Installed
+     * spnewgamepopups.ldl: SPNewGameDiffScreen.Group/GroupTwo and
+     * SPNewGamePlayersScreen/SPNewGameMapSizeScreen/SPNewGameMapShapeScreen.Group
+     * supply the unchanged radio geometry/art. Keep these controls in place,
+     * just like the Rules switches; the existing popup close button owns Back.
+     * Client setup updates immediately instead of waiting for profile commit;
+     * no server request occurs until the existing explicit launch workflow.
+     */
     controls.push(image_switch_control(
         ldl_prefix,
         value,
@@ -715,7 +729,7 @@ fn append_radio_control(
         24,
         setup.selected(field) == value,
         ShellImageSet::popup_checkbox(),
-        ShellAction::SelectGameSetup(field, index),
+        ShellAction::SelectGameSetupInPlace(field, index),
         source,
     ));
 }

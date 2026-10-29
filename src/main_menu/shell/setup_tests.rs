@@ -143,6 +143,35 @@ fn difficulty_risk_column_only_contains_source_instantiated_radios() {
     );
 }
 
+/// Radio selection must not dismiss the modal or lose the independent risk selection.
+#[test]
+fn setup_radio_selections_keep_modal_open_until_back() {
+    for (field, popup, choices) in [
+        (GameSetupField::Difficulty, ShellScreenId::DifficultyPicker, ["Easy", "Hard"]),
+        (GameSetupField::Players, ShellScreenId::PlayersPicker, ["3", "8"]),
+        (GameSetupField::MapSize, ShellScreenId::MapSizePicker, ["Small", "Gigantic"]),
+        (GameSetupField::WorldShape, ShellScreenId::WorldShapePicker, ["Doughnut World", "Flat World"]),
+    ] {
+        let mut model = SinglePlayerShellModel::default();
+        model.apply_action(ShellAction::Navigate(ShellScreenId::NewGame));
+        model.apply_action(ShellAction::OpenPicker(field));
+        for choice in choices {
+            assert_eq!(model.activate_accessible(choice), Some(ShellFlowOutcome::Continue), "radio should be accessible: {choice}");
+            assert_eq!(model.current(), popup, "selecting {choice} must keep the modal open");
+            assert_eq!(model.setup().selected(field), choice, "selection should update immediately");
+        }
+        if field == GameSetupField::Difficulty {
+            assert_eq!(model.activate_accessible("Ruins Only"), Some(ShellFlowOutcome::Continue), "risk must remain accessible after difficulty selection");
+            assert_eq!(model.current(), popup, "risk must not close the modal");
+            assert_eq!(model.setup().selected(field), "Hard", "risk must preserve difficulty");
+        }
+        model.apply_action(ShellAction::Back);
+        assert_eq!(model.current(), ShellScreenId::NewGame, "explicit Back should return to setup");
+        model.apply_action(ShellAction::OpenPicker(field));
+        assert_eq!(model.setup().selected(field), choices[1], "reopening should preserve selection");
+    }
+}
+
 #[test]
 fn setup_picker_defaults_match_original_base_profile() {
     for (screen_id, accessible_name) in [

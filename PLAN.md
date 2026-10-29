@@ -9,6 +9,13 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user fix: New Game radio modals
+
+Existing detail: [New Game settings](plans/immediate-live-play-recovery.md#new-game-settings-end-to-end). Bounded selection lifecycle fix: difficulty/risk, empire count, map size and world shape stay open after selection like Rules, and return only on explicit Back. Preserve geometry/scaling and launch/server contracts.
+
+- [x] Accessible regression observed RED: Easy returned directly to NewGame. Trace released radio constructors/close callbacks and installed popup groups; restore shared in-place native/accessibility actions, remove obsolete auto-close action, update native launch journey with deliberate Back.
+- [x] Required lint-fix/strict lint pass; timed-out coverage invocation rerun to completion:913 library tests GREEN, LLVM87.56%>=80%. Source/privacy/diff review complete; unchanged normal commit hooks enforce full tests/native build. No live/full-frame/Windows acceptance claimed.
+
 ## Current user fix: End Turn camera and next orders
 
 Existing detail: [selection workflows](plans/reference-interaction-fidelity.md#cityunit-selection-and-next-orders). One bounded turn-selection/camera workflow: remove submission-time camera resets; on a received new turn select and center the next owned movable unit needing orders, excluding stance/cargo/retained orders. Preserve zoom, leave the camera stable when none qualifies, and avoid duplicate focus on receipt/stream replay. No server/assets/scaling changes.

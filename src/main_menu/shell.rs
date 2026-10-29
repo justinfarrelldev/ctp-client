@@ -161,8 +161,6 @@ pub(super) enum ShellAction {
     OpenOption(ShellOptionField),
     /// Adjust one custom-map generation slider.
     AdjustCustomMap(CustomMapField),
-    /// Select one option by index for the active picker and close it.
-    SelectGameSetup(GameSetupField, usize),
     /// Select one option by index while keeping the active picker open.
     SelectGameSetupInPlace(GameSetupField, usize),
     /// Select one option value by index.
@@ -666,12 +664,6 @@ impl SinglePlayerShellModel {
             ShellAction::Navigate(screen) => self.navigate(screen),
             ShellAction::OpenPicker(field) => self.navigate(pickers::picker_screen_for(field)),
             ShellAction::OpenOption(field) => self.navigate(pickers::option_screen_for(field)),
-            ShellAction::SelectGameSetup(field, index) => {
-                let selected = self.setup.select(field, index);
-                if selected {
-                    self.back();
-                }
-            }
             ShellAction::SelectGameSetupInPlace(field, index) => {
                 let selected = self.setup.select(field, index);
                 debug_assert!(
