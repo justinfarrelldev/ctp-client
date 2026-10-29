@@ -9,6 +9,13 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user fix: New Game leader heading
+
+Existing detail: [New Game settings](plans/immediate-live-play-recovery.md#new-game-settings-end-to-end). Bounded visual correction: raise only the New Game leader heading above its input bevel using the existing setup-header offset. Preserve Empire picker, source anchors, field behavior, fonts and viewport scaling.
+
+- [x] Trace released SPNewGameWindow label/field construction and installed spnewgame.ldl; focused geometry regression observed RED (heading drawing remained at140 instead of130).
+- [x] Apply existing10px header lift only to New Game.98 menu tests GREEN (including unchanged Empire picker/native editing), lint-fix/strict lint and diff/source review pass; current changed builder100%/combined valid LLVM87.79%>=80%, retaining unaffected profiles with unchanged toolchain/features. Explicit manual diagnostic opened the production SDL menu, navigated Single Player → New Game, and captured the actual800x600 Windowed software-rendered Xvfb window; inspected `images/new-game-leader-spacing.png` (ignored diagnostic, not shipped art): heading fully above white input, clear gap/no overlap. Isolated temporary profile, no server call or test file writes. Normal unchanged commit hooks enforce full tests/dedicated native build; no full-frame/Windows parity claim.
+
 ## Current user request: immediate display modes (including intro playback)
 
 Existing detail: [options workflow](plans/reference-interaction-fidelity.md#display-mode-options). One bounded Graphics workflow: Fullscreen default, persistent Fullscreen/Borderless/Windowed choices in shell and gameplay, immediate same-window SDL transitions, maximized decorated Windowed startup/selection where supported. Preserve rendering scale/server authority; new controls are an explicit requested retail extension.

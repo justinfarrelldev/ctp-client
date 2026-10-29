@@ -48,6 +48,49 @@ fn new_game_leader_name_uses_original_field_style() {
 }
 
 #[test]
+fn new_game_leader_heading_clears_the_input_bevel() {
+    let screen = screen_for(
+        ShellScreenId::NewGame,
+        &GameSetupState::default(),
+        &ShellOptionsState::default(),
+    );
+    let heading = screen
+        .find_accessible("Leader Name Label")
+        .expect("New Game leader heading");
+    let field = screen
+        .find_accessible("Leader Name")
+        .expect("New Game leader input");
+    let layout = match heading.kind() {
+        ShellControlKind::Label { layout } => Some(layout),
+        ShellControlKind::Button(_)
+        | ShellControlKind::TextField { .. }
+        | ShellControlKind::Slider { .. }
+        | ShellControlKind::Switch { .. }
+        | ShellControlKind::ListBoxChrome { .. }
+        | ShellControlKind::ListItem { .. } => None,
+    }
+    .expect("leader heading must remain a static label");
+    let style = text_field_style(field.kind()).expect("leader input style");
+    let text_rect = layout.text_rect(heading.rect());
+    let bevel = style.bevel_rect(field.rect());
+    assert_eq!(
+        heading.rect(),
+        MenuRect::new(250, 140, 300, 20),
+        "retain the original LDL anchor; only the drawing offset changes"
+    );
+    assert_eq!(
+        text_rect,
+        MenuRect::new(250, 130, 300, 20),
+        "raise this heading by the same ten logical pixels as other setup headers"
+    );
+    assert!(
+        text_rect.y + i32::try_from(text_rect.height).expect("bounded heading height")
+            <= bevel.y - 2_i32,
+        "the complete heading rectangle must clear the visible input bevel by two pixels"
+    );
+}
+
+#[test]
 fn first_backspace_after_focusing_leader_name_removes_one_character() {
     let mut model = SinglePlayerShellModel::default();
 

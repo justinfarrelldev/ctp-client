@@ -48,7 +48,19 @@ pub(super) fn new_game_screen(setup: &GameSetupState) -> ShellScreen {
             ShellAction::OpenPicker(GameSetupField::Nation),
             "spnewgame.ldl:378",
         ),
-        label(
+        /* Released ctp2_source/ctp2_code/ui/interface/spnewgamewindow.cpp::
+         * SPNewGameWindow creates LeaderNameLabel with spNew_c3_Static and Name
+         * with spNewTextEntry. English uidata/layouts/spnewgame.ldl::
+         * SPNewGameWindow::{LeaderNameLabel:CTP_GREY_TITLE_FONT,Name:FIELD}
+         * declares the heading at (250,140), width300, and input at (250,154),
+         * 300x20; the source FIELD bevel begins two pixels above the edit area.
+         * User-requested spacing fix: retain those anchors, fonts and input
+         * behavior, but apply the existing setup-header lift to this label too.
+         * Its drawing box becomes y130..150, clearing the bevel at152 by2px.
+         * This is a local visual correction, not retail-coordinate parity or
+         * a scaling change; SPNewGameTribeScreen/Empire selection is untouched.
+         */
+        raised_label(
             "LeaderNameLabel",
             "LEADER NAME",
             "Leader Name Label",
@@ -56,6 +68,7 @@ pub(super) fn new_game_screen(setup: &GameSetupState) -> ShellScreen {
             140,
             300,
             20,
+            SETUP_HEADER_OFFSET_Y,
             "spnewgame.ldl:384",
         ),
         field(
