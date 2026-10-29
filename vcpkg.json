@@ -1,0 +1,22 @@
+{
+  "name": "ctp-client-native",
+  "version-string": "0.1.0",
+  "builtin-baseline": "3fe6a86676ece0b3db82b431f1f3c7de601202a4",
+  "dependencies": [
+    "gtk",
+    "sdl2",
+    {
+      "name": "sdl2-image",
+      "features": ["libjpeg-turbo"]
+    },
+    "sdl2-ttf",
+    {
+      "name": "sdl2-mixer",
+      "features": ["mpg123"]
+    },
+    {
+      "name": "pkgconf",
+      "host": true
+    }
+  ]
+}

@@ -15,7 +15,7 @@ This client provides a modern interface for connecting to and playing Call to Po
 - **Network Multiplayer Support**: Connect and play with other players online
 - **Advanced Game State Management**: Efficient handling of complex game states
 - **Modern UI/UX Design**: Clean and intuitive user interface
-- **Cross-platform Compatibility**: Works on Windows, macOS, and Linux
+- **Cross-platform Builds**: Windows x86/x64 (MSVC), Debian/Ubuntu x64 and Arch Linux x64; native validation status is tracked in [PLAN.md](PLAN.md)
 - **High Performance**: Built with Rust for optimal performance
 - **Memory Safety**: Leverages Rust's safety guarantees
 - **Accessible Intro Video Controls**: Skip the opening cinematic instantly using keyboard, mouse, or controller input
@@ -27,8 +27,9 @@ This client provides a modern interface for connecting to and playing Call to Po
 git clone https://github.com/user/ctp-client.git
 cd ctp-client
 
-# Build the project
-cargo build --release
+# Install the platform's native dependencies first (see Building below).
+# Build using the committed dependency versions.
+cargo build --locked --release
 
 # Run the client
 cargo run --release
@@ -115,20 +116,122 @@ have permission and opt in with `CTP_USE_GAME_FONTS=1`. See
 
 ### Prerequisites
 
-- Rust 1.70.0 or later
-- Cargo
+- **Rust 1.86 or later**, installed with [rustup](https://rustup.rs/) (edition 2024;
+  Debian's older distribution Rust is insufficient).
+- Cargo and `cargo-make`: `cargo install cargo-make --locked`.
+- Native **GTK4, SDL2, SDL2_image, SDL2_ttf and SDL2_mixer** development libraries,
+  plus the platform compiler and `pkg-config`/`pkgconf` below. SDL3 alone is not enough.
 
 ### Building
 
-```bash
-# Debug build
-cargo build
+`Makefile.toml` retains its existing tasks and is protected by repository policy.
+The additional platform setup/build tasks live in **`Makefile.platforms.toml`**,
+which extends it without changing test/lint rules. Select it explicitly:
 
-# Release build
-cargo build --release
+#### Debian / Ubuntu (x64)
+
+```bash
+cargo make --makefile Makefile.platforms.toml install-deps-debian
+# Equivalent native packages:
+# sudo apt-get update
+# sudo apt-get install -y build-essential pkg-config libgtk-4-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev libx11-dev
+rustup target add x86_64-unknown-linux-gnu
+cargo make --makefile Makefile.platforms.toml build-debian-linux
 ```
 
-More build types are in `Makefile.toml`.
+Debian 12's GTK4/SDL2 libraries are sufficient. This remains a native GNU/Linux
+build; Windows dependency installation does not replace or affect Debian setup.
+
+#### Arch Linux (x64)
+
+```bash
+# Performs a full upgrade, avoiding unsupported Arch partial upgrades.
+cargo make --makefile Makefile.platforms.toml install-deps-arch
+# Equivalent command:
+# sudo pacman -Syu --needed base-devel pkgconf gtk4 sdl2-compat sdl2_image sdl2_ttf sdl2_mixer libx11
+rustup target add x86_64-unknown-linux-gnu
+cargo make --makefile Makefile.platforms.toml build-arch-linux
+```
+
+Official Arch supports x86_64, not i686. `sdl2-compat` supplies its SDL2 API;
+retain the **SDL2** image/ttf/mixer packages, not SDL3 companion libraries.
+
+Both Linux commands produce `target/x86_64-unknown-linux-gnu/release/ctp-client`.
+Build on each distribution: a binary built on a newer Arch glibc is not promised
+to run on older Debian. On either distribution, `cargo build --locked` (debug)
+and `cargo build --locked --release` (release) still work after dependency setup;
+these put the executable under `target/debug` or `target/release` respectively.
+
+#### Windows (x86 and x64, MSVC)
+
+Use an **x64 Windows build machine** with Visual Studio 2022 Build Tools, the
+**Desktop development with C++** workload (including x86/x64 tools and Windows
+SDK), Git, rustup's MSVC toolchain, CMake and Ninja on PATH. Open a VS Developer
+PowerShell, then install [vcpkg](https://learn.microsoft.com/vcpkg/get_started/get-started):
+
+```powershell
+# Choose an external tools directory; do not clone into a game installation.
+git clone https://github.com/microsoft/vcpkg.git C:\tools\vcpkg
+git -C C:\tools\vcpkg checkout 3fe6a86676ece0b3db82b431f1f3c7de601202a4
+& C:\tools\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+$env:VCPKG_ROOT = 'C:\tools\vcpkg'
+
+rustup toolchain install stable-msvc
+rustup default stable-msvc
+rustup target add i686-pc-windows-msvc x86_64-pc-windows-msvc
+cargo install cargo-make --locked
+
+# Run these from this repository, not the vcpkg checkout.
+cargo make --makefile Makefile.platforms.toml build-x86-windows
+cargo make --makefile Makefile.platforms.toml build-x64-windows
+# Or build both, inheriting the original aggregate task:
+cargo make --makefile Makefile.platforms.toml build-all-windows
+```
+
+The committed **`vcpkg.json`** pins GTK4 (`gtk` port), SDL2 and all enabled SDL
+companions, including PNG/JPEG images and MP3/Ogg music. The tasks first install
+matching **`x86-windows`** or **`x64-windows`** dynamic MSVC libraries into ignored
+`vcpkg_installed/`; host `pkgconf.exe` is always x64. Each build receives only its
+architecture's native search paths. Do not mix MSYS2/MinGW libraries with MSVC,
+or x64 libraries with an x86 executable. Merely installing Rust targets does
+**not** install these native libraries or enable Linux-to-MSVC cross-compilation.
+
+Executables:
+
+- x86: `target/i686-pc-windows-msvc/release/ctp-client.exe`
+- x64: `target/x86_64-pc-windows-msvc/release/ctp-client.exe`
+
+For a development launch from PowerShell, use the matching DLL directory, e.g.:
+
+```powershell
+$env:PATH = "$PWD\vcpkg_installed\x86-windows\bin;$env:PATH"
+& .\target\i686-pc-windows-msvc\release\ctp-client.exe
+```
+
+For x64 substitute `x64-windows` and `x86_64-pc-windows-msvc`; use a fresh shell
+when changing architectures. A release package also needs the matching native
+DLLs, GTK runtime resources (schemas/loaders/icons as needed), and Visual C++
+runtime under their respective licenses. An `.exe` alone is not a standalone
+package. No game assets or proprietary fonts are downloaded/bundled by builds.
+Native Windows build/runtime validation requires Windows; see [PLAN.md](PLAN.md)
+for actual verification evidence rather than assuming cross-platform certification.
+
+#### Runtime services (Linux and Windows)
+
+Intro movies currently launch **`ffplay`** (from FFmpeg), falling back to **VLC**;
+install one separately and put it on PATH. This is not a build-time FFmpeg C API
+dependency. On Linux, native file selection also needs a session D-Bus and an
+appropriate XDG desktop portal backend (e.g. `xdg-desktop-portal` and
+`xdg-desktop-portal-gtk`). These are runtime services, not replacements for GTK4
+and SDL development packages. Fonts are covered [above](#fonts).
+
+The original `cargo make build-x86-windows`, `build-x64-windows`,
+`build-all-windows`, `build-x64-linux` and `build-all-linux` tasks remain in
+`Makefile.toml` for already-configured environments. The original Linux aggregate
+also builds i686 and needs a complete separate 32-bit GTK/SDL sysroot; neither
+`multilib-devel` nor `gcc-multilib` alone supplies that. Prefer the distribution
+commands above for native x64. Do not use `build-cross-all` without complete
+target-specific native sysroots/linkers.
 
 ### Testing
 
@@ -153,7 +256,7 @@ This project uses extremely strict linting rules to ensure code quality:
 cargo make lint
 
 # Run linting and fix auto-fixable issues
-cargo clippy --fix
+cargo make lint-fix
 ```
 
 ## License

@@ -1,4 +1,7 @@
 /target
+
+# Reproducible native Windows dependencies (not game assets).
+/vcpkg_installed/
 ctp1
 temp.log
 

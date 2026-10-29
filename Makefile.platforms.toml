@@ -1,0 +1,76 @@
+# Select with: cargo make --makefile Makefile.platforms.toml <task>
+# The repository's Makefile.toml is protected; inherit its tests/lints unchanged.
+extend = "Makefile.toml"
+
+[env]
+# Keep downloaded native libraries separate from copyrighted game installations.
+CTP_VCPKG_INSTALL = "${CARGO_MAKE_WORKING_DIRECTORY}/vcpkg_installed"
+
+[tasks.install-deps-debian]
+clear = true
+description = "Install native x64 client build dependencies on Debian/Ubuntu"
+condition = { platforms = ["linux"], files_exist = ["/etc/debian_version"] }
+script = [
+    "set -eu",
+    "sudo apt-get update",
+    "sudo apt-get install -y build-essential pkg-config libgtk-4-dev libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-mixer-dev libx11-dev",
+]
+
+[tasks.install-deps-arch]
+clear = true
+description = "Install native x64 client build dependencies on Arch Linux (full system upgrade)"
+condition = { platforms = ["linux"], files_exist = ["/etc/arch-release"] }
+script = [
+    "set -eu",
+    "sudo pacman -Syu --needed base-devel pkgconf gtk4 sdl2-compat sdl2_image sdl2_ttf sdl2_mixer libx11",
+]
+
+[tasks.build-x64-linux]
+clear = true
+description = "Build locked native x64 GNU/Linux release on Debian or Arch"
+condition = { platforms = ["linux"] }
+command = "cargo"
+args = ["build", "--locked", "--release", "--target", "x86_64-unknown-linux-gnu"]
+
+[tasks.build-debian-linux]
+description = "Build Debian/Ubuntu x64 (install-deps-debian once first)"
+alias = "build-x64-linux"
+
+[tasks.build-arch-linux]
+description = "Build official Arch Linux x64 (install-deps-arch once first)"
+alias = "build-x64-linux"
+
+# vcpkg's gtk port is GTK4, not gtk3. Both MSVC target triplets are dynamic.
+# Run from x64 Windows with VS C++ x86/x64 build tools and VCPKG_ROOT set.
+# Host pkgconf always remains x64; only its native search paths change for x86.
+# pkg-config emits linker search paths; do not change PATH/LIB here. cargo-make
+# retains task environments, so appending those would leak x86 into x64 builds.
+[tasks.install-deps-windows-x86]
+description = "Build pinned x86 MSVC GTK4/SDL2 libraries and x64 host pkgconf"
+condition = { platforms = ["windows"] }
+command = "${VCPKG_ROOT}/vcpkg.exe"
+args = ["install", "--triplet=x86-windows", "--host-triplet=x64-windows", "--x-install-root=${CTP_VCPKG_INSTALL}"]
+
+[tasks.install-deps-windows-x64]
+description = "Build pinned x64 MSVC GTK4/SDL2 libraries and host pkgconf"
+condition = { platforms = ["windows"] }
+command = "${VCPKG_ROOT}/vcpkg.exe"
+args = ["install", "--triplet=x64-windows", "--host-triplet=x64-windows", "--x-install-root=${CTP_VCPKG_INSTALL}"]
+
+[tasks.build-x86-windows]
+clear = true
+description = "Build locked Windows x86 release against matching MSVC libraries"
+condition = { platforms = ["windows"] }
+dependencies = ["install-deps-windows-x86"]
+command = "cargo"
+args = ["build", "--locked", "--release", "--target", "i686-pc-windows-msvc"]
+env = { PKG_CONFIG = "${CTP_VCPKG_INSTALL}/x64-windows/tools/pkgconf/pkgconf.exe", PKG_CONFIG_PATH = "${CTP_VCPKG_INSTALL}/x86-windows/lib/pkgconfig;${CTP_VCPKG_INSTALL}/x86-windows/share/pkgconfig", PKG_CONFIG_LIBDIR = "${CTP_VCPKG_INSTALL}/x86-windows/lib/pkgconfig;${CTP_VCPKG_INSTALL}/x86-windows/share/pkgconfig", PKG_CONFIG_ALLOW_CROSS = "1" }
+
+[tasks.build-x64-windows]
+clear = true
+description = "Build locked Windows x64 release against matching MSVC libraries"
+condition = { platforms = ["windows"] }
+dependencies = ["install-deps-windows-x64"]
+command = "cargo"
+args = ["build", "--locked", "--release", "--target", "x86_64-pc-windows-msvc"]
+env = { PKG_CONFIG = "${CTP_VCPKG_INSTALL}/x64-windows/tools/pkgconf/pkgconf.exe", PKG_CONFIG_PATH = "${CTP_VCPKG_INSTALL}/x64-windows/lib/pkgconfig;${CTP_VCPKG_INSTALL}/x64-windows/share/pkgconfig", PKG_CONFIG_LIBDIR = "${CTP_VCPKG_INSTALL}/x64-windows/lib/pkgconfig;${CTP_VCPKG_INSTALL}/x64-windows/share/pkgconfig", PKG_CONFIG_ALLOW_CROSS = "1" }

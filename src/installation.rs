@@ -496,18 +496,41 @@ mod tests {
         assert_eq!(display_name2, "Call to Power II");
     }
 
+    /// Unix filenames may contain arbitrary non-UTF-8 bytes; no file is created.
+    #[cfg(unix)]
     #[test]
     fn test_generate_display_name_invalid_unicode() {
         use std::ffi::OsStr;
         use std::os::unix::ffi::OsStrExt;
 
-        // Create a path with invalid UTF-8
-        let invalid_bytes = b"\xFF\xFE";
-        let invalid_os_str = OsStr::from_bytes(invalid_bytes);
-        let path = PathBuf::from("/some/path").join(invalid_os_str);
+        let path = PathBuf::from("/some/path").join(OsStr::from_bytes(b"\xFF\xFE"));
+        assert_invalid_unicode_display_names(&path);
+    }
 
-        let display_name = InstallationValidator::generate_display_name(&path, GameVersion::CTP1);
-        assert_eq!(display_name, "Call to Power");
+    /// Windows uses UTF-16, where an unpaired surrogate is a non-Unicode name.
+    /// Keep the Windows harness buildable rather than importing Unix-only APIs.
+    #[cfg(windows)]
+    #[test]
+    fn test_generate_display_name_invalid_unicode() {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+
+        let path = PathBuf::from(r"C:\some\path").join(OsString::from_wide(&[0xD800_u16]));
+        assert_invalid_unicode_display_names(&path);
+    }
+
+    /// Both native filename representations must retain the safe generic label.
+    fn assert_invalid_unicode_display_names(path: &Path) {
+        for (version, expected) in [
+            (GameVersion::CTP1, "Call to Power"),
+            (GameVersion::CTP2, "Call to Power II"),
+        ] {
+            assert_eq!(
+                InstallationValidator::generate_display_name(path, version),
+                expected,
+                "non-Unicode filenames must not leak replacement text into display names"
+            );
+        }
     }
 
     #[test]

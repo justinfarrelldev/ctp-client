@@ -9,6 +9,14 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user request: Windows x86/x64, Arch and retained Debian builds
+
+Existing detail: [delivery workstream](plans/full-screen-reference-parity.md#workstreams). One build-portability workflow: fileless task/dependency regressions, shared native-library discovery, architecture-correct Windows MSVC dependencies, explicit Arch/Debian commands and unchanged Debian behavior. `Makefile.toml`, scripts, hooks and lint rules remain protected; put additional/overridden tasks in an explicitly selected extending makefile, not the protected file. Native Windows execution requires a Windows builder; do not certify absent platforms from a Rust target installation or Linux-only check.
+
+- [x] Four fileless build-contract REDs and review-found cross-task PATH/LIB-leak RED → GREEN; locked target-specific Windows/vcpkg and Debian/Arch tasks, complete native packages, README toolchain/setup/build/output/runtime/licensing caveats, pkg-config SDL discovery and cfg-native non-Unicode filename tests. Protected root makefile unchanged; new Makefile.platforms.toml explicitly extends it.
+- [x] Required lint-fix/strict lint pass; fresh finished-code all-target/all-feature LLVM87.63%>=80%/962 executions (936library+25integration+1example) GREEN. Actual documented Debian12 and clean Arch container release tasks succeed, ELF64 and no unresolved dynamic dependencies; Debian invocation resumed after tool timeout, not a success replay. Arch image digest/evidence in linked checklist; repository bind-mounted read-only, independent disposable build/dependency outputs. Source/privacy/diff review passes, changed Rust modules<800; unchanged normal hooks enforce final full tests/native build, no bypass or extra manual full suite.
+- [ ] Native Windows x86/x64 build/runtime certification: both locked all-target MSVC checks stop at glib-sys because this Linux host has no configured MSVC native-library cross sysroot/pkg-config. Accurate native Windows prerequisites/commands are provided, but Linux Rust-target installation/task-graph checks are not Windows build success.
+
 ## Current user fix: New Game leader heading
 
 Existing detail: [New Game settings](plans/immediate-live-play-recovery.md#new-game-settings-end-to-end). Bounded visual correction: raise only the New Game leader heading above its input bevel using the existing setup-header offset. Preserve Empire picker, source anchors, field behavior, fonts and viewport scaling.
