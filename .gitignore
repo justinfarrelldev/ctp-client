@@ -2,6 +2,8 @@
 
 # Reproducible native Windows dependencies (not game assets).
 /vcpkg_installed/
+/dist/
+/build/windows/__pycache__/
 ctp1
 temp.log
 

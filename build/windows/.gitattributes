@@ -1,0 +1,4 @@
+# Git for Windows often defaults to core.autocrlf=true. Container shell scripts
+# must stay LF; cmd.exe launchers retain their native CRLF on every checkout.
+* text eol=lf
+launch.cmd text eol=crlf

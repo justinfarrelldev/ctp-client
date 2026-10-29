@@ -57,6 +57,59 @@ National's verified component is in the [main completed ledger](../PLAN.md#compl
 
 ### Platform-build portability checkpoint
 
+#### Portable Windows distribution from Debian / Windows (current request)
+
+Bounded workflow: shared Linux/MinGW container, architecture-isolated x64/x86
+builds, dependency acquisition and runnable runtime ZIP. `build/windows/` is
+outside the protected `scripts/`; root makefile/hooks/server/game assets stay
+unchanged. Debian bootstrap may install Docker through APT; Windows bootstrap
+uses winget or a publisher/Authenticode-verified official installer for Docker
+Desktop, with explicit WSL2/reboot/Linux-container setup.
+CI uses the same Bash entry point on a Docker-capable Linux runner.
+
+- [x] Fileless RED: missing packaging module. Pure dependency-closure tests
+  cover case folding, transitive DLLs/cycles, OS API sets and unknown-DLL failure;
+  archive path tests reject traversal/drive/backslash names. In-memory ZIP and
+  mocked PE-inspection regressions cover stable metadata, bytes, wrong target
+  and subprocess failures without filesystem mutations or live services.
+- [x] Actual x64/x86 isolated native stacks and Windows GNU release commands
+  succeed on Debian. Frozen Fedora43 release RPMs/source RPMs (GPG-verified binary
+  installs), pinned image digest, Rust1.86.0/rustup1.28.2 and FFmpeg7.1.1 checksums,
+  Cargo.lock; no host native library/Rust/target cache. Final release compilation
+  2m24s x64/2m25s x86;164 architecture-correct EXE/DLLs each, including runtime GTK
+  modules, pass recursive imports. Real audit corrected explicit OS allowlist
+  (Winspool driver/D3D9/AVI capture/BCryptPrimitives/PDH/LDAP); arbitrary missing
+  DLLs/drivers remain fatal. Normalized ZIP paths/order/times, no byte-identical
+  compiler-output claim. Both final Bash command invocations exit0.
+- [x] Ignored dist/windows-{x64,x86}/ contains ~80MiB runtime ZIPs, ~531/533MiB
+  corresponding-source ZIPs and SHA256 sidecars. Final read-only artifact gate:
+  both PE machine headers, all four SHA256/ZIP CRC checks, ffplay/query-loaders,
+  compiled schemas, native/crate/standard-library notices, native SRPM/FFmpeg/Rust
+  source presence, exact current build recipe bytes and no game/git data pass.
+  Root source/working tree bind-mounted read-only; Docker context only build/windows.
+  Packaging-only retries reused unchanged binaries; review caught a lost Cargo
+  registry in a replacement container, restored via locked fetch, and now fails
+  closed on missing Rust sources. Final complete commands use their own registry
+  and disposable work volumes and include notices/sources normally.
+- [x] 13 fileless policy/mock-shell checks plus signed no-winget bootstrap and
+  Windows Git-autocrlf contract RED/GREEN (15 total). Git check-attr with
+  core.autocrlf=true verifies container shell scripts stay LF and launch.cmd stays
+  CRLF. Final source-only archive integration includes those checkout attributes
+  and current tests without recompiling unchanged executables; source archive
+  CRC/checksum/exact-recipe checks are repeated after that relevant data change; actual shell execution uses only mock Docker/mkdir/git/sudo
+  functions, in-memory ZIPs/mocked PE/schema tools, no test filesystem mutations or
+  service calls. Required lint-fix/strict lint pass. Current unchanged Rust source,
+  toolchain/features/mappings retain valid LLVM87.63%>=80%; report gate rechecked,
+  no duplicate manual full suite/build. Source/privacy/diff review complete,
+  protected files/server/assets unchanged; normal hooks enforce full tests/native
+  build at commit.
+- [ ] Windows-host PowerShell/bootstrap/UAC/WSL2 execution and actual graphical/audio
+  launch remain unverified on this Debian host. Same pinned Linux image on Docker
+  Desktop is the Windows path; Linux-container support is mandatory, not supplied
+  by typical hosted Windows CI runners. Prefer Docker-capable x64 Linux CI.
+  No native MSVC/runtime/UI parity acceptance is inferred from cross-build success.
+
+
 Current explicit user scope: Windows x86/x64 plus Arch x64, retaining Debian x64. This is a build/dependency workflow, not UI/reference acceptance. The protected root `Makefile.toml`, scripts/hooks/lint rules and server/assets remain unchanged; `Makefile.platforms.toml` explicitly extends the root and is selected with `cargo make --makefile`.
 
 - [x] Four fileless build-contract tests observed RED (missing toolchain/native-discovery contract, Linux/Windows task recipes and pinned dependency manifest), then GREEN. Rust1.86 minimum replaces impossible README1.70/edition2024 guidance; SDL `use-pkgconfig` discovers native prefixes while retaining image/ttf/mixer. Lockfile adds only the already-locked pkg-config dependency edge.

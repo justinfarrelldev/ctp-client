@@ -15,7 +15,7 @@ This client provides a modern interface for connecting to and playing Call to Po
 - **Network Multiplayer Support**: Connect and play with other players online
 - **Advanced Game State Management**: Efficient handling of complex game states
 - **Modern UI/UX Design**: Clean and intuitive user interface
-- **Cross-platform Builds**: Windows x86/x64 (MSVC), Debian/Ubuntu x64 and Arch Linux x64; native validation status is tracked in [PLAN.md](PLAN.md)
+- **Cross-platform Builds**: Windows x86/x64 (portable MinGW or native MSVC), Debian/Ubuntu x64 and Arch Linux x64; native validation status is tracked in [PLAN.md](PLAN.md)
 - **High Performance**: Built with Rust for optimal performance
 - **Memory Safety**: Leverages Rust's safety guarantees
 - **Accessible Intro Video Controls**: Skip the opening cinematic instantly using keyboard, mouse, or controller input
@@ -162,7 +162,86 @@ to run on older Debian. On either distribution, `cargo build --locked` (debug)
 and `cargo build --locked --release` (release) still work after dependency setup;
 these put the executable under `target/debug` or `target/release` respectively.
 
-#### Windows (x86 and x64, MSVC)
+#### One-command portable Windows release (Debian **or** Windows)
+
+This downloads the compiler, pinned Rust toolchain, Windows GTK4/SDL2/codec
+libraries and intro player, builds the locked client, and assembles **EXE + DLLs +
+GTK runtime data + licenses**. It uses the same pinned Linux/MinGW container on
+both hosts; no host Rust, Visual Studio, MSYS2, GTK or SDL installation is needed.
+It does not change your Linux build configuration.
+
+From a checkout on **Debian/Ubuntu**:
+
+```bash
+bash build/windows/build.sh          # x64; default
+bash build/windows/build.sh x86      # optional 32-bit package
+```
+
+If Docker is missing, the script installs Debian's `docker.io` using APT (root or
+sudo required), and starts its service. With Docker already available it needs
+only permission to use the daemon; it can use sudo without adding your user to
+the docker group. Docker access is effectively root access. On non-systemd hosts,
+start the Docker daemon yourself. Other Linux distributions can use the same
+command after installing Docker Engine themselves.
+
+On **Windows 10/11 x64**, from PowerShell:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\windows\build.ps1
+# Optional 32-bit target:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\windows\build.ps1 -Architecture x86
+```
+
+If Docker is missing, the Windows script installs Docker Desktop through
+`winget`, or downloads its official installer and verifies Windows Authenticode
+and Docker's publisher when winget is absent. It accepts Docker's installer
+license terms (review them before running). Its first installation may require administrator approval, enabling WSL2/hardware
+virtualization and a reboot. Start Docker Desktop in **Linux containers** mode,
+reopen PowerShell, and rerun the same command. Those OS/virtualization steps
+cannot safely be hidden by a build script. Docker Desktop's own licensing applies.
+The execution-policy flag above applies only to that PowerShell process.
+
+Outputs under **`dist/windows-x64/`** (or `dist/windows-x86/`):
+
+- `ctp-client-windows-x64.zip`: extract all files and run **`launch.cmd`**.
+  Includes `bin/ctp-client.exe`, dependency DLLs, GTK resources, and LGPL-only
+  shared FFmpeg/`ffplay` for AVI/Indeo5 intros. Do not extract just the EXE.
+- `ctp-client-windows-x64-sources.zip`: corresponding native source RPMs with
+  build specs/patches, FFmpeg source, Rust dependencies, and client/build source.
+  Keep available alongside redistributed releases; dependency licenses apply.
+- `.sha256` files for both archives. `build-manifest.json` inside the runtime ZIP
+  records target, native package versions, revision and runtime file hashes.
+
+The runtime package requires **no compiler, MSYS2, Visual C++ runtime installer,
+VLC or separately installed GTK/SDL**. It still needs a legally installed CTP2
+asset directory and an Open CTP Server for gameplay. **No copyrighted game assets
+or proprietary fonts are downloaded/copied.** Windows system fonts are used.
+
+Reproducible inputs: pinned Fedora image digest and frozen Fedora43 release
+repository (RPM signatures checked; no rolling updates), Rust1.86.0,
+checksum-verified rustup1.28.2/FFmpeg7.1.1, and `Cargo.lock`. ZIP paths/order/times
+are normalized; this is **not a byte-identical build guarantee**. Refresh pins
+as a reviewed security update, not by silently following `latest`/rolling repos.
+Network access is required on a cold build; allow several GB of Docker disk and
+at least 4GB RAM. Builds default to two jobs; set `CTP_BUILD_JOBS=1` for lower
+memory. Source mounts are read-only and output/compiler state uses a disposable
+volume; Docker image layers cache downloaded toolchains. Remove
+`ctp-client-windows:x64` / `:x86` images and Docker build cache for a fully cold
+rebuild. No existing `target/`, vcpkg installation or host native packages are used.
+
+**CI:** on an x64 Linux runner with Docker, use the same Bash command and publish
+`dist/windows-x64/*` as artifacts (including sources/checksums). No interactive
+setup is needed when Docker is already running. Windows runners need Docker's
+Linux-container backend; typical hosted Windows runners do not provide it, so
+prefer a Linux runner or a self-hosted Windows Docker Desktop runner. Dependency
+inspection fails the build for unresolved non-OS DLLs or wrong PE architecture,
+including runtime-loaded GTK modules. Native Windows launch/graphics/audio
+certification remains a separate acceptance step; see [PLAN.md](PLAN.md).
+
+Fileless packaging tests: `python3 -B -m unittest discover -s build/windows -p 'test_*.py'`.
+The scripts live outside the protected repository `scripts/` directory.
+
+#### Alternative native Windows development (x86 and x64, MSVC)
 
 Use an **x64 Windows build machine** with Visual Studio 2022 Build Tools, the
 **Desktop development with C++** workload (including x86/x64 tools and Windows

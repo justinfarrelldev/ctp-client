@@ -1,0 +1,27 @@
+CTP Client - portable Windows MinGW distribution
+
+Extract the ENTIRE ZIP, then run launch.cmd (Windows 10/11). Do not move the
+EXE out of bin/ or separate it from the DLLs, lib/ and share/ directories.
+No Rust, GTK, SDL, Visual Studio, MSYS2, VLC or codec installation is needed.
+ffplay is included for intro playback; it uses shared LGPL-only FFmpeg libraries.
+The launcher sets bundle-local DLL/resource paths and generates a temporary
+GdkPixbuf loader cache with Windows paths, removing it when the client exits.
+
+You must supply your own legally installed CTP2 game assets. Choose that
+installation when prompted. This package contains NO game assets or Microsoft
+fonts. The client discovers system Times New Roman/Arial on Windows. No game
+assets, saves or server are included. An Open CTP Server is still required for
+actual gameplay; configure its endpoint in the client. This is not an offline
+standalone game or a claim of certified original-game parity.
+
+licenses/ contains native dependency license notices. The adjacent
+*-sources.zip contains corresponding native source RPMs (including Fedora
+specs/patches), FFmpeg source, Rust crate sources and client source/build recipes.
+Keep that source sidecar available alongside any redistribution. Consult those
+licenses for your redistribution obligations; the client license does not
+relicense its dependencies. build-manifest.json records target, native versions,
+source revision (which may have local modifications), and runtime file hashes.
+The build recipe pins its base image, Fedora release repository, Rust version,
+rustup installer and FFmpeg archive; Cargo.lock pins Rust dependencies. Outputs
+are repeatable builds from those inputs, not a byte-for-byte reproducibility or
+native-Windows runtime certification claim.
