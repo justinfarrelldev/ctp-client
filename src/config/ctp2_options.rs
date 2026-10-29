@@ -66,6 +66,34 @@ impl Default for Ctp2SoundOptions {
     }
 }
 
+/// Application presentation mode, independent of the authoritative game state.
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Ctp2DisplayMode {
+    /// Exclusive SDL fullscreen; the default for new and older profiles.
+    #[default]
+    Fullscreen,
+    /// Desktop-sized fullscreen without window decorations or a mode switch.
+    Borderless,
+    /// Decorated, resizable window, initially maximized by the window manager.
+    Windowed,
+}
+
+impl Ctp2DisplayMode {
+    /// Stable accessible labels shared by both Graphics dialogs.
+    pub const CHOICES: [(Self, &'static str); 3] = [
+        (Self::Fullscreen, "Fullscreen"),
+        (Self::Borderless, "Borderless"),
+        (Self::Windowed, "Windowed"),
+    ];
+
+    /// Parses only an actual display-mode choice, never an arbitrary local value.
+    #[must_use]
+    pub fn from_label(label: &str) -> Option<Self> {
+        Self::CHOICES.into_iter().find(|choice| choice.1 == label).map(|choice| choice.0)
+    }
+}
+
 /// Persisted CTP2 graphics option values.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -90,6 +118,9 @@ pub struct Ctp2GraphicsOptions {
     pub grid: Ctp2Toggle,
     /// Application/window resolution.
     pub resolution: Ctp2Resolution,
+    /// Live window presentation; missing fields in older profiles mean fullscreen.
+    #[serde(default)]
+    pub display_mode: Ctp2DisplayMode,
 }
 
 impl Default for Ctp2GraphicsOptions {
@@ -105,6 +136,7 @@ impl Default for Ctp2GraphicsOptions {
             city_influence: Ctp2Toggle::new(true),
             grid: Ctp2Toggle::new(false),
             resolution: Ctp2Resolution::default(),
+            display_mode: Ctp2DisplayMode::default(),
         }
     }
 }

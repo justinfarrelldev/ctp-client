@@ -43,6 +43,52 @@ fn in_game_music_source_popups_preserve_geometry_art_and_every_outside_pixel() {
 }
 
 #[test]
+fn display_mode_native_checks_use_original_art_and_stay_inside_extended_popup() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let creator = canvas.texture_creator();
+        let mut textures = GameplayTextures::load(&root, &creator, true).map_err(|error| error.to_string())?;
+        let state = GameState::from_server_projection(&ServerProjection::default(), 1_u8, 1_u64);
+        let mut ui = InGameUiModel { management: ManagementUi::new(LayoutBook::load(&root).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?, ..InGameUiModel::default() };
+        ui.management.open(ManagerKind::Graphics, &state, None);
+        for name in ["Fullscreen", "Borderless", "Windowed"] {
+            let intent = ui.management.activate(name, &state).ok_or("missing semantic mode")?;
+            assert!(ui.management.apply_local(intent), "local selection");
+            canvas.set_draw_color(Color::RGB(12_u8, 23_u8, 34_u8)); canvas.clear();
+            let before = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
+            draw_management(canvas, &mut textures, &state, &ui, None).map_err(|error| error.to_string())?;
+            let after = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
+            // Independent requested-extension placement:680x430 centered in800x600,
+            // row local30/240/450,325. Source graphics.ldl::GRAPHICS_CHECKBOX art
+            // is read-only; no selection pixels are inferred from our descriptors.
+            for (choice, left) in [("Fullscreen", 90_usize), ("Borderless", 300_usize), ("Windowed", 510_usize)] {
+                let entry = if name == choice { "upbt11u1.rim" } else { "upbt11u0.rim" };
+                let art = load_rim_rgba_entry(&root, PICTURE_ARCHIVE, entry, Some((248_u8, 0_u8, 248_u8))).map_err(|error| error.to_string())?;
+                for y in 0_usize..usize::try_from(art.height).map_err(|error| error.to_string())? {
+                    // Independently compare the24px check icon, not the rest of
+                    // the300px source strip where the live caption is painted.
+                    for x in 0_usize..24_usize.min(usize::try_from(art.width).map_err(|error| error.to_string())?) {
+                        let source = y.saturating_mul(art.pitch).saturating_add(x.saturating_mul(4_usize));
+                        if art.data[source.saturating_add(3_usize)] == 255_u8 {
+                            let dest = 410_usize.saturating_add(y).saturating_mul(800_usize).saturating_add(left.saturating_add(x)).saturating_mul(4_usize);
+                            assert_eq!(&after[dest..dest.saturating_add(3_usize)], &art.data[source..source.saturating_add(3_usize)], "{name}/{choice} actual source check pixel{x},{y}");
+                        }
+                    }
+                }
+            }
+            for y in 0_usize..600_usize { for x in 0_usize..800_usize {
+                if !(60_usize..740_usize).contains(&x) || !(85_usize..515_usize).contains(&y) {
+                    let index = y.saturating_mul(800_usize).saturating_add(x).saturating_mul(4_usize);
+                    assert_eq!(&after[index..index.saturating_add(4_usize)], &before[index..index.saturating_add(4_usize)], "popup spills at{x},{y}");
+                }
+            }}
+        }
+        Ok(())
+    });
+    assert!(result.is_ok(), "native display-mode art/isolation: {result:?}");
+}
+
+#[test]
 fn native_option_thumbs_and_tick_pairs_match_source_and_do_not_erase_popup_corners() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
@@ -68,7 +114,9 @@ fn native_option_thumbs_and_tick_pairs_match_source_and_do_not_erase_popup_corne
             ),
             (
                 ManagerKind::Graphics,
-                vec![(412_usize, 150_usize), (541_usize, 190_usize)],
+                // The user display-mode extension adds40px and recenters the
+                // popup20px upward; existing slider-local positions are unchanged.
+                vec![(412_usize, 130_usize), (541_usize, 170_usize)],
             ),
         ] {
             ui.management.open(kind, &state, None);

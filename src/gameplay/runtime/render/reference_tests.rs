@@ -16,11 +16,12 @@ fn gold_popup_corners_align_with_supplied_graphics_and_sound_release_captures() 
     let guard = crate::sdl_test_lock::lock_sdl_for_test().expect("SDL lock");
     let environment = HeadlessSdlEnvironment::apply();
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    for (kind, filename, origin, corner) in [
+    for (kind, filename, origin, corner, actual_corner) in [
         (
             ManagerKind::Sound,
             "sound-overlay-from-dropdown-ingame.png",
             (7_usize, 20_usize),
+            (180_usize, 136_usize),
             (180_usize, 136_usize),
         ),
         (
@@ -28,6 +29,10 @@ fn gold_popup_corners_align_with_supplied_graphics_and_sound_release_captures() 
             "graphics-overlay-ingame-from-dropdown.png",
             (3_usize, 23_usize),
             (48_usize, 84_usize),
+            // User-requested display row enlarges Graphics40px/recenters20px;
+            // at640x480 that moves only the actual corner16px upward. Compare
+            // unchanged original corner art at its original capture location.
+            (48_usize, 68_usize),
         ),
     ] {
         let frame = render_preview_scene(
@@ -41,7 +46,7 @@ fn gold_popup_corners_align_with_supplied_graphics_and_sound_release_captures() 
             .expect("provided reference")
             .convert_format(PixelFormatEnum::RGBA32)
             .expect("RGBA reference");
-        let error = corner_error(&frame, &reference, origin, corner);
+        let error = corner_error(&frame, &reference, origin, corner, actual_corner);
         assert!(
             error <= 45_u64,
             "{filename}: corner RGB mean-sum error {error} exceeds capture/quantization tolerance"
@@ -54,6 +59,7 @@ fn gold_popup_corners_align_with_supplied_graphics_and_sound_release_captures() 
                 origin.1.saturating_add(4_usize),
             ),
             corner,
+            actual_corner,
         );
         assert!(
             displaced > 45_u64,
@@ -70,16 +76,17 @@ fn corner_error(
     reference: &Surface<'_>,
     origin: (usize, usize),
     corner: (usize, usize),
+    actual_corner: (usize, usize),
 ) -> u64 {
     let mut error = 0_u64;
     reference.with_lock(|pixels| {
         for y in 0_usize..14_usize {
             for x in 0_usize..14_usize {
-                let actual = corner
+                let actual = actual_corner
                     .1
                     .saturating_add(y)
                     .saturating_mul(640_usize)
-                    .saturating_add(corner.0.saturating_add(x))
+                    .saturating_add(actual_corner.0.saturating_add(x))
                     .saturating_mul(4_usize);
                 let expected = corner
                     .1

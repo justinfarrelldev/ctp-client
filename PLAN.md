@@ -9,6 +9,14 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user request: immediate display modes
+
+Existing detail: [options workflow](plans/reference-interaction-fidelity.md#display-mode-options). One bounded Graphics workflow: Fullscreen default, persistent Fullscreen/Borderless/Windowed choices in shell and gameplay, immediate same-window SDL transitions, maximized decorated Windowed startup/selection where supported. Preserve rendering scale/server authority; new controls are an explicit requested retail extension.
+
+- [x] Observe missing-choice REDs in both dialogs, checked-art RED and inherited-font RED; audit released Graphics/options/resolution lifecycle and installed LDL/templates.
+- [x] Implement shared typed preference, backward-compatible persistence, accessible/native exclusive choices, immediate startup/runtime/handoff effects and mocked transition/error regressions. Source checkbox art/fonts; one new24px row/40px popup enlargement/recenter, no scaling change. Windowed requests center/maximize on startup/selection; native failures roll back before persistence.
+- [x] Eleven new fileless/native-dummy regressions GREEN; combined928 library cases pass after repairing legacy Graphics-close/resolution-click coordinates and excluding live captions from the independent24px check-icon oracle. Current valid LLVM87.31%>=80%, required lint-fix/strict lint pass; retained unaffected instrumented production mappings/profiles, re-ran failed/poisoned SDL cases and final native-service case only after fixture edits. Source/privacy/diff review complete, all changed Rust files<800; unchanged normal commit hooks supply final full tests/dedicated native build. No live compositor/Windows/full-frame certification claimed.
+
 ## Current user request: original font sizes and Linux installation
 
 Existing detail: [typography checklist](plans/full-screen-reference-parity.md#client-wide-font-request--licensing-and-source-role-checkpoint). Bounded font workflow: preserve shell per-control LDL point sizes and 96-DPI conversion at the existing viewport scale, remove the edit-field's additional shrink, find Debian/Arch Times/Arial packages before substitutes, document installation/licensing. No art/geometry/server/global-scaling changes or full-frame parity claim; debug-only Lucida Console is not a new gameplay feature.

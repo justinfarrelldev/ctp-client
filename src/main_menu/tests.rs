@@ -638,8 +638,7 @@ fn resize_from_widescreen_to_1280x768_leaves_no_unpainted_menu_lines() {
 
 #[test]
 fn headless_sdl_shell_options_back_and_quit_flow_exits_cleanly() {
-    let temp_dir = TempDir::new().expect("temp directory should be created");
-    let model = MainMenuModel::ctp2_landing(temp_dir.path().to_path_buf());
+    let model = MainMenuModel::ctp2_landing(std::path::PathBuf::from("absent-fileless-menu-assets"));
 
     let result = runtime::run_headless_events_for_test(
         &model,
@@ -647,7 +646,8 @@ fn headless_sdl_shell_options_back_and_quit_flow_exits_cleanly() {
             mouse_down(623_i32, 471_i32),
             mouse_down(156_i32, 276_i32),
             mouse_down(311_i32, 240_i32),
-            mouse_down(688_i32, 416_i32),
+            // Display-mode row grows/recenters Graphics; source Close moves20px down.
+            mouse_down(688_i32, 436_i32),
             mouse_down(538_i32, 454_i32),
             mouse_down(694_i32, 574_i32),
         ],

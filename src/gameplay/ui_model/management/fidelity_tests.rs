@@ -17,6 +17,32 @@ fn fixture(kind: ManagerKind) -> (ManagementUi, GameState) {
 }
 
 #[test]
+fn display_mode_choices_are_shared_by_semantic_and_pointer_input() {
+    let (mut ui, state) = fixture(ManagerKind::Graphics);
+    assert!(ui.widgets(&state).iter().any(|widget| widget.label == "Fullscreen" && widget.selected), "fullscreen initially selected");
+    assert!(!ui.apply_local(ManagerIntent::Select("display-mode".to_owned(), "invalid".to_owned())), "reject invalid preference");
+    for chosen in ["Fullscreen", "Borderless", "Windowed", "Fullscreen"] {
+        let widgets = ui.widgets(&state);
+        let choice = widgets.iter().find(|widget| widget.label == chosen).expect("display mode choice");
+        assert_eq!(choice.node.field("image0"), Some(if choice.selected { "upbt11u1.tga" } else { "upbt11u0.tga" }), "painted source image must agree with selected state");
+        assert_eq!(choice.node.field("image1"), Some("upbt11u1.tga"), "source selected switch art");
+        let root = widgets.first().expect("root").rect;
+        assert!(root.contains(choice.rect.x, choice.rect.y) && root.contains(choice.rect.x + 199, choice.rect.y + 23), "extension stays in popup bounds");
+        let intent = ui.activate(chosen, &state).expect("accessible display mode");
+        assert_eq!(ui.intent_at(choice.rect.x + 5, choice.rect.y + 5, &state), Some(intent.clone()), "same native action");
+        assert!(ui.apply_local(intent), "local display choice applies without a command");
+        let updated = ui.widgets(&state);
+        for name in ["Fullscreen", "Borderless", "Windowed"] {
+            assert_eq!(updated.iter().find(|widget| widget.label == name).expect("choice").selected, name == chosen, "exclusive selection");
+        }
+    }
+    ui.open(ManagerKind::Sound, &state, None);
+    assert!(!ui.apply_local(ManagerIntent::Select("display-mode".to_owned(), "Windowed".to_owned())), "cross-popup preference rejected");
+    ui.open(ManagerKind::Graphics, &state, None);
+    assert!(ui.widgets(&state).iter().any(|widget| widget.label == "Fullscreen" && widget.selected), "manager navigation does not reset choice");
+}
+
+#[test]
 fn reference_empire_fills_the_screen_and_separates_food_production_and_split_commerce() {
     let (ui, state) = fixture(ManagerKind::Empire);
     let widgets = ui.widgets(&state);
@@ -91,8 +117,8 @@ fn reference_graphics_has_two_sliders_and_twelve_labeled_switches_without_fake_c
     let root = widgets.first().expect("Graphics").rect;
     assert_eq!(
         (root.x, root.y, root.width, root.height),
-        (60_i32, 105_i32, 680_u32, 390_u32),
-        "six reference rows, not the later seven-row community layout"
+        (60_i32, 85_i32, 680_u32, 430_u32),
+        "existing six reference rows plus the explicit user display-mode extension"
     );
     for id in ["UnitSpeedSlider", "CityNameAlphaSlider"] {
         assert!(

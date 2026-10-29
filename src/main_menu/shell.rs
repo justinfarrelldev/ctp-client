@@ -165,6 +165,8 @@ pub(super) enum ShellAction {
     SelectGameSetupInPlace(GameSetupField, usize),
     /// Select one option value by index.
     SelectOption(ShellOptionField, usize),
+    /// Apply a display mode immediately while keeping Graphics open.
+    SetDisplayMode(crate::config::ctp2_options::Ctp2DisplayMode),
     /// Scroll one option list by signed rows without changing the selected value.
     ScrollOptionList(ShellOptionField, i32),
     /// Toggle one boolean option.
@@ -671,6 +673,7 @@ impl SinglePlayerShellModel {
                     "in-place setup selection should target a valid option"
                 );
             }
+            ShellAction::SetDisplayMode(mode) => self.options.set_display_mode(mode),
             ShellAction::SelectOption(field, index) => {
                 let selected = self.options.select(field, index);
                 if selected {

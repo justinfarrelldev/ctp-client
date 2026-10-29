@@ -3,6 +3,27 @@
 use super::options_state::ShellOptionsState;
 use super::*;
 
+#[test]
+fn display_mode_choices_are_immediate_exclusive_and_preserved_on_back() {
+    let mut model = SinglePlayerShellModel::default();
+    model.apply_action(ShellAction::Navigate(ShellScreenId::Options));
+    model.activate_accessible("Graphics").expect("Graphics category");
+    for chosen in ["Fullscreen", "Borderless", "Windowed", "Fullscreen"] {
+        model.activate_accessible(chosen).expect("display mode choice");
+        assert_eq!(model.current(), ShellScreenId::Graphics, "selection stays open");
+        let screen = screen_for(model.current(), model.setup(), model.options());
+        for name in ["Fullscreen", "Borderless", "Windowed"] {
+            let control = screen.find_accessible(name).expect("exclusive choice");
+            assert_eq!(switch_enabled(control.kind()), Some(name == chosen), "exactly the chosen mode is selected");
+        }
+    }
+    model.activate_accessible("Windowed").expect("windowed");
+    let saved = model.options().to_persisted();
+    model.activate_accessible("Close").expect("close graphics");
+    let restored = ShellOptionsState::from_persisted(&saved);
+    assert_eq!(restored.to_persisted(), saved, "display mode survives profile roundtrip");
+}
+
 /// Returns selected state from a switch-like control for assertions.
 fn switch_enabled(kind: ShellControlKind) -> Option<bool> {
     match kind {

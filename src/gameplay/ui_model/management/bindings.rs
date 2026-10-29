@@ -50,6 +50,7 @@ pub(super) fn binding(
         .or_else(|| super::research::binding(state, view, path)) {
         return binding;
     }
+    if let Some(intent) = super::display_options::binding(view.kind, path) { return enabled(intent); }
     if let Some(intent) = super::audio_options::binding(ui, view.kind, path) { return enabled(intent); }
     if let Some(intent)=super::map_filters::binding(view.kind,state,path){return enabled(intent);}
     let name = node.name.as_str();

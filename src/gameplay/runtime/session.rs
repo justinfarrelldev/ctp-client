@@ -112,6 +112,7 @@ fn interface(
             crate::gameplay::assets::layout::LayoutBook::load(&config.installation_root)?,
         )?;
     }
+    ui.management.display_mode = config.graphics.display_mode;
     if let Some(backend) = audio { ui.management.audio = backend.options(); }
     if let Some(font) = font {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |size| size.0));
@@ -184,6 +185,32 @@ fn service_audio(audio: &mut Option<&mut dyn crate::gameplay::audio::options::Au
     }
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/graphicsscreen.cpp::
+ * graphicsscreen_Initialize/checkPress/exitPress and English graphics.ldl::
+ * GraphicsWindow establish the local Graphics lifecycle. Live display-mode
+ * changes and preservation across our menu-owned SDL handoff are explicitly
+ * user-requested extensions; see management/display_options.rs for the controls.
+ * Apply before mapping another native event or drawing, never replace the
+ * canvas/server/session, and publish/persist only successful native changes.
+ */
+/// Services the requested local display choice before the next native event.
+fn service_display(canvas: &mut Canvas<Window>, ui: &InGameUiModel, mode: &mut crate::config::ctp2_options::Ctp2DisplayMode) -> Result<(), GameplayError> {
+    if ui.management.display_mode != *mode {
+        crate::display::apply(canvas.window_mut(), ui.management.display_mode).map_err(runtime_error)?;
+        *mode = ui.management.display_mode;
+        crate::display::persist(*mode);
+    }
+    Ok(())
+}
+
+/// Initializes actor presentation from the current shell preference snapshot.
+fn configured_movement(config: &SinglePlayerLaunchConfig) -> MovementInputState {
+    let mut movement = MovementInputState::default();
+    movement.actors.speed = config.graphics.unit_speed;
+    movement.actors.enabled = config.graphics.unit_animation.enabled();
+    movement
+}
+
 /// Runs gameplay on the existing canvas, preserving the main menu's window.
 pub(super) fn run_sdl_game_on_canvas(
     config: &SinglePlayerLaunchConfig,
@@ -191,6 +218,7 @@ pub(super) fn run_sdl_game_on_canvas(
     event_pump: &mut EventPump,
     frame_limit: Option<u32>,
     mut audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
+    display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
 ) -> Result<GameplayOutcome, GameplayError> {
     configure_gameplay_canvas(canvas)?;
     let texture_creator = canvas.texture_creator();
@@ -209,9 +237,7 @@ pub(super) fn run_sdl_game_on_canvas(
     let (mut authority, mut state) = bootstrap(config)?;
     let mut ui = interface(config, font.as_ref(), audio.as_deref())?;
     let management_fonts = load_management_fonts(ttf_context.as_ref(), &mut ui)?;
-    let mut movement = MovementInputState::default();
-    movement.actors.speed = config.graphics.unit_speed;
-    movement.actors.enabled = config.graphics.unit_animation.enabled();
+    let mut movement = configured_movement(config);
     let mut camera = Camera::centered_on_selected(&state);
     let cursor_guard = SoftwareCursorGuard::new()?;
     let _text_input = TextInputScope::new(canvas.window().subsystem());
@@ -244,6 +270,7 @@ pub(super) fn run_sdl_game_on_canvas(
             ) {
                 outcome = Some(next);
             }
+            service_display(canvas, &ui, display_mode)?;
             flush_clipboard(&mut ui, &mut clipboard);
             super::operation_input::flush(&mut ui, &mut clipboard);
         }

@@ -86,6 +86,8 @@ pub(in crate::main_menu) struct ShellOptionsState {
     unit_speed: i32,
     /// Mouse speed from 0 to 15.
     mouse_speed: i32,
+    /// Live SDL presentation preference.
+    display_mode: crate::config::ctp2_options::Ctp2DisplayMode,
     /// Selected resolution label.
     resolution: String,
     /// Bit-packed boolean option state for music, graphics, and gameplay toggles.
@@ -111,6 +113,7 @@ impl Default for ShellOptionsState {
             unit_speed: 5,
             mouse_speed: 5,
             resolution: "800 x 600".to_owned(),
+            display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             enabled_option_flags: DEFAULT_OPTION_FLAGS,
             music_track: 1,
             resolution_scroll_offset: 0,
@@ -125,6 +128,7 @@ impl ShellOptionsState {
     /// Creates shell option state from persisted configuration.
     pub(in crate::main_menu) fn from_persisted(options: &Ctp2Options) -> Self {
         let mut state = Self {
+            display_mode: options.graphics.display_mode,
             sfx_volume: options.sound.sound_volume.clamp(0_i32, 10_i32),
             voice_volume: options.sound.voice_volume.clamp(0_i32, 10_i32),
             music_volume: options.sound.music_volume.clamp(0_i32, 10_i32),
@@ -239,6 +243,7 @@ impl ShellOptionsState {
                 city_influence: Ctp2Toggle::new(self.bool_option(ShellOptionField::CityInfluence)),
                 grid: Ctp2Toggle::new(self.bool_option(ShellOptionField::Grid)),
                 resolution: Ctp2Resolution { width, height },
+                display_mode: self.display_mode,
             },
             music: Ctp2MusicOptions {
                 selected_track: self.music_track,
@@ -485,6 +490,16 @@ impl ShellOptionsState {
     /// Clears key-binding overrides so the default key map is restored.
     pub(in crate::main_menu) fn reset_keyboard_defaults(&mut self) {
         self.keyboard_bindings.clear();
+    }
+
+    /// Applies the requested presentation without closing its Graphics owner.
+    pub(in crate::main_menu) const fn set_display_mode(&mut self, mode: crate::config::ctp2_options::Ctp2DisplayMode) {
+        self.display_mode = mode;
+    }
+
+    /// Returns the selected live presentation mode.
+    pub(in crate::main_menu) const fn display_mode(&self) -> crate::config::ctp2_options::Ctp2DisplayMode {
+        self.display_mode
     }
 
     /// Returns selected resolution label.

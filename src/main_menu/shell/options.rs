@@ -464,26 +464,42 @@ pub(super) fn graphics_screen(options: &ShellOptionsState) -> ShellScreen {
         ),
     ];
     append_graphics_toggles(&mut controls, options);
+    /* Released ctp2_source/ctp2_code/ui/interface/graphicsscreen.cpp::
+     * graphicsscreen_Initialize/checkPress/selectResolution/exitPress and
+     * graphicsresscreen.cpp::graphicsresscreen_acceptPress own Graphics/options.
+     * ctp2/ctp2_data/english/uidata/layouts/graphics.ldl::GraphicsWindow,
+     * GRAPHICS_CHECKBOX (upbt11u0/u1, disabled x0/x1, standard font,24px) and
+     * ResolutionButton (SP_BUTTON_SMALL) supply the retained style/lifecycle.
+     * Three exclusive display choices are a user-requested retail extension:
+     * insert a24px row at the old resolution y225, advance Screen Size40px,
+     * enlarge only this popup40px and recenter it. Immediate selection stays
+     * open; Close/ESC keep the preference. No global scaling change.
+     */
+    for ((mode, name), x) in crate::config::ctp2_options::Ctp2DisplayMode::CHOICES.into_iter().zip([30_i32, 240_i32, 450_i32]) {
+        controls.push(image_switch_control(name, name, name, x, 225, 200, 24,
+            options.display_mode() == mode, ShellImageSet::graphics_checkbox(),
+            ShellAction::SetDisplayMode(mode), "client display-mode extension; graphics.ldl:GRAPHICS_CHECKBOX"));
+    }
     controls.extend([
         button(
             "ResolutionButton",
             "Screen Size",
             "Change Resolution",
             265,
-            225,
+            265,
             150,
             21,
             ButtonVisualStyle::blue_large(),
             ShellAction::OpenOption(ShellOptionField::Resolution),
             "graphics.ldl:134",
         ),
-        popup_close_button(680, 290),
+        popup_close_button(680, 330),
     ]);
 
     ShellScreen {
         id: ShellScreenId::Graphics,
         ldl_name: "GraphicsWindow",
-        rect: MenuRect::new(60, 155, 680, 290),
+        rect: MenuRect::new(60, 135, 680, 330),
         background: None,
         pattern: Some(asset("uptg20e.rim")),
         controls,

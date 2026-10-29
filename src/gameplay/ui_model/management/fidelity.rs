@@ -18,7 +18,7 @@ pub(super) fn configure(
     super::audio_options::configure(kind, root);
     match kind {
         ManagerKind::Empire => empire(root, book)?,
-        ManagerKind::Graphics => graphics(root, book)?,
+        ManagerKind::Graphics => { graphics(root, book)?; super::display_options::configure(root, book)?; }
         ManagerKind::Unit => unit(root),
         ManagerKind::Science => super::science::configure(root),
         ManagerKind::Research => super::research::configure(root, book)?,
@@ -495,7 +495,7 @@ fn accounting(info: &mut LayoutNode, book: &LayoutBook, column: &str) -> Result<
     Ok(())
 }
 
-/// Reference six-row options; later Windowed/Run-in-background rows are absent.
+/// Existing reference six-row options; display-mode extension is applied separately.
 fn graphics(root: &mut LayoutNode, book: &LayoutBook) -> Result<(), GameplayError> {
     set(root, "", &[("heightpix", "390")]);
     set(root, "UnitSpeedSlider", &[("ypix", "45")]);

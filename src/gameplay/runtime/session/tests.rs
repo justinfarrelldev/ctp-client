@@ -12,6 +12,27 @@ fn nation_borders_actual_bootstrap_respects_shell_political_and_influence_switch
 }
 
 
+#[test]
+fn display_mode_gameplay_initialization_and_native_service_preserve_the_window() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let graphics = Ctp2GraphicsOptions { display_mode: crate::config::ctp2_options::Ctp2DisplayMode::Windowed, ..Ctp2GraphicsOptions::default() };
+        let config = SinglePlayerLaunchConfig { installation_root: PathBuf::from("absent-preview-assets"), setup: crate::gameplay::setup::GameSetup::default(), seed: 1_u64, server: ServerConfig::disabled_for_test(), graphics };
+        let ui = super::interface(&config, None, None).map_err(|error| error.to_string())?;
+        assert_eq!(ui.management.display_mode, config.graphics.display_mode, "gameplay inherits the saved choice, not a new default");
+        let id = canvas.window().id();
+        let mut applied = crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen;
+        // with_canvas uses SDL's dummy video backend: no actual desktop effects.
+        super::service_display(canvas, &ui, &mut applied).map_err(|error| error.to_string())?;
+        assert_eq!(applied, crate::config::ctp2_options::Ctp2DisplayMode::Windowed, "successful native effect reaches the menu handoff");
+        assert_eq!(canvas.window().fullscreen_state(), sdl2::video::FullscreenType::Off, "real SDL boundary leaves fullscreen");
+        assert_eq!(canvas.window().id(), id, "never recreate the menu-owned window");
+        super::service_display(canvas, &ui, &mut applied).map_err(|error| error.to_string())?;
+        assert_eq!(canvas.window().id(), id, "unchanged frame retains native resources");
+        Ok(())
+    });
+    assert!(result.is_ok(), "native display-mode service: {result:?}");
+}
+
 /// Records the actual frame service, without a mixer/device/filesystem.
 #[derive(Default)]
 struct AudioProbe {
@@ -39,7 +60,7 @@ fn in_game_music_actual_gameplay_loop_services_menu_owned_audio_on_every_frame()
         audio.options.sound.music_volume = 3_i32;
         let sdl = canvas.window().subsystem().sdl();
         let mut events = sdl.event_pump()?;
-        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio)).map_err(|error| error.to_string())?;
+        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio), &mut crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen).map_err(|error| error.to_string())?;
         assert_eq!(outcome, crate::gameplay::GameplayOutcome::Closed, "bounded in-memory game");
         assert_eq!(audio.frames, 3_u32, "blocking gameplay must not suspend menu-owned completion checks");
         Ok(())

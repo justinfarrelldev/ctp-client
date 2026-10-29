@@ -26,6 +26,9 @@ mod controls;
 /// Launch option handoff regressions without filesystem effects.
 #[cfg(test)]
 mod launch_tests;
+/// Native display choices and scoped gameplay-return preference reconciliation.
+#[cfg(test)]
+mod display_tests;
 /// Original listbox chrome drawing helpers.
 pub(in crate::main_menu::runtime) mod listbox;
 /// Shell screen rendering helpers.
@@ -58,6 +61,8 @@ enum ActiveSlider {
 /// SDL/audio effects requested by shell controls.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct ShellRuntimeEffects {
+    /// Requested immediate SDL presentation mode.
+    pub(super) display_mode: Option<crate::config::ctp2_options::Ctp2DisplayMode>,
     /// Requested window resolution.
     pub(super) resolution: Option<(u32, u32)>,
     /// Requested one-based music track number.
@@ -397,6 +402,10 @@ impl ShellRuntimeState {
     /// Records a non-numeric option effect after the model has been updated.
     fn record_action_effect(&mut self, action: ShellAction) {
         match action {
+            ShellAction::SetDisplayMode(mode) => {
+                self.pending_effects.display_mode = Some(mode);
+                self.record_persisted_options();
+            }
             ShellAction::SelectOption(ShellOptionField::Resolution, _) => {
                 self.pending_effects.resolution =
                     parse_resolution_label(self.model.options().resolution());
@@ -441,6 +450,14 @@ impl ShellRuntimeState {
         let before = self.model.options().to_persisted();
         if before.music != audio.music || before.sound != audio.sound {
             self.model.update_audio(audio);
+            self.record_persisted_options();
+        }
+    }
+
+    /// Reconcile the successful gameplay choice without replacing setup/audio.
+    pub(super) fn update_display_mode(&mut self, mode: crate::config::ctp2_options::Ctp2DisplayMode) {
+        if self.model.options().display_mode() != mode {
+            self.model.options_mut().set_display_mode(mode);
             self.record_persisted_options();
         }
     }
@@ -624,6 +641,7 @@ const fn slider_target(action: ShellAction, kind: ShellControlKind) -> Option<Ac
             | ShellAction::OpenPicker(_)
             | ShellAction::SelectGameSetupInPlace(_, _)
             | ShellAction::SelectOption(_, _)
+            | ShellAction::SetDisplayMode(_)
             | ShellAction::ScrollOptionList(_, _)
             | ShellAction::ToggleOption(_)
             | ShellAction::SelectKeyboardCategory(_)

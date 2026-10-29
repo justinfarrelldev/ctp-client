@@ -71,16 +71,19 @@ struct RuntimeLoopOptions {
     initial_events: Vec<Event>,
     /// Initial SDL window size matching persisted application options.
     initial_window_size: (u32, u32),
+    /// Production startup mode; headless event fixtures retain their explicit size.
+    initial_display_mode: Option<crate::config::ctp2_options::Ctp2DisplayMode>,
     /// Optional maximum number of frames rendered before returning an error.
     frame_limit: Option<u32>,
 }
 
 impl RuntimeLoopOptions {
     /// Creates unbounded interactive event-loop options.
-    const fn interactive(initial_window_size: (u32, u32)) -> Self {
+    const fn interactive(initial_window_size: (u32, u32), mode: crate::config::ctp2_options::Ctp2DisplayMode) -> Self {
         Self {
             initial_events: Vec::new(),
             initial_window_size,
+            initial_display_mode: Some(mode),
             frame_limit: None,
         }
     }
@@ -91,6 +94,7 @@ impl RuntimeLoopOptions {
         Self {
             initial_events: vec![Event::Quit { timestamp: 0 }],
             initial_window_size: (super::MAIN_MENU_WIDTH, super::MAIN_MENU_HEIGHT),
+            initial_display_mode: None,
             frame_limit: Some(3),
         }
     }
@@ -140,6 +144,7 @@ pub(super) fn run_sdl_main_menu(
         &model,
         music_backend.as_mut(),
         initial_window_size,
+        ctp2_options.graphics.display_mode,
         Some(&gameplay_config),
     )
 }
@@ -177,6 +182,7 @@ pub(super) fn run_headless_events_for_test(
             RuntimeLoopOptions {
                 initial_events,
                 initial_window_size: (super::MAIN_MENU_WIDTH, super::MAIN_MENU_HEIGHT),
+                initial_display_mode: None,
                 frame_limit: Some(30_u32),
             },
         )
@@ -199,11 +205,12 @@ fn run_sdl_event_loop_with_audio(
     model: &MainMenuModel,
     audio_backend: Option<&mut SdlMenuMusicBackend>,
     initial_window_size: (u32, u32),
+    mode: crate::config::ctp2_options::Ctp2DisplayMode,
     gameplay_config: Option<&SinglePlayerLaunchConfig>,
 ) -> Result<MainMenuAction, MainMenuError> {
     run_sdl_event_loop_with_options_and_audio(
         model,
-        RuntimeLoopOptions::interactive(initial_window_size),
+        RuntimeLoopOptions::interactive(initial_window_size, mode),
         audio_backend,
         gameplay_config,
     )
@@ -246,6 +253,10 @@ fn apply_shell_runtime_effects(
 ) -> Result<(), MainMenuError> {
     if let Some((width, height)) = effects.resolution {
         apply_resolution(canvas, width, height)?;
+    }
+
+    if let Some(mode) = effects.display_mode {
+        crate::display::apply(canvas.window_mut(), mode).map_err(runtime_error)?;
     }
 
     if let Some(backend) = audio_backend {

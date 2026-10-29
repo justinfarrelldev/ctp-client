@@ -8,12 +8,14 @@ use std::thread;
 use crate::gameplay::audio::options::AudioRuntime;
 
 /// Production and injected launches share the same actual menu loop/window owner.
-pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
+pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>,&mut crate::config::ctp2_options::Ctp2DisplayMode)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
     let sdl = sdl2::init().map_err(runtime_error)?;
     let video = sdl.video().map_err(runtime_error)?;
     let text_input = video.text_input();
     text_input.start();
-    let window = video.window("Call to Power II",options.initial_window_size.0,options.initial_window_size.1).position_centered().build().map_err(|error| runtime_error(error.to_string()))?;
+    let window = video.window("Call to Power II",options.initial_window_size.0,options.initial_window_size.1).position_centered().resizable().build().map_err(|error| runtime_error(error.to_string()))?;
+    let mut window = window;
+    if let Some(mode) = options.initial_display_mode { crate::display::apply(&mut window, mode).map_err(runtime_error)?; }
     let mut canvas=window.into_canvas().software().build().map_err(|error|runtime_error(error.to_string()))?;
     let texture_creator=canvas.texture_creator();
     let textures=load_menu_textures(&texture_creator,model);
@@ -54,7 +56,8 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
             if let Some(config)=gameplay_config {
                 log::info!("Launching single-player gameplay in the existing SDL menu window");
                 apply_shell_runtime_effects(&mut canvas,model,audio_backend.as_deref_mut(),&shell_state.take_effects())?;
-                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}))) {
+                let mut display_mode = shell_state.gameplay_graphics().display_mode;
+                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}), &mut display_mode)) {
                     Ok(GameplayOutcome::Quit|GameplayOutcome::Closed)=>selected_action=Some(MainMenuAction::Quit),
                     Ok(GameplayOutcome::NewGame)=>selected_action=None,
                     Err(error)=>{
@@ -62,6 +65,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                         information=Some(Information::new(&model.installation_root,&texture_creator,ttf_context.as_ref(),message).map_err(|render_error|runtime_error(render_error.to_string()))?);selected_action=None;
                     }
                 }
+                shell_state.update_display_mode(display_mode);
                 if let Some(backend)=audio_backend.as_deref() {shell_state.update_audio(&backend.options());}
                 canvas.window_mut().set_title("Call to Power II").map_err(|error|runtime_error(error.to_string()))?;
             }

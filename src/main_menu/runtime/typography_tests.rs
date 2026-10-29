@@ -3,6 +3,19 @@ use super::text::MenuFontCache;
 use super::typography::ShellTypography;
 use std::path::Path;
 
+#[test]
+fn display_mode_shell_fonts_reuse_the_original_graphics_checkbox_template() {
+    let typography = ShellTypography::parse(&[r#"
+        GRAPHICS_CHECKBOX { string fontname "timesbd.ttf" int fontsize 10 }
+        GraphicsWindow { int widthpix 680 }
+    "#]).expect("source template");
+    for (_, name) in crate::config::ctp2_options::Ctp2DisplayMode::CHOICES {
+        let face = typography.face("GraphicsWindow", name).expect("extension inherits checkbox, not bare Arial12 fallback");
+        assert_eq!(face.name, "timesbd.ttf", "same source face");
+        assert_eq!(face.points, 10_u16, "same source points");
+    }
+}
+
 /// Original title and control templates differ in weight even within one screen.
 #[test]
 fn shell_font_faces_follow_source_inheritance_and_keep_control_identity() {

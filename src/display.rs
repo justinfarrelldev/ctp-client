@@ -1,0 +1,98 @@
+//! Shared same-window SDL presentation transitions; no rendering-scale changes.
+
+use crate::config::ctp2_options::Ctp2DisplayMode;
+use sdl2::video::{FullscreenType, Window, WindowPos};
+
+/* Released ctp2_source/ctp2_code/ui/interface/graphicsscreen.cpp::
+ * graphicsscreen_Initialize/selectResolution/exitPress and graphicsresscreen.cpp::
+ * ScreenResListCallback/graphicsresscreen_acceptPress own the Graphics ->
+ * Screen Size -> Graphics lifecycle; English graphics.ldl::GraphicsWindow/
+ * ResolutionButton and ScreenResScreen specify the original resolution UI.
+ * Retail saves a resolution for restart, not this three-way live selector.
+ * Fullscreen/Borderless/Windowed, immediate same-window changes and maximization
+ * are explicit user-requested extensions. SDL True is exclusive fullscreen;
+ * Desktop is borderless desktop fullscreen. Neither changes our logical frame
+ * or scaling policy. Windowed restores decorations/resizing, centers the restored
+ * window, then asks the platform to maximize (platform support is best-effort).
+ */
+/// Injectable native operations, so regressions never alter the real desktop.
+trait DisplayWindow {
+    /// Reads the last native fullscreen flag for rollback.
+    fn mode(&self) -> FullscreenType;
+    /// Changes the native fullscreen state, reporting unsupported transitions.
+    fn fullscreen(&mut self, mode: FullscreenType) -> Result<(), String>;
+    /// Restores a previously maximized/minimized decorated window.
+    fn restore(&mut self);
+    /// Enables ordinary window decorations and user resizing.
+    fn decorate(&mut self);
+    /// Centers a restored window before the maximization request.
+    fn center(&mut self);
+    /// Requests platform-supported maximization.
+    fn maximize(&mut self);
+}
+
+impl DisplayWindow for Window {
+    fn mode(&self) -> FullscreenType { self.fullscreen_state() }
+    fn fullscreen(&mut self, mode: FullscreenType) -> Result<(), String> { self.set_fullscreen(mode) }
+    fn restore(&mut self) { Self::restore(self); }
+    fn decorate(&mut self) { self.set_bordered(true); self.set_resizable(true); }
+    fn center(&mut self) { self.set_position(WindowPos::Centered, WindowPos::Centered); }
+    fn maximize(&mut self) { Self::maximize(self); }
+}
+
+/// Converts the preference to its distinct SDL presentation flag.
+const fn native_mode(mode: Ctp2DisplayMode) -> FullscreenType {
+    match mode {
+        Ctp2DisplayMode::Fullscreen => FullscreenType::True,
+        Ctp2DisplayMode::Borderless => FullscreenType::Desktop,
+        Ctp2DisplayMode::Windowed => FullscreenType::Off,
+    }
+}
+
+/// Performs a transition, restoring the prior native mode on failure.
+fn transition(window: &mut impl DisplayWindow, mode: Ctp2DisplayMode) -> Result<(), String> {
+    let previous = window.mode();
+    let next = native_mode(mode);
+    // Leave desktop/exclusive fullscreen explicitly before switching between them.
+    if previous != FullscreenType::Off && next != FullscreenType::Off && previous != next {
+        window.fullscreen(FullscreenType::Off)?;
+    }
+    if let Err(error) = window.fullscreen(next) {
+        return match window.fullscreen(previous) {
+            Ok(()) => Err(error),
+            Err(rollback) => Err(format!("{error}; restoring previous display mode failed: {rollback}")),
+        };
+    }
+    if mode == Ctp2DisplayMode::Windowed {
+        window.restore();
+        window.decorate();
+        window.center();
+        window.maximize();
+    }
+    Ok(())
+}
+
+/// Applies presentation without replacing the canvas, textures, audio or session.
+pub fn apply(window: &mut Window, mode: Ctp2DisplayMode) -> Result<(), String> {
+    transition(window, mode)
+}
+
+/// Saves only the successful live preference, never stale gameplay/settings data.
+#[cfg(not(test))]
+pub fn persist(mode: Ctp2DisplayMode) {
+    match crate::config::AppConfig::load() {
+        Ok(mut config) => {
+            config.ctp2_options.graphics.display_mode = mode;
+            if let Err(error) = config.save() { log::warn!("Could not save display mode: {error}"); }
+        }
+        Err(error) => log::warn!("Could not load display-mode settings: {error}"),
+    }
+}
+
+/// Prevents profile writes from every gameplay/native unit test.
+#[cfg(test)]
+pub const fn persist(_mode: Ctp2DisplayMode) {}
+
+/// Mocked native transitions and in-memory profile migration.
+#[cfg(test)]
+mod tests;

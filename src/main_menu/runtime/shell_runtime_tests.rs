@@ -13,6 +13,13 @@ fn click(state: &mut ShellRuntimeState, _model: &MainMenuModel, x: i32, y: i32) 
     );
 }
 
+/// Resolves a semantic control before delivering its real native pointer event.
+fn click_accessible(state: &mut ShellRuntimeState, name: &str) {
+    let screen = current_screen(&state.model);
+    let rect = screen_rect(&screen, screen.find_accessible(name).expect("native control").rect());
+    assert!(state.click_shell(rect.x.saturating_add(5_i32), rect.y.saturating_add(5_i32)).action.is_none(), "nonterminal native choice");
+}
+
 /// Creates a runtime shell test model.
 fn test_model() -> MainMenuModel {
     MainMenuModel::ctp2_landing(PathBuf::from("/tmp/ctp2-test"))
@@ -26,7 +33,7 @@ fn resolution_picker_click_queues_window_resize_effect() {
 
     click(&mut state, &model, 156_i32, 276_i32);
     click(&mut state, &model, 238_i32, 228_i32);
-    click(&mut state, &model, 325_i32, 380_i32);
+    click_accessible(&mut state, "Change Resolution");
     click(&mut state, &model, 303_i32, 263_i32);
 
     let effects = state.take_effects();
@@ -45,7 +52,7 @@ fn resolution_scrollbar_drag_reveals_later_mode_and_queues_resize() {
 
     click(&mut state, &model, 156_i32, 276_i32);
     click(&mut state, &model, 238_i32, 228_i32);
-    click(&mut state, &model, 325_i32, 380_i32);
+    click_accessible(&mut state, "Change Resolution");
     assert!(
         state.click_shell(472_i32, 262_i32).action.is_none(),
         "grabbing the visible scrollbar thumb should not exit the menu"
@@ -78,7 +85,7 @@ fn resolution_scrollbar_click_reveals_later_mode_and_queues_resize() {
 
     click(&mut state, &model, 156_i32, 276_i32);
     click(&mut state, &model, 238_i32, 228_i32);
-    click(&mut state, &model, 325_i32, 380_i32);
+    click_accessible(&mut state, "Change Resolution");
     for _step in 0_usize..12_usize {
         click(&mut state, &model, 472_i32, 320_i32);
     }

@@ -274,11 +274,12 @@ fn new_game_native_all_settings_reach_exact_server_requests_and_received_world()
             RuntimeLoopOptions {
                 initial_events: events,
                 initial_window_size: (800_u32, 600_u32),
+                initial_display_mode: None,
                 frame_limit: Some(4_u32),
             },
             None,
             Some(&base),
-            |config, canvas, _, _audio| {
+            |config, canvas, _, _audio, _display_mode| {
                 launches = launches.saturating_add(1_u8);
                 assert_eq!(
                     config.setup, expected,
