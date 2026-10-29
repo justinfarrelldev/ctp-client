@@ -70,7 +70,9 @@ impl<'ttf> MenuFontCache<'ttf> {
             self.faces.clear();
             if let Some(context) = self.context {
                 for (key, resolved) in &self.paths {
-                    if let Ok(mut font) = context.load_font(&resolved.0, requested) {
+                    if let Ok(mut font) =
+                        context.load_font(&resolved.0, source_pixel_size(key, requested))
+                    {
                         // Open substitutes already select the combined style-specific face.
                         let mut style = sdl2::ttf::FontStyle::NORMAL;
                         if resolved.1 && key.bold {
@@ -92,6 +94,24 @@ impl<'ttf> MenuFontCache<'ttf> {
             faces: Some(&self.faces),
         }
     }
+}
+
+/* Released ctp2_source/ctp2_code/ui/aui_common/aui_bitmapfont.cpp::Load
+ * sets 96 DPI; SetPointSize passes source points to FreeType. Installed English
+ * ctp_template.ldl::{CTP2_STANDARD_FONT,CTP_GREY_TITLE_FONT,CTP2_HEADER_FONT}
+ * declare 10/14/8 points, not interchangeable pixel heights. Preserve these
+ * per-control sizes while retaining viewport.rs's existing shell scale. SDL_ttf
+ * uses 72-DPI point sizing, so SourceFont::pixel_size supplies the 96-DPI value.
+ * This does not promise the old FreeType/GDI raster or full-frame equivalence.
+ */
+/// Converts source points to raster pixels at the existing shell viewport scale.
+fn source_pixel_size(key: &SourceFont, viewport_size: u16) -> u16 {
+    let pixels = u32::from(key.pixel_size())
+        .saturating_mul(u32::from(viewport_size.max(1_u16)))
+        .checked_div(u32::from(super::BUTTON_FONT_POINT_SIZE))
+        .unwrap_or(1_u32)
+        .max(1_u32);
+    u16::try_from(pixels).unwrap_or(u16::MAX)
 }
 
 /// Borrowed source font set; explicit font-free preview tests remain supported.

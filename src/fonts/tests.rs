@@ -43,6 +43,44 @@ fn font_search_supports_non_c_windows_and_user_installed_open_fonts() {
     }
 }
 
+/// Linux core-font packages must win over an installed open substitute.
+#[test]
+fn font_search_prefers_debian_and_arch_original_faces() {
+    for directory in [
+        "/usr/share/fonts/truetype/msttcorefonts",
+        "/usr/share/fonts/TTF",
+    ] {
+        for name in ["times.ttf", "timesbd.ttf", "arial.ttf", "arialbd.ttf"] {
+            let expected = Path::new(directory).join(name);
+            assert_eq!(
+                find_with(None, name, false, false, &[], |path| {
+                    path == expected || path.starts_with("/usr/share/fonts/truetype/liberation2")
+                }),
+                Some((expected, true)),
+                "installed original face precedes substitutes: {directory}/{name}"
+            );
+        }
+    }
+}
+
+/// CAB filename casing is preserved by some Linux packages, unlike Windows.
+#[test]
+fn font_search_accepts_core_font_cab_filename_casing() {
+    for (source, installed) in [
+        ("timesbd.ttf", "Timesbd.TTF"),
+        ("arial.ttf", "Arial.TTF"),
+        ("arialbd.ttf", "arialbd.TTF"),
+        ("times.ttf", "TIMES.TTF"),
+    ] {
+        let expected = Path::new("/usr/share/fonts/TTF").join(installed);
+        assert_eq!(
+            find_with(None, source, false, false, &[], |path| path == expected),
+            Some((expected, true)),
+            "font filename casing must not trigger a lookalike: {installed}"
+        );
+    }
+}
+
 /// Explicit style flags use the matching open face, including combined styles.
 #[test]
 fn font_substitutes_combine_named_and_explicit_style_and_prefer_liberation() {

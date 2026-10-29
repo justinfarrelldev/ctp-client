@@ -14,10 +14,16 @@ with regular serif titles and headers. The authoritative installed English
 | `controlpanel.ldl::ICON_VALUE_PAIR.Value`: Arial Bold10 stats | Liberation Sans Bold |
 | `civ3.ldl::TiledMapFontStringTable`: Arial Bold9 map labels | Liberation Sans Bold |
 
+Bare controls without inherited font attributes use the released AUI default,
+Arial12 (`aui_textbase.h`), not the Times Bold10 standard LDL template. Original
+`CTP2_STANDARD_TITLE_FONT` is Times Bold12 and `CTP_GOLD_TITLE_FONT` Times Bold16.
+Shell edit fields use their intended declared font without an extra 80% shrink.
+
 Regular, bold, italic and bold-italic remain distinct. Source-backed gameplay
 controls retain their existing per-control sizes and measurements. Shell controls
-now resolve their inherited face, rather than giving every title the button font;
-existing shell sizes/scaling are unchanged. Map city/population/production labels
+resolve their inherited face and point size, rather than giving every title the
+button font/size. Both gameplay and shell interpret declared points at the original
+96 DPI; existing viewport scaling, control positions and bounds are unchanged. Map city/population/production labels
 now use the original localized Arial Bold9 table, and Unit numeric values use their
 inherited Arial Bold10 template instead of bypassing it with generic Times. Client-only
 GTK launcher, settings,
@@ -71,10 +77,29 @@ this repository or a release based on their document-embedding flags.
 
 ## Availability
 
-Windows normally supplies Times New Roman and Arial. Linux users should install
-Liberation from their distribution, for example:
+Windows normally supplies Times New Roman and Arial. Linux often does not.
+For the original families, see the commands in [README.md](README.md#fonts):
 
-- Debian/Ubuntu: `sudo apt install fonts-liberation2` (or `fonts-liberation`, per distro).
+- Debian: enable `contrib`, then `sudo apt install ttf-mscorefonts-installer fontconfig`.
+- Arch: review/build [AUR ttf-ms-fonts](https://aur.archlinux.org/packages/ttf-ms-fonts)
+  using `makepkg -si` (not an official pacman package).
+
+These installers obtain Microsoft's proprietary core fonts under their accompanying
+license, not the client's Unlicense. Read/accept the applicable terms; this is not
+a blanket license grant or permission to redistribute Windows/game fonts. Their
+versions need not be byte-identical to a particular game's installed fonts.
+Lucida Console (`lucon.ttf`, original debug command line/text buffer) is **not**
+included in these core-font packages; do not imply the commands install it.
+
+Package references: [Debian ttf-mscorefonts-installer](https://packages.debian.org/stable/fonts/ttf-mscorefonts-installer),
+[Arch Microsoft fonts guidance](https://wiki.archlinux.org/title/Microsoft_fonts),
+and the [AUR build recipe](https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h=ttf-ms-fonts)
+(checked for its `/usr/share/fonts/TTF` installation path).
+
+Open substitutes remain optional:
+
+- Debian: `sudo apt install fonts-liberation` (`fonts-liberation2` on older releases).
+- Arch: `sudo pacman -S --needed ttf-liberation`.
 - Fedora: `sudo dnf install liberation-serif-fonts liberation-sans-fonts`.
 
 No runtime download or privileged font installation is performed. User-installed

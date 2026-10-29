@@ -16,13 +16,23 @@ pub(in crate::main_menu) struct ShellTextFieldStyle {
     background_color: ShellTextFieldColor,
     /// Original Windows edit-control text color.
     text_color: ShellTextFieldColor,
-    /// Percent scale that maps the shared shell font to the smaller edit-control font.
+    /// Percentage of the already source-sized font (no second edit-only shrink).
     font_scale_percent: u32,
     /// Native edit-control text height used by the original resize path.
     native_text_height: u32,
 }
 
 impl ShellTextFieldStyle {
+    /* Released ctp2_source/ctp2_code/ui/interface/spnewgamewindow.cpp::
+     * SPNewGameWindow constructs C3TextField from spnewgame.ldl::
+     * SPNewGameWindow.Name:FIELD, whose FIELD template inherits
+     * CTP2_STANDARD_FONT (Times Bold10). Popup leader edits likewise use inherited
+     * metadata. runtime::typography/text now load each face/size at 96 DPI, so
+     * an additional 80% shrink is incorrect. ui/aui_common/aui_textfield.cpp::
+     * InitCommonLdl/InitCommon's EnumFonts(TTF filename)/fontheight bug is not
+     * copied: intended LDL sizing replaces accidental stock-GDI fallback.
+     * Bevel/edit bounds stay unchanged; native GDI raster equality is unclaimed.
+     */
     /// Returns the `FIELD` style used by `spnewgame.ldl` on the main setup screen.
     pub(in crate::main_menu) const fn new_game_field() -> Self {
         Self {
@@ -30,7 +40,7 @@ impl ShellTextFieldStyle {
             text_inset_x: 4,
             background_color: (255, 255, 255),
             text_color: (20, 20, 20),
-            font_scale_percent: 80,
+            font_scale_percent: 100,
             native_text_height: 16,
         }
     }
@@ -42,7 +52,7 @@ impl ShellTextFieldStyle {
             text_inset_x: 4,
             background_color: (255, 255, 255),
             text_color: (20, 20, 20),
-            font_scale_percent: 80,
+            font_scale_percent: 100,
             native_text_height: 16,
         }
     }

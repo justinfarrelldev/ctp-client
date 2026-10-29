@@ -36,11 +36,71 @@ cargo run --release
 
 ### Fonts
 
-The client uses installed Times New Roman/Arial or the common open-licensed
-Liberation Serif/Sans equivalents, preserving each control's family and style.
-On Linux, install your distribution's Liberation fonts (e.g. `fonts-liberation2`
-on Debian/Ubuntu). No font files are bundled or downloaded. Game-bundled fonts
-require a separate licensing acknowledgement; see [font policy and licensing](FONT-LICENSES.md).
+The client prefers **Times New Roman and Arial**, as selected by the original
+CTP2 English layouts—not one replacement font everywhere. Standard controls use
+Times New Roman Bold 10 pt; headers use Times New Roman 8 pt, grey titles 14 pt,
+and map labels Arial Bold 9 pt. Per-control overrides retain their declared face,
+size and style. Source points are interpreted at the original 96 DPI; existing
+viewport scaling remains unchanged. This is not a claim of complete screen or
+old FreeType/Windows raster parity.
+
+**Linux often does not include these Microsoft fonts.** Install them separately
+and restart the client:
+
+**Debian** (enable `contrib` in your Debian APT sources first; for Deb822
+`.sources` files, add it to `Components:`):
+
+```bash
+sudo apt update
+sudo apt install ttf-mscorefonts-installer fontconfig
+fc-cache -f
+```
+
+**Arch Linux:** `ttf-ms-fonts` is an **AUR** package, not an official `pacman`
+package. Review its build files and Microsoft license before building, as your
+normal user (do not run `makepkg` as root):
+
+```bash
+sudo pacman -S --needed base-devel git fontconfig
+git clone https://aur.archlinux.org/ttf-ms-fonts.git
+cd ttf-ms-fonts
+less PKGBUILD
+makepkg -si
+fc-cache -f
+```
+
+These packages download Microsoft's core fonts during installation. Accept their
+license only if you agree to its terms. They include Times New Roman and Arial,
+**not Lucida Console** (used by the original debug console; this is not a new
+client console feature). Fontconfig can help inspect availability:
+
+```bash
+fc-match 'Times New Roman'
+fc-match 'Arial'
+```
+
+Check the returned family: `fc-match` may report a substitute when a font is
+missing. The client searches the Debian/Arch package directories directly.
+
+For open-licensed substitutes instead:
+
+```bash
+# Debian
+sudo apt install fonts-liberation
+# Arch
+sudo pacman -S --needed ttf-liberation
+```
+
+Fallback order is matching Liberation Serif/Sans, then DejaVu, then GNU FreeFont,
+preserving family/weight/slant. Substitutes are not visually identical originals.
+
+**Licensing:** Times New Roman/Arial are proprietary, not covered by this client's
+license. No fonts are bundled or automatically installed/downloaded by the client;
+package installation is a separate user action. Do not copy Windows/game font
+files into a client release without appropriate redistribution permission.
+Game-bundled fonts have separate terms and remain disabled unless you independently
+have permission and opt in with `CTP_USE_GAME_FONTS=1`. See
+[font policy and licensing](FONT-LICENSES.md) for sources and limitations.
 
 ## Development
 

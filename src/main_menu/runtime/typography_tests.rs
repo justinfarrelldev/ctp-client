@@ -55,6 +55,35 @@ fn shell_font_faces_follow_source_inheritance_and_keep_control_identity() {
     );
 }
 
+/// Same-family controls still retain their distinct inherited point sizes.
+#[test]
+fn shell_font_sizes_follow_source_nodes_without_flattening() {
+    let parsed = ShellTypography::parse(&[r#"
+        template Standard { string fontname "timesbd.ttf" int fontsize 10 }
+        SPNewGameWindow {
+            Button:Standard { }
+            Title:Standard { int fontsize 16 }
+            Header { string fontname "times.ttf" int fontsize 8 }
+        }
+    "#]);
+    assert!(parsed.is_ok(), "valid original point sizes");
+    let typography = parsed.unwrap_or_default();
+    for (control, points) in [("Button", 10_u16), ("Title", 16_u16), ("Header", 8_u16)] {
+        assert_eq!(
+            typography
+                .face("SPNewGameWindow", control)
+                .map(|face| face.points),
+            Some(points),
+            "inherit source size, not a uniform menu font: {control}"
+        );
+    }
+    assert_eq!(
+        typography.keys().len(),
+        3_usize,
+        "same face/different sizes are distinct cache keys"
+    );
+}
+
 /// Installed data is read-only; the production cache must paint distinct faces.
 #[test]
 fn shell_font_cache_uses_actual_source_title_and_button_faces() {
@@ -65,7 +94,7 @@ fn shell_font_cache_uses_actual_source_title_and_button_faces() {
     );
 }
 
-/// Actual font handles and metrics remain owned by the unchanged-size session cache.
+/// Actual font handles and metrics remain owned by the source-sized session cache.
 fn check_source_cache() -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
     let context = sdl2::ttf::init().map_err(|error| error.to_string())?;
@@ -91,6 +120,13 @@ fn check_source_cache() -> Result<(), String> {
     if regular_style.contains("bold") || !bold_style.contains("bold") {
         return Err("actual font weight does not match original title/button templates".to_owned());
     }
+    let expected_title = context.load_font(cache_path("times.ttf")?, 18_u16)?;
+    let expected_button = context.load_font(cache_path("timesbd.ttf")?, 13_u16)?;
+    for (actual, expected) in [(title, &expected_title), (button, &expected_button)] {
+        if actual.size_of("CIVILIZATION").ok() != expected.size_of("CIVILIZATION").ok() {
+            return Err("native shell size differs from source points at 96 DPI".to_owned());
+        }
+    }
     let first_title_width = title
         .size_of("CIVILIZATION")
         .map_err(|error| error.to_string())?
@@ -103,7 +139,23 @@ fn check_source_cache() -> Result<(), String> {
     if cached_width != Some(first_title_width) {
         return Err("unchanged menu size lost its source font metrics".to_owned());
     }
+    let doubled = cache.font_for_point_size(20_u16);
+    let expected_doubled = context.load_font(cache_path("times.ttf")?, 36_u16)?;
+    let doubled_size = doubled
+        .control("SPNewGameWindow", "CivilizationLabel")
+        .and_then(|font| font.size_of("CIVILIZATION").ok());
+    if doubled_size != expected_doubled.size_of("CIVILIZATION").ok() {
+        return Err("source point size did not follow the existing viewport scale".to_owned());
+    }
     Ok(())
+}
+
+/// Resolve the same installed font policy without copying or changing files.
+fn cache_path(name: &str) -> Result<std::path::PathBuf, String> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+    crate::fonts::find(Some(&root), name, false, false)
+        .map(|resolved| resolved.0)
+        .ok_or_else(|| format!("missing installed face: {name}"))
 }
 
 /// Duplicate nested names must not borrow an unrelated sibling's font.

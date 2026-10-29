@@ -160,17 +160,34 @@ pub fn find_with(
     } else {
         face.desktop_name()
     };
+    // Core-font CABs may retain uppercase extensions on case-sensitive Linux.
+    let mut capitalized = name.clone();
+    if let Some(initial) = capitalized.get_mut(..1_usize) {
+        initial.make_ascii_uppercase();
+    }
+    let filenames = [
+        name.clone(),
+        desktop_name,
+        name.replace(".ttf", ".TTF"),
+        capitalized.replace(".ttf", ".TTF"),
+        capitalized,
+        name.to_ascii_uppercase(),
+    ];
     for directory in directories.iter().map(PathBuf::as_path).chain([
         Path::new("C:/Windows/Fonts"),
         Path::new("/usr/share/fonts/truetype/msttcorefonts"),
         Path::new("/usr/share/fonts/msttcore"),
+        Path::new("/usr/share/fonts/TTF"),
         Path::new("/Library/Fonts"),
         Path::new("/System/Library/Fonts/Supplemental"),
     ]) {
-        for filename in [&name, &desktop_name] {
+        for filename in &filenames {
             let path = directory.join(filename);
             if present(&path) {
-                return Some((path, filename == &name || known_desktop_face(&name)));
+                return Some((
+                    path,
+                    filename.eq_ignore_ascii_case(&name) || known_desktop_face(&name),
+                ));
             }
         }
     }

@@ -28,19 +28,25 @@ impl Default for SourceFont {
     }
 }
 impl SourceFont {
-    /// Reads already-inherited metadata; absent fields use the actual standard font.
+    /* Released ctp2_source/ctp2_code/ui/aui_common/aui_textbase.cpp::
+     * InitCommonLdl and aui_textbase.h::k_AUI_TEXTBASE_DEFAULT_{FONTNAME,FONTSIZE}
+     * default bare controls to Arial12. This is distinct from installed English
+     * ctp_template.ldl::CTP2_STANDARD_FONT's inherited Times Bold10. Missing
+     * attributes must not silently confer that template on unrelated controls.
+     */
+    /// Reads inherited metadata; absent attributes use the original AUI defaults.
     #[must_use]
     pub fn from_node(node: &LayoutNode) -> Self {
         Self {
             name: node
                 .field("fontname")
-                .unwrap_or("timesbd.ttf")
+                .unwrap_or("arial.ttf")
                 .to_ascii_lowercase(),
             points: node
                 .integer("fontsize")
                 .and_then(|value| u16::try_from(value).ok())
                 .filter(|size| *size > 0_u16)
-                .unwrap_or(10_u16),
+                .unwrap_or(12_u16),
             bold: node
                 .field("boldfont")
                 .is_some_and(|value| value.eq_ignore_ascii_case("true")),

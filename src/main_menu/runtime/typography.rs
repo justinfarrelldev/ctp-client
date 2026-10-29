@@ -47,8 +47,11 @@ impl ShellTypography {
      * uses GreyTitle, while {TribeButton,Name,...} retains Standard bold.
      * sound.ldl::SoundWindow::Name uses GreyTitle but SFXName uses Standard.
      * Do not infer font weight from all Label/Name controls indiscriminately.
-     * This cache changes faces only: current physical point sizing, per-label
-     * percentages, coordinates, art and navigation are intentionally retained.
+     * Retain each node's inherited fontsize as well as its face: Standard10,
+     * GreyTitle14 and screen-local overrides must not collapse to one size.
+     * aui_bitmapfont.cpp::Load/SetPointSize applies 96 DPI to source points;
+     * text.rs applies that conversion before the existing viewport scale.
+     * Coordinates, art, alignment and navigation are intentionally retained.
      * Native edit exception: ui/interface/spnewgamewindow.cpp::SPNewGameWindow
      * creates C3TextField; ui/aui_ctp2/c3textfield.cpp::C3TextField delegates to
      * ui/aui_common/aui_textfield.cpp::InitCommonLdl/InitCommon, which mistakenly
@@ -118,7 +121,7 @@ impl ShellTypography {
             .and_then(Option::as_ref)
     }
 
-    /// Source faces to load once at the current physical menu size.
+    /// Source face/size identities to load once at the current physical menu scale.
     pub(super) fn keys(&self) -> BTreeSet<SourceFont> {
         self.faces
             .values()
@@ -131,9 +134,7 @@ impl ShellTypography {
 
     /// Descend only resolved trees; duplicate leaf names cannot choose a sibling.
     fn collect(&mut self, root: &str, node: &LayoutNode) {
-        let mut face = SourceFont::from_node(node);
-        // Face-only restoration: leave existing shell point-size/scaling policy intact.
-        face.points = SourceFont::default().points;
+        let face = SourceFont::from_node(node);
         self.faces
             .entry(root.to_owned())
             .or_default()

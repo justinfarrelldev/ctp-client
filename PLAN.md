@@ -9,6 +9,13 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user request: original font sizes and Linux installation
+
+Existing detail: [typography checklist](plans/full-screen-reference-parity.md#client-wide-font-request--licensing-and-source-role-checkpoint). Bounded font workflow: preserve shell per-control LDL point sizes and 96-DPI conversion at the existing viewport scale, remove the edit-field's additional shrink, find Debian/Arch Times/Arial packages before substitutes, document installation/licensing. No art/geometry/server/global-scaling changes or full-frame parity claim; debug-only Lucida Console is not a new gameplay feature.
+
+- [x] Observed package-path, inherited-size/native-cache, edit-shrink and bare-AUI-default REDs; traced released aui_TextBase/BitmapFont and active English templates. Preserve shell inherited point sizes/96-DPI conversion under unchanged viewport scaling, remove extra80% edit shrink, restore bare Arial12 default (not implicit Times Bold10), support Debian/Arch original files and CAB casing before substitutes. Native source-sized/cache/two-scale and fileless discovery/default tests GREEN; no art/positions/callback changes or full-frame parity claim.
+- [x] README Debian contrib/core-font installer and reviewed Arch AUR build commands, optional Liberation packages, proprietary/package/game-font license limits and Lucida Console exclusion. Required lint-fix/strict lint pass; fresh917 library tests/LLVM87.57%>=80% pass, including after splitting oversized shell test module below800. Source/privacy/diff review complete; all changed Rust files<800. Normal unchanged commit hooks enforce full tests/dedicated native build; no fonts/assets/server/rules/hooks altered, live-service/test-file writes or Windows/full-frame certification.
+
 ## Current user fix: New Game radio modals
 
 Existing detail: [New Game settings](plans/immediate-live-play-recovery.md#new-game-settings-end-to-end). Bounded selection lifecycle fix: difficulty/risk, empire count, map size and world shape stay open after selection like Rules, and return only on explicit Back. Preserve geometry/scaling and launch/server contracts.

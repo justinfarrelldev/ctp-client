@@ -22,6 +22,16 @@ fn source_points_use_original_96_dpi_and_do_not_turn_regular_headers_into_bold_b
     );
 }
 
+/// Bare AUI controls use the engine default, not the standard LDL template.
+#[test]
+fn source_font_missing_attributes_use_original_aui_defaults() {
+    let key = SourceFont::from_node(&LayoutNode::default());
+    assert_eq!(key.name, "arial.ttf", "aui_TextBase default filename");
+    assert_eq!(key.points, 12_u16, "aui_TextBase default point size");
+    assert_eq!(key.pixel_size(), 16_u16, "12 source points at 96 DPI");
+    assert!(!key.bold && !key.italic, "no synthetic style without source flags");
+}
+
 /// Runtime-created map fonts must respect installed table values and safe defaults.
 #[test]
 fn map_font_table_preserves_literal_variant_and_rejects_invalid_point_sizes() {
