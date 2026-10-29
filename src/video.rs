@@ -17,6 +17,8 @@ mod input;
 mod overlay;
 /// Video playback orchestration functions.
 mod player;
+/// Saved display-mode/resolution mapping for both external movie players.
+mod presentation;
 /// Process management and monitoring utilities.
 mod process;
 /// Shared foundational types for video playback internals.
@@ -48,7 +50,8 @@ impl VideoPlayer {
         Ok(Self)
     }
 
-    /// Plays the intro video for the given game installation.
+    /// Plays the intro video using the saved Graphics display mode and restore size.
+    /// External player fullscreen/maximization limits are documented in `README.md`.
     ///
     /// Returns [`VideoResult::Completed`] when playback finishes, [`VideoResult::Skipped`]
     /// when the user interrupts the video, or [`VideoResult::Failed`] if no compatible

@@ -3,18 +3,15 @@ extern crate alloc;
 use super::input::{HotplugAction, SkipEventListener};
 use super::overlay::SkipOverlayLayout;
 use super::player::{IntroVideoBackend, find_intro_video, play_intro_video_with_backend};
-use super::process::{
-    PlaybackProcess, PlaybackWindowSize, ffplay_arguments_for_test, monitor_playback,
-    vlc_arguments_for_test,
-};
+use super::process::{PlaybackProcess, monitor_playback};
+use super::presentation::{PlaybackOptions, ffplay_arguments, vlc_arguments};
 use super::types::{ProcessExit, SkipTrigger};
 use super::{VideoPlayer, VideoResult};
 use crate::config::{GameInstallation, GameVersion};
+use crate::config::ctp2_options::{Ctp2DisplayMode, Ctp2GraphicsOptions, Ctp2Resolution};
 use alloc::collections::VecDeque;
 use core::convert::TryFrom;
-use std::fs;
 use std::path::{Path, PathBuf};
-use tempfile::TempDir;
 
 #[test]
 fn video_result_debug_contains_details() {
@@ -82,10 +79,21 @@ fn video_player_new_returns_ok() {
 }
 
 #[test]
-fn intro_player_arguments_use_application_sized_window() {
-    let size = PlaybackWindowSize::new(1024, 768);
+fn intro_player_default_mode_requests_fullscreen_in_both_backends() {
+    let options = PlaybackOptions::default();
+    assert!(ffplay_arguments("/mock/gm001.avi", options).iter().any(|arg| arg == "-fs"), "default intro mode must match the fullscreen game default");
+    assert!(vlc_arguments("/mock/gm001.avi", options).iter().any(|arg| arg == "--fullscreen"), "fallback must honor the same preference");
+}
 
-    let ffplay_args = ffplay_arguments_for_test("/tmp/gm001.avi", size);
+#[test]
+fn intro_player_arguments_use_application_sized_window() {
+    let options = PlaybackOptions::from_graphics(&Ctp2GraphicsOptions {
+        resolution: Ctp2Resolution { width: 1024, height: 768 },
+        display_mode: Ctp2DisplayMode::Windowed,
+        ..Ctp2GraphicsOptions::default()
+    });
+
+    let ffplay_args = ffplay_arguments("/mock/gm001.avi", options);
     assert!(
         ffplay_args.windows(2).any(|pair| pair == ["-x", "1024"]),
         "ffplay should receive the configured application width"
@@ -96,10 +104,10 @@ fn intro_player_arguments_use_application_sized_window() {
     );
     assert!(
         !ffplay_args.iter().any(|arg| arg == "-fs"),
-        "intro playback should not force fullscreen because it must match the app window size"
+        "explicit Windowed playback must not request fullscreen"
     );
 
-    let vlc_args = vlc_arguments_for_test("/tmp/gm001.avi", size);
+    let vlc_args = vlc_arguments("/mock/gm001.avi", options);
     assert!(
         vlc_args.windows(2).any(|pair| pair == ["--width", "1024"]),
         "VLC fallback should receive the configured application width"
@@ -118,6 +126,8 @@ fn intro_player_arguments_use_application_sized_window() {
 struct RecordingIntroBackend {
     /// Paths submitted for playback.
     played_paths: Vec<PathBuf>,
+    /// Saved display preferences submitted alongside each path.
+    played_options: Vec<PlaybackOptions>,
     /// Result returned to the caller.
     result: VideoResult,
 }
@@ -127,42 +137,35 @@ impl RecordingIntroBackend {
     fn new(result: VideoResult) -> Self {
         Self {
             played_paths: Vec::new(),
+            played_options: Vec::new(),
             result,
         }
     }
 }
 
 impl IntroVideoBackend for RecordingIntroBackend {
-    fn play_video_file(&mut self, video_path: &Path) -> VideoResult {
+    fn play_video_file(&mut self, video_path: &Path, options: PlaybackOptions) -> VideoResult {
         self.played_paths.push(video_path.to_path_buf());
+        self.played_options.push(options);
         self.result.clone()
     }
 }
 
-/// Creates a temporary CTP2 installation with a placeholder intro video file.
-fn create_installation_with_intro_video() -> (GameInstallation, TempDir) {
-    let temp_dir = TempDir::new().expect("temporary installation directory should be created");
-    let video_dir = temp_dir.path().join("ctp2_data/default/videos");
-    fs::create_dir_all(&video_dir).expect("video directory should be created");
-    fs::write(video_dir.join("gm001.avi"), b"test intro payload")
-        .expect("placeholder intro video should be written");
-
-    let installation = GameInstallation::new(
-        temp_dir.path().to_path_buf(),
-        GameVersion::CTP2,
-        "Temporary CTP2".to_owned(),
-        None,
-    );
-
-    (installation, temp_dir)
+/// Fileless installation whose intro discovery is explicitly injected by each test.
+fn mock_installation() -> GameInstallation {
+    GameInstallation::new(PathBuf::from("/mock/ctp2"), GameVersion::CTP2, "Mock CTP2".to_owned(), None)
 }
 
 #[test]
 fn play_intro_video_delegates_existing_intro_to_backend() {
-    let (installation, _temp_dir) = create_installation_with_intro_video();
+    let installation = mock_installation();
     let mut backend = RecordingIntroBackend::new(VideoResult::Completed);
-
-    let result = play_intro_video_with_backend(&installation, &mut backend);
+    let options = PlaybackOptions::from_graphics(&Ctp2GraphicsOptions { display_mode: Ctp2DisplayMode::Borderless, ..Ctp2GraphicsOptions::default() });
+    let result = play_intro_video_with_backend(&installation, options, &mut backend, |received| {
+        assert_eq!(received.path, installation.path, "resolve the selected installation only");
+        Some(received.path.join("ctp2_data/default/videos/gm001.avi"))
+    });
+    assert_eq!(backend.played_options, [options], "pass the saved graphics snapshot rather than loading size-only defaults inside the backend");
 
     assert_eq!(result, VideoResult::Completed);
     assert_eq!(
@@ -178,16 +181,9 @@ fn play_intro_video_delegates_existing_intro_to_backend() {
 
 #[test]
 fn play_intro_video_does_not_invoke_backend_when_intro_is_missing() {
-    let temp_dir = TempDir::new().expect("temporary installation directory should be created");
-    let installation = GameInstallation::new(
-        temp_dir.path().to_path_buf(),
-        GameVersion::CTP2,
-        "Temporary CTP2".to_owned(),
-        None,
-    );
+    let installation = mock_installation();
     let mut backend = RecordingIntroBackend::new(VideoResult::Completed);
-
-    let result = play_intro_video_with_backend(&installation, &mut backend);
+    let result = play_intro_video_with_backend(&installation, PlaybackOptions::default(), &mut backend, |_| None);
 
     assert!(
         matches!(result, VideoResult::Failed(message) if message == "Intro video not found"),

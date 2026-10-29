@@ -34,6 +34,15 @@ cargo build --release
 cargo run --release
 ```
 
+### Display modes and intro movies
+
+Choose **Fullscreen**, **Borderless**, or **Windowed** under **Options → Graphics**.
+Fullscreen is the default; game-window changes apply immediately and are saved.
+The next intro playback uses that saved choice, including the VLC fallback.
+External movie players use desktop fullscreen for both fullscreen choices;
+Windowed movies use the saved size with normal window decorations. They have no
+portable maximize option; the game window still requests maximization as usual.
+
 ### Fonts
 
 The client prefers **Times New Roman and Arial**, as selected by the original

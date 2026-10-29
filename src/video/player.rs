@@ -6,28 +6,27 @@ use std::path::{Path, PathBuf};
 
 use super::VideoResult;
 use super::input::SkipEventListener;
-use super::process::{PlaybackWindowSize, run_process_with_skip, spawn_ffplay, spawn_vlc};
+use super::process::{run_process_with_skip, spawn_ffplay, spawn_vlc};
+use super::presentation::PlaybackOptions;
 
 /// Backend used to play an already-resolved intro video file.
 pub(super) trait IntroVideoBackend {
     /// Plays the supplied video path and reports how playback ended.
-    fn play_video_file(&mut self, video_path: &Path) -> VideoResult;
+    fn play_video_file(&mut self, video_path: &Path, options: PlaybackOptions) -> VideoResult;
 }
 
 /// Production backend that delegates playback to the configured external players.
 struct ExternalIntroVideoBackend;
 
 impl IntroVideoBackend for ExternalIntroVideoBackend {
-    fn play_video_file(&mut self, video_path: &Path) -> VideoResult {
+    fn play_video_file(&mut self, video_path: &Path, options: PlaybackOptions) -> VideoResult {
         let Some(path_str) = video_path.to_str() else {
             error!("Invalid video path encoding");
             return VideoResult::Failed("Invalid video path encoding".to_owned());
         };
 
-        let video_uri = format!("file://{path_str}");
-        info!("Playing video: {video_uri}");
-
-        play_video_standalone(&video_uri, intro_video_window_size())
+        info!("Playing video: {path_str}");
+        play_video_standalone(path_str, options)
     }
 }
 
@@ -39,56 +38,51 @@ impl IntroVideoBackend for ExternalIntroVideoBackend {
 /// appropriate video file or player executable could not be located.
 pub(super) fn play_intro_video(installation: &GameInstallation) -> VideoResult {
     let mut backend = ExternalIntroVideoBackend;
-    play_intro_video_with_backend(installation, &mut backend)
+    let options = intro_video_options();
+    play_intro_video_with_backend(installation, options, &mut backend, find_intro_video)
 }
 
-/// Returns the application-sized intro-video window from persisted CTP2 settings.
-fn intro_video_window_size() -> PlaybackWindowSize {
+/// Loads one Graphics snapshot before playback, matching menu defaults on failure.
+fn intro_video_options() -> PlaybackOptions {
     crate::config::AppConfig::load().map_or_else(
-        |_| {
-            PlaybackWindowSize::new(
-                crate::main_menu::MAIN_MENU_WIDTH,
-                crate::main_menu::MAIN_MENU_HEIGHT,
-            )
+        |error| {
+            warn!("Could not load intro display preferences; using fullscreen defaults: {error}");
+            PlaybackOptions::default()
         },
-        |config| {
-            PlaybackWindowSize::new(
-                config.ctp2_options.graphics.resolution.width,
-                config.ctp2_options.graphics.resolution.height,
-            )
-        },
+        |config| PlaybackOptions::from_graphics(&config.ctp2_options.graphics),
     )
 }
 
-/// Resolves and plays an installation's intro video with an injectable backend for tests.
+/// Resolves and plays with injected discovery/backend and one saved preference snapshot.
+/// Tests supply an in-memory path resolver rather than writing placeholder movies.
 ///
 /// # Returns
 ///
 /// A [`VideoResult`] describing discovery and playback outcome.
 pub(super) fn play_intro_video_with_backend<B>(
     installation: &GameInstallation,
+    options: PlaybackOptions,
     backend: &mut B,
+    find: impl FnOnce(&GameInstallation) -> Option<PathBuf>,
 ) -> VideoResult
 where
     B: IntroVideoBackend,
 {
     info!("Playing intro video for {}", installation.display_name);
 
-    let Some(video_path) = find_intro_video(installation) else {
+    let Some(video_path) = find(installation) else {
         warn!("No intro video found for {}", installation.display_name);
         return VideoResult::Failed("Intro video not found".to_owned());
     };
 
     info!("Found intro video at: {}", video_path.display());
-    backend.play_video_file(&video_path)
+    backend.play_video_file(&video_path, options)
 }
 
-/// Attempts to play the supplied video URI with ffplay or VLC, allowing the caller to handle
-/// skip events.
-fn play_video_standalone(video_uri: &str, window_size: PlaybackWindowSize) -> VideoResult {
-    info!("Attempting to play video with FFmpeg: {video_uri}");
-
-    let file_path = video_uri.strip_prefix("file://").unwrap_or(video_uri);
+/// Plays the resolved file through the existing external players and skip listener.
+/// Presentation provenance/capability limits are documented in `presentation.rs`.
+fn play_video_standalone(file_path: &str, options: PlaybackOptions) -> VideoResult {
+    info!("Attempting to play video with FFmpeg: {file_path}");
     info!("Playing video with ffplay in separate window. Click or press Space/Esc/Start to skip.");
 
     let mut skip_listener = match SkipEventListener::start() {
@@ -106,42 +100,51 @@ fn play_video_standalone(video_uri: &str, window_size: PlaybackWindowSize) -> Vi
         }
     };
 
-    match spawn_ffplay(file_path, window_size) {
-        Ok(process) => {
-            return run_process_with_skip(
-                process,
-                "ffplay (application-sized)",
-                skip_listener.take(),
-            );
-        }
-        Err(err) => {
-            error!("Failed to start ffplay: {err}");
+    play_with_fallback(file_path, options, |player, path, snapshot| {
+        let process = match player {
+            PlayerKind::Ffplay => spawn_ffplay(path, snapshot),
+            PlayerKind::Vlc => spawn_vlc(path, snapshot),
+        }?;
+        Ok(run_process_with_skip(process, player.label(), skip_listener.take()))
+    })
+}
+
+/// Existing finite player fallback order, independent of native process execution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PlayerKind {
+    /// Preferred `FFmpeg` player with IV50 decoding/audio.
+    Ffplay,
+    /// Existing fallback when ffplay cannot be spawned.
+    Vlc,
+}
+
+impl PlayerKind {
+    /// Stable diagnostics for the existing process/skip monitor.
+    const fn label(self) -> &'static str {
+        match self { Self::Ffplay => "ffplay", Self::Vlc => "VLC" }
+    }
+}
+
+/* IntroMovieWin.cpp::CloseIntroMovieAction::Execute returns to the landing menu
+ * after one movie completes/skips; see presentation.rs for the complete released
+ * source/LDL chain. Preserve this client's existing ffplay -> VLC -> ffplay
+ * launch-failure fallback and one skip listener. Every attempt receives the SAME
+ * saved preference, never a fallback's hardcoded window. An actual playback
+ * completion/skip/codec failure is terminal, not permission to replay the movie.
+ */
+/// Injectable attempts prove mode propagation without processes, files or input hooks.
+pub(super) fn play_with_fallback(
+    file_path: &str,
+    options: PlaybackOptions,
+    mut start: impl FnMut(PlayerKind, &str, PlaybackOptions) -> Result<VideoResult, String>,
+) -> VideoResult {
+    for player in [PlayerKind::Ffplay, PlayerKind::Vlc, PlayerKind::Ffplay] {
+        match start(player, file_path, options) {
+            Ok(result) => return result,
+            Err(error) => warn!("Could not start {}: {error}", player.label()),
         }
     }
-
-    info!("Trying fallback with VLC media player...");
-    match spawn_vlc(file_path, window_size) {
-        Ok(process) => return run_process_with_skip(process, "VLC", skip_listener.take()),
-        Err(err) => {
-            error!("VLC fallback failed: {err}");
-        }
-    }
-
-    info!("Trying application-sized ffplay again without VLC...");
-    spawn_ffplay(file_path, window_size).map_or_else(
-        |_| {
-            VideoResult::Failed(
-                "No suitable video player found. Please install ffmpeg or vlc.".to_owned(),
-            )
-        },
-        |process| {
-            run_process_with_skip(
-                process,
-                "ffplay (application-sized retry)",
-                skip_listener.take(),
-            )
-        },
-    )
+    VideoResult::Failed("No suitable video player found. Please install ffmpeg or vlc.".to_owned())
 }
 
 /// Searches for the intro video within the installation directory using a case-insensitive scan
