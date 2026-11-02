@@ -4,6 +4,10 @@ use crate::gameplay::{GameplayError,runtime_error,setup::GameSetup};
 use serde_json::{Value,json};
 use std::time::{SystemTime,UNIX_EPOCH};
 
+#[cfg(test)]
+#[path = "setup/logging_tests.rs"]
+mod logging_tests;
+
 /// Fixed source route and bounded public failure; transport details may contain credentials.
 fn failure(stage:&'static str,error:GameplayError)->GameplayError {
     let (status,message)=match error {
@@ -17,7 +21,31 @@ fn failure(stage:&'static str,error:GameplayError)->GameplayError {
 }
 /// An admission429 may retry the same body under the existing bounded policy;
 /// semantic rejection/transport loss never creates a second setup or another country.
-fn post(client:&ServerClient,path:&'static str,body:&Value)->Result<Value,GameplayError> {client.post_json(path,body).map_err(|error|failure(path,error))}
+fn post(client:&ServerClient,path:&'static str,body:&Value)->Result<Value,GameplayError> {
+    if log::log_enabled!(log::Level::Warn) {
+        if let Some(settings)=logged_settings(path,body) {
+            log::warn!("Game setup request stage={path} settings={settings}");
+        }
+    }
+    client.post_json(path,body).map_err(|error|failure(path,error))
+}
+/// Copies actual outgoing settings without authentication or routing identities.
+fn logged_settings(path:&str,body:&Value)->Option<Value> {
+    /* Diagnostics are a client-only addition, not a retail UI or rule change.
+     * internal/game/create_game.go::CreateGameArgs and the update_style,
+     * select_country, add_ai and start_game endpoints in the read-only server
+     * consume these exact payloads. Keep every non-identity field (including
+     * the complete rules_json array), without translating labels, inserting
+     * omitted server defaults or claiming these requested values are accepted.
+     * Allowlist routes so account/password bodies never reach this warning.
+     * JSON serialization escapes user text onto one line and preserves types;
+     * log once per logical request, before transport's immutable 429 retries.
+     */
+    if !matches!(path,"/game/create_game"|"/game/update_style"|"/game/select_country"|"/game/add_ai"|"/game/start_game") {return None;}
+    let mut settings=body.as_object()?.clone();
+    for identity in ["session_id","owner_account_id","game_id"] {settings.remove(identity);}
+    Some(Value::Object(settings))
+}
 /// Creates the documented local game using the complete requested participant count.
 pub(super) fn bootstrap(client:&ServerClient,setup:&GameSetup)->Result<ServerGameplaySession,GameplayError> {
     setup.validate()?;
