@@ -197,7 +197,22 @@ pub(super) fn draw_labels(
                     let turns =
                         crate::gameplay::ui_model::observed::production(source, viewer.revision);
                     if turns != "—" {
-                        production = format!("{production} ({turns})");
+                        /* Released ctp2_source/ctp2_code/gfx/tilesys/
+                         * tiledraw.cpp::TiledMap::DrawCityNames draws names,
+                         * population and status icons directly (no LDL node).
+                         * The user explicitly approves retaining this owned-city
+                         * production hint (an Apolyton-inspired exception), not
+                         * general Apolyton UI behavior or implementation; this
+                         * is an extension, not a retail map-caption template;
+                         * english/gamedata/Strings.txt -> gl_str.txt::UNIT_*
+                         * supplies the localized item name. Preserve its current
+                         * placement/font/scale and server-projected estimate.
+                         * User-requested plain spacing removes decorative
+                         * parentheses: the emergency bitmap font lacks them and
+                         * displayed question marks instead. Unknown/stale turns
+                         * stay omitted; do not strip punctuation from real names.
+                         */
+                        production = format!("{production} {turns}");
                     }
                 }
                 let rect = Rect::new(

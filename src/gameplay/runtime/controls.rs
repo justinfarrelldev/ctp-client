@@ -477,6 +477,42 @@ mod tests {
     }
 
     #[test]
+    fn attack_availability_requires_an_exact_advertised_army_target_not_a_war_declaration() {
+        for (army, entity, offered, available) in [
+            ("our-army", "our-army", true, true),
+            ("our-army", "our-army", false, false),
+            ("", "our-army", true, false),
+            ("our-army", "different-army", true, false),
+            ("our-army", "our-unit", true, false),
+        ] {
+            let mut snapshot = serde_json::json!({"revision":7_i64,"turn":2_u32,
+                "tiles":[{"id":"a","x":1_u16,"y":1_u16,"terrain":"plains"},{"id":"b","x":2_u16,"y":1_u16,"terrain":"plains"}],
+                "units":[{"id":"our-unit","owner_id":"human","tile_id":"a","army_id":army,"type_id":"UNIT_HOPLITE"},
+                    {"id":"enemy-unit","owner_id":"rival","tile_id":"b","army_id":"their-army","type_id":"UNIT_WARRIOR"}],
+                "diplomacy":{"relations":[{"target_player_id":"rival","regard":"neutral"}]},
+                "legal_actions":[]});
+            if offered {
+                snapshot["legal_actions"] = serde_json::json!([{"route":"combat","entity_id":entity,"target_id":"their-army",
+                    "payload":{"attacker_army_id":entity,"defender_army_id":"their-army"}}]);
+            }
+            let projection: crate::gameplay::server::ServerProjection = serde_json::from_value(snapshot).expect("accurate army combat action shape");
+            let mut state = GameState::from_server_projection(&projection, 2_u8, 7_u64);
+            let unit = crate::gameplay::model::UnitId::from_server_id("our-unit");
+            state.selected_unit = Some(unit);
+            assert_eq!(intent_for_label(&state, ControlPanelTab::Unit, "Attack").is_some(), available,
+                "panel requires received selected-army action, army={army:?}, entity={entity}, offered={offered}");
+            let context = crate::gameplay::ui_model::context::ContextView::for_unit(&state, unit, 300_i32, 200_i32).expect("own unit context");
+            assert_eq!(context.activate("Attack").is_some(), available, "context and panel share exact-army availability even at peace");
+            if available {
+                for network in [crate::gameplay::model::NetworkStatus::Pending, crate::gameplay::model::NetworkStatus::Resynchronizing] {
+                    state.network = network;
+                    assert!(intent_for_label(&state, ControlPanelTab::Unit, "Attack").is_none(), "network {network:?} blocks the order panel");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn fortify_and_sleep_never_share_an_authoritative_command() {
         let projection:crate::gameplay::server::ServerProjection=serde_json::from_str(r#"{"revision":1,"turn":1,"tiles":[{"id":"a","x":0,"y":0,"terrain":"plains"}],"units":[{"id":"guard","type_id":"UNIT_WARRIOR","owner_id":"human","tile_id":"a"}],"legal_actions":[{"route":"fortify","entity_id":"guard","payload":{"unit_id":"guard"}}]}"#).expect("legal fortify");
         let state = GameState::from_server_projection(&projection, 1, 42);

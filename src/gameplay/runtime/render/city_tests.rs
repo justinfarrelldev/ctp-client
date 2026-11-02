@@ -94,6 +94,51 @@ fn authoritative_city_captions_use_viewer_names_not_outdated_render_cache_string
 }
 
 #[test]
+fn map_production_labels_have_plain_names_and_current_turns_without_question_mark_glyphs() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let ui = crate::gameplay::ui_model::InGameUiModel {
+            management: crate::gameplay::ui_model::management::ManagementUi::new(
+                crate::gameplay::assets::layout::LayoutBook::load(&root).map_err(|error| error.to_string())?,
+            ).map_err(|error| error.to_string())?,
+            ..crate::gameplay::ui_model::InGameUiModel::default()
+        };
+        let textures = GameplayTextures::without_assets_for_test();
+        for (forecast, expected_text) in [
+            (json!({"revision":7_i64,"status":"estimated","turns":4_u32,"rate":10_i64,"assumption":"constant-current-economy"}), "Hoplite 4"),
+            (json!({"revision":7_i64,"status":"completed","turns":0_u32,"rate":10_i64,"assumption":"constant-current-economy"}), "Hoplite 0"),
+            (json!({"revision":6_i64,"status":"estimated","turns":4_u32,"rate":10_i64,"assumption":"constant-current-economy"}), "Hoplite"),
+            (json!(null), "Hoplite"),
+        ] {
+            let projection: ServerProjection = serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,
+                "tiles":[{"id":"a","x":2_u16,"y":2_u16,"terrain":"plains"}],
+                "cities":[{"id":"city-a","owner_id":"human","tile_id":"a","population":1_u32,"name":"Rome",
+                    "queue":[{"id":"UNIT_HOPLITE"}],"production_forecast":forecast}]})).map_err(|error| error.to_string())?;
+            let state = GameState::from_server_projection(&projection, 1_u8, 1_u64);
+            // Identity camera: city anchor (0,120), name y=108, production y=120.
+            // Independently draw the entire expected strip, including its width.
+            let width = u32::try_from(expected_text.len()).map_err(|error| error.to_string())?.saturating_mul(6_u32).saturating_add(6_u32);
+            let bounds = Rect::new(0_i32, 120_i32, 180_u32, 12_u32);
+            canvas.set_draw_color(Color::RGB(17_u8, 19_u8, 23_u8)); canvas.clear();
+            canvas.set_draw_color(Color::RGB(0_u8, 0_u8, 0_u8));
+            let strip = Rect::new(0_i32, 120_i32, width, 12_u32);
+            canvas.fill_rect(strip)?;
+            canvas.set_draw_color(textures.player_color(&state, &crate::gameplay::model::PlayerId::Human, false));
+            canvas.draw_rect(strip)?;
+            super::text::draw_text(canvas, None, expected_text, 3_i32, 120_i32, Color::RGB(255_u8, 255_u8, 255_u8)).map_err(|error| error.to_string())?;
+            let expected = canvas.read_pixels(bounds, PixelFormatEnum::RGBA32)?;
+            canvas.set_draw_color(Color::RGB(17_u8, 19_u8, 23_u8)); canvas.clear();
+            super::cities::draw_labels(canvas, &textures, &state, &ui, &Camera::for_test_identity(), None).map_err(|error| error.to_string())?;
+            if canvas.read_pixels(bounds, PixelFormatEnum::RGBA32)? != expected {
+                return Err(format!("map production must render plain {expected_text:?}, without unsupported parenthesis/question-mark glyphs"));
+            }
+        }
+        Ok(())
+    });
+    assert!(result.is_ok(), "plain map production captions: {result:?}");
+}
+
+#[test]
 fn hidden_or_inconsistently_fresh_foreign_cities_do_not_leak_even_with_local_fog_disabled() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
