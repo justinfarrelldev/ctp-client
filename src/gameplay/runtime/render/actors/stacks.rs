@@ -29,6 +29,21 @@ enum Group<'state> {
     /// No authoritative army identity: one moving unit remains independent.
     MovingUnit(UnitId),
 }
+/// Prepares periodic groups independently, then sorts the entire visible scene.
+pub(super) fn prepare_scene<'state>(
+    textures: &mut GameplayTextures<'_>, state: &'state GameState,
+    camera: &Camera, input: &MovementInputState,
+) -> Result<Vec<Presented<'state>>, GameplayError> {
+    /* Released UnitActor::Draw follows TiledMap's wrapped view; periodic copies
+     * must not merge into one stack or inflate its member count. Sort instances
+     * globally by sampled screen depth, identically for painting and picking.
+     */
+    let mut scene = Vec::new();
+    for instance in camera.copies() { scene.extend(prepare(textures, state, &instance, input)?); }
+    scene.sort_by_key(|actor| (actor.pose.position.1, actor.pose.position.0, actor.unit.id));
+    Ok(scene)
+}
+
 /// Filters before representative/count/art lookup, including when fog is disabled.
 fn permitted(state: &GameState, unit: &Unit) -> bool {
     unit.alive

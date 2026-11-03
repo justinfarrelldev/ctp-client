@@ -187,9 +187,26 @@ fn draw_markers(
     camera: &Camera,
     projection: Projection,
 ) -> Result<(), GameplayError> {
-    if let Some(viewport) = projection.viewport(camera) {
-        canvas.set_draw_color(Color::RGB(192, 192, 192));
-        canvas.draw_rect(viewport).map_err(runtime_error)?;
+    /* Released RadarMap::RenderViewRect splits the wrapped view at world
+     * boundaries; controlpanel.ldl::RadarWindow.RadarMap still owns one domain.
+     * Reuse the main camera's periodic instances, clipping outline pixels to
+     * valid canonical radar cells as well as the caller's unchanged SDL clip.
+     * No fabricated terrain/selected-unit box or independent radar seam math.
+     */
+    let viewports = projection.viewports(camera);
+    let rect = crate::gameplay::runtime::layout::radar_map_rect();
+    canvas.set_draw_color(Color::RGB(192, 192, 192));
+    for y in rect.y()..rect.bottom() {
+        let mut start = None;
+        for x in rect.x()..=rect.right() {
+            let marked = x < rect.right() && projection.tile_at(x, y).is_some() && viewports.iter().any(|viewport| {
+                viewport.contains_point((x,y)) && (x == viewport.x() || x == viewport.right().saturating_sub(1_i32) || y == viewport.y() || y == viewport.bottom().saturating_sub(1_i32))
+            });
+            if marked && start.is_none() { start = Some(x); }
+            if !marked {
+                if let Some(begin) = start.take() { canvas.draw_line((begin,y),(x.saturating_sub(1_i32),y)).map_err(runtime_error)?; }
+            }
+        }
     }
     if let Some(unit) = state.selected_unit().filter(|unit| {
         state

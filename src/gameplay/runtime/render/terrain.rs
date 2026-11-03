@@ -11,7 +11,6 @@ use super::{draw_tile_diamond, tile_color};
 use crate::gameplay::assets::tile::{TILE_PIXEL_HEADROOM, TILE_PIXEL_HEIGHT, TILE_PIXEL_WIDTH};
 use crate::gameplay::model::{FogState, GameState, TerrainKind};
 use crate::gameplay::runtime::textures::GameplayTextures;
-use crate::gameplay::runtime::view::painter_order;
 use crate::gameplay::runtime::{
     Camera, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MovementInputState,
 };
@@ -22,12 +21,18 @@ pub(super) fn draw_map(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
-    camera: &Camera,
+    view: &Camera,
     input: &MovementInputState,
 ) -> Result<(), GameplayError> {
     // Painter order follows screen depth, not map row-major storage. Terrain
     // hats can overhang their neighbors and must never be erased by a back row.
-    for point in painter_order(state.width, state.height) {
+    /* Released TiledMap::CalculateWrap/CalculateHatWrap (gfx/tilesys/tiledmap.cpp)
+     * draw the opposite-edge tile's own art. Enumerate signed visible instances
+     * globally in depth order, retaining canonical fog/texture/cache identities;
+     * no LDL geometry, scaling or hidden map facts are changed here.
+     */
+    for (point, instance) in view.visible_tiles(state) {
+        let camera = &instance;
         let Some(tile) = state.tile(point) else {
             continue;
         };
@@ -77,11 +82,16 @@ pub(super) fn draw_map(
         }
         super::observations::draw(canvas, textures, state, camera, point)?;
     }
-    draw_goods(canvas, textures, state, camera)?;
-    draw_cities(canvas, textures, state, camera)?;
-    draw_settlement_preview(canvas, state, camera)?;
-    draw_units(canvas, textures, state, camera, input)?;
-    super::actors::draw_city_selection(canvas, textures, state, camera)
+    for instance in view.copies() {
+        draw_goods(canvas, textures, state, &instance)?;
+        draw_cities(canvas, textures, state, &instance)?;
+        draw_settlement_preview(canvas, state, &instance)?;
+    }
+    draw_units(canvas, textures, state, view, input)?;
+    for instance in view.copies() {
+        super::actors::draw_city_selection(canvas, textures, state, &instance)?;
+    }
+    Ok(())
 }
 
 /// Draws fallback ground when original tiles are unavailable.

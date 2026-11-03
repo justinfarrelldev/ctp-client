@@ -47,7 +47,13 @@ pub(super) fn draw(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,sta
     let city=tile.influence_city_id.as_deref().filter(|city|!city.is_empty()&&textures.influence_city_visible(city));
     for side in [Side::SouthEast,Side::SouthWest,Side::NorthWest,Side::NorthEast] {
         let (dx,dy)=side.delta();
-        let Some(neighbor)=point.offset(dx,dy,state.width,state.height).and_then(|point|textures.observed_tile(viewer,point))else{continue;};
+        /* Released tiledraw.cpp::DrawNationalBorders uses MapPoint.cpp::
+         * GetNeighborPosition for these edges, including enabled seams. Share
+         * the public Cartesian normalization with ground/input, but require an
+         * actual observed assignment on the opposite side: unknown stays unknown.
+         * Existing hit-mask rows/colors and graphics.ldl switches are unchanged.
+         */
+        let Some(neighbor)=crate::gameplay::model::topology::Topology::from_state(state).and_then(|topology|topology.offset(point,dx,dy)).and_then(|point|textures.observed_tile(viewer,point))else{continue;};
         if state.filters.political_borders {
             if let Some(owner)=owner.filter(|owner|neighbor.owner_id.as_deref().is_some_and(|other|other!=*owner)) {
                 edge(canvas,camera,point,side,textures.observed_owner_color(state,owner),false)?;

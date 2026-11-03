@@ -227,7 +227,7 @@ impl ActorAnimations {
                                     .any(|member| UnitId::from_server_id(member) == unit.id)
                         });
                     let path = requested.remove(&unit.id).or_else(|| {
-                        retained.then(|| super::journeys::line(unit.position, next.position))
+                        retained.then(|| super::journeys::world_line(after, unit.position, next.position))
                     });
                     if let Some(path) = path {
                         self.confirm(core::slice::from_ref(unit), after, &path);
@@ -276,7 +276,7 @@ impl ActorAnimations {
             for point in path.iter().take(endpoint.saturating_add(1)) {
                 if points
                     .last()
-                    .is_some_and(|last| last.tile_distance(*point) != 1_u16)
+                    .is_some_and(|last| crate::gameplay::model::topology::Topology::from_state(after).is_none_or(|topology| topology.distance(*last, *point) != 1_u16))
                 {
                     break;
                 }
@@ -320,8 +320,16 @@ impl ActorAnimations {
         ) else {
             return stationary;
         };
-        let start = camera.tile_to_screen(*from);
+        /* Released ctp2_source/ctp2_code/gfx/spritesys/action.cpp::
+         * Action::GetPosition interpolates neighbor legs; gfx/spritesys/
+         * UnitActor.cpp::PositionActor follows the wrapped map view. Anchor the
+         * canonical end and unwrap only the confirmed leg, so crossing a seam
+         * never interpolates across the entire world. Periodic copies draw/hit
+         * the identical pose; canonical unit state is never altered here.
+         */
         let end = camera.tile_to_screen(*to);
+        let delta = camera.leg_delta(*from, *to);
+        let start = (end.0.saturating_sub(delta.0), end.1.saturating_sub(delta.1));
         let facing =
             Facing::from_delta((end.0.saturating_sub(start.0), end.1.saturating_sub(start.1)));
         let total = u64::try_from(legs)

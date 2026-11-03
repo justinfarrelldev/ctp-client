@@ -74,6 +74,22 @@ fn nation_borders_native_row_raster_keeps_current_zoom_and_partially_clipped_til
     let mut camera=Camera::for_test_identity();camera.pan_pixels(70_i32,0_i32);assert!(camera.tile_to_screen(MapPoint::new(2_u16,2_u16)).0<0_i32,"fixture must actually clip the tile");let pixels=draw_with_camera(snapshot(),false,true,camera).expect("partly clipped original tile");assert!(pixels.chunks_exact(4_usize).any(|pixel|pixel[..3_usize]==[255_u8;3_usize]),"fix original all-or-nothing offscreen tile rejection without unsafe writes");
 }
 #[test]
+fn nation_borders_wrapped_neighbors_preserve_known_vs_unknown_across_nonzero_seams() {
+    for wrap in [false,true] {
+        let mut value=snapshot();
+        value["world"]=json!({"min_x":2_u16,"min_y":0_u16,"width":3_u16,"height":4_u16,"wrap_x":wrap,"wrap_y":false});
+        value["tiles"][2_usize]["x"]=json!(4_u16);
+        value["tiles"][2_usize]["owner_id"]=json!("");
+        let pixels=draw(value.clone(),true,false).expect("native nonzero world seam");
+        let offset=(154_usize*800_usize+26_usize)*4_usize;
+        assert_eq!(pixels[offset..offset+3_usize]!=[0_u8;3_usize],wrap,"northwest border compares the opposite-edge observed assignment only when X wraps");
+        value["tiles"][2_usize]["owner_id"]=Value::Null;
+        let unknown=draw(value,true,false).expect("unknown opposite ownership");
+        assert_eq!(&unknown[offset..offset+3_usize],&[0_u8;3_usize],"normalization cannot invent ownership across a seam");
+    }
+}
+
+#[test]
 fn nation_borders_explicit_unknown_or_invalid_palette_never_falls_back_to_setup_or_self_blue() {
     for players in [Value::Null,json!([{"id":"account-7","nation_id":"n7"}]),json!([{"id":"account-7","nation_id":"n7","color_index":null}]),json!([{"id":"account-7","nation_id":"n7","color_index":16_u8}]),json!([{"id":"account-7","nation_id":"n7","color_index":-1_i8}]),json!([{"id":"account-7","nation_id":"n7","color_index":0_u8},{"id":"account-9","nation_id":"n9","color_index":0_u8}]),json!([{"id":"account-7","nation_id":"n7","color_index":0_u8},{"id":"account-7","nation_id":"n7","color_index":1_u8}])] {
         let mut value=snapshot();value["players"]=players;let viewer:ServerProjection=serde_json::from_value(value).expect("unavailable public metadata must not break snapshot");let state=GameState::from_server_projection(&viewer,2_u8,1_u64);assert!(state.roster.uses_server_slots(),"new schema cannot become legacy guessing");assert_eq!(PlayerId::Human.color_slot(&state.roster),None,"unknown persisted self color is not blue/zero");

@@ -2,6 +2,9 @@
 
 use super::super::model::{GameState, MapPoint};
 use super::super::ui_model::MENU_BAR_HEIGHT;
+use crate::gameplay::model::topology::Topology;
+/// Periodic camera copies and viewport-bounded signed tile enumeration.
+mod wrapped;
 /// Original terrain image width in screen pixels.
 pub(super) const TILE_WIDTH: i32 = 94;
 /// Original terrain image height in screen pixels, including headroom.
@@ -62,6 +65,8 @@ pub(super) struct Camera {
     offset_y: i32,
     /// Integer zoom factor.
     zoom: i32,
+    /// Public domain used for canonical picks and periodic display instances.
+    topology: Option<Topology>,
 }
 
 impl Camera {
@@ -72,6 +77,7 @@ impl Camera {
             offset_x: 0,
             offset_y: 0,
             zoom: 1,
+            topology: None,
         }
     }
 
@@ -97,6 +103,7 @@ impl Camera {
                 .saturating_sub(base_y)
                 .saturating_sub(36_i32.saturating_mul(zoom)),
             zoom,
+            topology: Topology::from_state(state),
         }
     }
 
@@ -109,69 +116,34 @@ impl Camera {
         );
     }
 
-    /// Bounds camera travel using public coordinates only, never discovered maxima.
+    /// Keeps bounded axes inside the world and rebases enabled periodic axes.
     pub(super) fn constrain(&mut self, state: &GameState) {
-        let Some(world) = state
-            .viewer
-            .as_ref()
-            .and_then(|viewer| viewer.interface.world.as_ref())
-        else {
-            return;
-        };
-        let Some((width, height)) = world.dimensions() else {
-            return;
-        };
-        let Some(column) = rounded_div(
-            VIEW_CENTER_X
-                .saturating_sub(self.offset_x)
-                .saturating_sub(TILE_STEP_X.saturating_mul(self.zoom)),
-            TILE_STEP_X.saturating_mul(self.zoom),
-        ) else {
-            return;
-        };
-        let Some(row) = rounded_div(
-            VIEW_CENTER_Y
-                .saturating_sub(self.offset_y)
-                .saturating_sub(i32::try_from(MENU_BAR_HEIGHT).unwrap_or(24_i32))
-                .saturating_sub(
-                    TILE_HEIGHT
-                        .saturating_sub(TILE_STEP_Y)
-                        .saturating_mul(self.zoom),
-                ),
-            TILE_STEP_Y.saturating_mul(self.zoom),
-        ) else {
-            return;
-        };
-        let x = row.saturating_add(column).div_euclid(2);
-        let y = row.saturating_sub(column).div_euclid(2);
-        let minimum_x = i32::try_from(world.min_x).unwrap_or(0_i32);
-        let minimum_y = i32::try_from(world.min_y).unwrap_or(0_i32);
-        let bounded_x = x.clamp(minimum_x, i32::from(width).saturating_sub(1));
-        let bounded_y = y.clamp(minimum_y, i32::from(height).saturating_sub(1));
-        if x != bounded_x || y != bounded_y {
-            if let (Ok(target_x), Ok(target_y)) =
-                (u16::try_from(bounded_x), u16::try_from(bounded_y))
-            {
-                self.center_on(MapPoint::new(target_x, target_y));
-            }
-        }
+        wrapped::constrain(self, state);
+    }
+
+    /// Enumerates periodic domains intersecting the viewport.
+    pub(super) fn copies(self) -> Vec<Self> {
+        wrapped::copies(self)
+    }
+
+    /// Enumerates canonical terrain instances in global screen-depth order.
+    pub(super) fn visible_tiles(self, state: &GameState) -> Vec<(MapPoint, Self)> {
+        wrapped::visible_tiles(self, state)
+    }
+
+    /// Shortest projected canonical leg, without terrain/traversal assumptions.
+    pub(super) fn leg_delta(self, from: MapPoint, to: MapPoint) -> (i32, i32) {
+        wrapped::leg_delta(self, from, to)
+    }
+
+    /// Projects one signed display coordinate before canonical normalization.
+    fn signed_to_screen(self, x: i32, y: i32) -> (i32, i32) {
+        wrapped::signed_to_screen(self, x, y)
     }
 
     /// Converts tile to screen coordinates.
     pub(super) fn tile_to_screen(self, point: MapPoint) -> (i32, i32) {
-        let step_x = TILE_STEP_X.saturating_mul(self.zoom);
-        let step_y = TILE_STEP_Y.saturating_mul(self.zoom);
-        (
-            i32::from(point.x)
-                .saturating_sub(i32::from(point.y))
-                .saturating_mul(step_x)
-                .saturating_add(self.offset_x),
-            i32::from(point.x)
-                .saturating_add(i32::from(point.y))
-                .saturating_mul(step_y)
-                .saturating_add(self.offset_y)
-                .saturating_add(i32::try_from(MENU_BAR_HEIGHT).map_or(24, |value| value)),
-        )
+        self.signed_to_screen(i32::from(point.x), i32::from(point.y))
     }
 
     /// Converts tile to the source ground-diamond center, shared by paths and input.
@@ -207,10 +179,22 @@ impl Camera {
         )
     }
 
-    /// Converts screen coordinates to a tile.
+    /* Released ctp2_source/ctp2_code/gfx/tilesys/tiledmap.cpp::
+     * TiledMap::MousePointToTilePos tests the ground mask then normalizes enabled
+     * seams, rejecting bounded-axis overflow. Match that contract with signed
+     * diamond candidates in the server Cartesian grid. Canonicalize only after
+     * testing the displayed copy; a negative copy must not alias tile(0,0) via
+     * the legacy grid-origin fallback. Source terrain is not an LDL control;
+     * existing tile dimensions, headroom and integer zoom remain unchanged.
+     */
+    /// Converts screen coordinates to a canonical tile on the displayed instance.
     pub(super) fn screen_to_tile(self, x: i32, y: i32) -> Option<MapPoint> {
-        self.screen_to_tile_from_visible_diamond(x, y)
-            .or_else(|| self.screen_to_tile_from_grid_origin(x, y))
+        let diamond = self.screen_to_tile_from_visible_diamond(x, y);
+        if self.topology.is_some() {
+            diamond
+        } else {
+            diamond.or_else(|| self.screen_to_tile_from_grid_origin(x, y))
+        }
     }
 
     /// Converts visible CTP2 tile-diamond pixels to a tile.
@@ -232,8 +216,8 @@ impl Camera {
             .saturating_sub(ground_center_y);
         let diagonal_a = rounded_div(world_y, step_y)?;
         let diagonal_b = rounded_div(world_x, step_x)?;
-        let estimated_x = diagonal_a.saturating_add(diagonal_b).checked_div(2)?;
-        let estimated_y = diagonal_a.saturating_sub(diagonal_b).checked_div(2)?;
+        let estimated_x = diagonal_a.saturating_add(diagonal_b).div_euclid(2_i32);
+        let estimated_y = diagonal_a.saturating_sub(diagonal_b).div_euclid(2_i32);
         self.nearest_visible_diamond_tile(x, y, estimated_x, estimated_y)
     }
 
@@ -267,10 +251,14 @@ impl Camera {
         for candidate_y in estimated_y.saturating_sub(2_i32)..=estimated_y.saturating_add(2_i32) {
             for candidate_x in estimated_x.saturating_sub(2_i32)..=estimated_x.saturating_add(2_i32)
             {
-                let Some(point) = map_point_from_signed(candidate_x, candidate_y) else {
+                let point = self.topology.map_or_else(
+                    || map_point_from_signed(candidate_x, candidate_y),
+                    |topology| topology.normalize(candidate_x, candidate_y),
+                );
+                let Some(point) = point else {
                     continue;
                 };
-                let Some(score) = self.visible_diamond_score(x, y, point) else {
+                let Some(score) = self.visible_diamond_score(x, y, (candidate_x, candidate_y)) else {
                     continue;
                 };
                 if best.is_none_or(|(best_score, _point)| score < best_score) {
@@ -282,8 +270,8 @@ impl Camera {
     }
 
     /// Returns an inside-diamond score for a candidate tile.
-    fn visible_diamond_score(self, x: i32, y: i32, point: MapPoint) -> Option<i32> {
-        let (screen_x, screen_y) = self.tile_to_screen(point);
+    fn visible_diamond_score(self, x: i32, y: i32, point: (i32, i32)) -> Option<i32> {
+        let (screen_x, screen_y) = self.signed_to_screen(point.0, point.1);
         let half_width = TILE_STEP_X.checked_mul(self.zoom)?;
         let half_height = TILE_STEP_Y.checked_mul(self.zoom)?;
         let center_x = screen_x.saturating_add(half_width);

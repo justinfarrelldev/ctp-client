@@ -161,13 +161,19 @@ impl Projection {
         )
     }
 
+    /// Projects all wrapped viewport instances into one canonical radar domain.
+    pub(super) fn viewports(self, camera: &Camera) -> Vec<Rect> {
+        camera.copies().into_iter().filter_map(|instance| self.viewport(&instance)).collect()
+    }
+
     /// Projects the real viewport, independent of selection and camera zoom.
     pub(super) fn viewport(self, camera: &Camera) -> Option<Rect> {
         /* RadarMap::RenderViewRect reads TiledMap::GetMapViewRect rather than
          * the selected unit. Project our actual 800x600 camera (menu excluded)
          * into the same plot; clip its outline to the radar, never to selection.
-         * Camera renders a finite fundamental domain even for wrapped worlds;
-         * do not invent repeated terrain or off-domain viewport fragments.
+         * Each periodic camera instance projects back into this one canonical
+         * domain. viewports supplies every seam fragment; terrain remains one
+         * viewer-safe domain, not independently repeated/discovered geography.
          */
         let origin = camera.tile_click_center_to_screen(self.minimum);
         let step_x = i64::from(camera.tile_width().div_euclid(2_u32));

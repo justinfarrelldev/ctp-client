@@ -453,6 +453,8 @@ pub struct GameState {
 
 /// Game-state actions, turn processing, fog, combat, and generation helpers.
 mod actions;
+/// Validated public world normalization shared by drawing and coordinate intents.
+pub(crate) mod topology;
 /// Exclusive map identities and received movement-selection handoff.
 pub(crate) mod selection;
 /// Deterministic world generation and movement helper functions.

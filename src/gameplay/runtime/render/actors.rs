@@ -80,9 +80,8 @@ pub(super) fn settlement_preview_points(state: &GameState) -> Vec<MapPoint> {
     let mut points = Vec::with_capacity(9_usize);
     for dy in -1_i16..=1_i16 {
         for dx in -1_i16..=1_i16 {
-            if let Some(point) = unit
-                .position
-                .offset(dx, dy, state.width, state.height)
+            if let Some(point) = crate::gameplay::model::topology::Topology::from_state(state)
+                .and_then(|topology| topology.offset(unit.position, dx, dy))
                 .filter(|point| {
                     state
                         .tile(*point)
@@ -117,7 +116,7 @@ pub(super) fn draw_units(
     camera: &Camera,
     input: &MovementInputState,
 ) -> Result<(), GameplayError> {
-    for presented in stacks::prepare(textures, state, camera, input)? {
+    for presented in stacks::prepare_scene(textures, state, camera, input)? {
         let unit = presented.unit;
         let sprite = presented.sprite;
         let duration = presented.duration;

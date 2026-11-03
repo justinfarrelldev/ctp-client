@@ -80,12 +80,17 @@ pub(super) fn planned_path_segments(
 ) -> Vec<MovementLineSegment> {
     let mut segments = Vec::with_capacity(path.len());
     let mut previous = origin;
+    let mut anchor = tile_line_anchor(*camera, origin);
     for point in path {
-        segments.push(MovementLineSegment {
-            start: tile_line_anchor(*camera, previous),
-            end: tile_line_anchor(*camera, *point),
-        });
+        /* Released TileHighlight.cpp path segments follow wrapped neighbor
+         * legs; adapt the server Cartesian public delta without claiming that
+         * an unquoted yellow destination line is an authoritative route.
+         */
+        let delta = camera.leg_delta(previous, *point);
+        let end = MovementScreenPoint { x: anchor.x.saturating_add(delta.0), y: anchor.y.saturating_add(delta.1) };
+        segments.push(MovementLineSegment { start: anchor, end });
         previous = *point;
+        anchor = end;
     }
     segments
 }

@@ -48,7 +48,7 @@ pub(super) fn collect(
     input: &MovementInputState,
 ) -> Result<Vec<ActorHit>, GameplayError> {
     let mut targets = Vec::new();
-    for actor in super::stacks::prepare(textures, state, camera, input)?
+    for actor in super::stacks::prepare_scene(textures, state, camera, input)?
         .into_iter()
         .filter(|actor| actor.unit.owner == PlayerId::Human)
     {

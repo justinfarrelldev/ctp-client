@@ -36,25 +36,24 @@ pub(super) fn request(
     Some(("move", json!({"unit_id":source.id,"path":ids})))
 }
 
-/// Server retained-order routing is diagonal, then axis, not hidden pathfinding.
-/// Geometry conveys coordinates only and never creates a tile observation.
-pub(super) fn line(origin: MapPoint, target: MapPoint) -> Vec<MapPoint> {
-    let mut point = origin;
+/* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItem.cpp::SetDrawablePathDest
+ * and gfx/spritesys/action.cpp::Action::GetPosition use
+ * wrapped neighbor legs. Server engine/topology.go::TileDelta and movement_route.go
+ * normalize route neighbors. Our line is only public destination geometry, not
+ * a route quote or a promise that the server will traverse these cells.
+ */
+/// Shortest wrapped intent geometry, excluding origin; no terrain is consulted.
+pub(super) fn world_line(state: &GameState, origin: MapPoint, target: MapPoint) -> Vec<MapPoint> {
+    let Some(topology) = crate::gameplay::model::topology::Topology::from_state(state) else { return Vec::new(); };
+    let (dx, dy) = topology.delta(origin, target);
+    let steps = dx.unsigned_abs().max(dy.unsigned_abs());
     let mut path = Vec::new();
-    while point != target {
-        point = MapPoint::new(step(point.x, target.x), step(point.y, target.y));
-        path.push(point);
+    let mut point = origin;
+    for _ in 0_u32..steps {
+        let (remaining_x, remaining_y) = topology.delta(point, target);
+        let Some(next) = topology.offset(point, i16::try_from(remaining_x.signum()).unwrap_or(0_i16), i16::try_from(remaining_y.signum()).unwrap_or(0_i16)) else { break; };
+        path.push(next);
+        point = next;
     }
     path
-}
-
-/// Overflow-safe one-coordinate step toward the public destination.
-const fn step(current: u16, target: u16) -> u16 {
-    if current < target {
-        current.saturating_add(1)
-    } else if current > target {
-        current.saturating_sub(1)
-    } else {
-        current
-    }
 }

@@ -712,8 +712,8 @@ fn visual_base_type(state: &GameState, point: MapPoint) -> u8 {
         .unwrap_or_else(|| base_type(tile.terrain));
     if matches!(base, 10_u8 | 11_u8 | 14_u8 | 15_u8)
         && NEIGHBOR_OFFSETS.iter().any(|&(dx, dy)| {
-            point
-                .offset(dx, dy, state.width, state.height)
+            crate::gameplay::model::topology::Topology::from_state(state)
+                .and_then(|topology| topology.offset(point, dx, dy))
                 .and_then(|neighbor| state.tile(neighbor))
                 .is_some_and(|neighbor| {
                     neighbor.fog != FogState::Hidden
@@ -736,8 +736,8 @@ fn visual_base_type(state: &GameState, point: MapPoint) -> u8 {
 fn terrain_neighborhood(state: &GameState, point: MapPoint) -> [u8; 9] {
     let center = visual_base_type(state, point);
     NEIGHBOR_OFFSETS.map(|(dx, dy)| {
-        point
-            .offset(dx, dy, state.width, state.height)
+        crate::gameplay::model::topology::Topology::from_state(state)
+            .and_then(|topology| topology.offset(point, dx, dy))
             .filter(|neighbor| {
                 !state.authoritative
                     || state

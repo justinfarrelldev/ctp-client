@@ -35,6 +35,9 @@ mod animation;
 mod authority;
 #[cfg(test)]
 mod bounds_tests;
+/// Seam geometry, canonical orders and received actor-motion regressions.
+#[cfg(test)]
+mod topology_tests;
 /// Camera-only radar navigation across public world topologies.
 #[cfg(test)]
 mod minimap_tests;

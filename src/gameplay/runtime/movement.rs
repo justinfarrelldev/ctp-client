@@ -384,7 +384,7 @@ fn path_preview_between(
         unit_id,
         origin,
         good_path: Vec::new(),
-        bad_path: direct_path_between(origin, target, state.width, state.height),
+        bad_path: super::journeys::world_line(state, origin, target),
     }
 }
 
@@ -401,7 +401,7 @@ fn computed_path_between(
         .is_some_and(|viewer| viewer.interface.supports("retained_movement_orders"))
         && state.in_bounds(target)
     {
-        return Some(super::journeys::line(start, target));
+        return Some(super::journeys::world_line(state, start, target));
     }
     if start == target {
         return Some(Vec::new());
@@ -422,7 +422,7 @@ fn computed_path_between(
         if current == target {
             return reconstruct_path(start, target, &parents, state.width, state.height);
         }
-        for neighbor in ordered_neighbors(current, target, state.width, state.height) {
+        for neighbor in ordered_neighbors(state, current, target) {
             if !is_passable(state, unit_id, neighbor) {
                 continue;
             }
@@ -461,19 +461,19 @@ fn reconstruct_path(
 
 /// Returns passable eight-direction neighbors in deterministic CTP2-like target-biased order.
 fn ordered_neighbors(
+    state: &GameState,
     current: MapPoint,
     target: MapPoint,
-    width: u16,
-    height: u16,
 ) -> Vec<MapPoint> {
     let mut candidates = Vec::with_capacity(NEIGHBOR_DELTAS.len());
     for (ordinal, (dx, dy)) in NEIGHBOR_DELTAS.iter().copied().enumerate() {
-        let Some(point) = current.offset(dx, dy, width, height) else {
+        let Some(topology) = crate::gameplay::model::topology::Topology::from_state(state) else { continue; };
+        let Some(point) = topology.offset(current, dx, dy).filter(|point| *point != current) else {
             continue;
         };
         candidates.push(NeighborCandidate {
             point,
-            distance: point.tile_distance(target),
+            distance: topology.distance(point, target),
             ordinal: u8::try_from(ordinal).map_or(u8::MAX, |value| value),
         });
     }
@@ -486,30 +486,6 @@ fn ordered_neighbors(
         .into_iter()
         .map(|candidate| candidate.point)
         .collect()
-}
-
-/// Builds a direct invalid-feedback line between two tiles, excluding the start tile.
-fn direct_path_between(
-    start: MapPoint,
-    target: MapPoint,
-    width: u16,
-    height: u16,
-) -> Vec<MapPoint> {
-    let mut path = Vec::new();
-    let mut current = start;
-    while current != target {
-        let dx = coordinate_step(current.x, target.x);
-        let dy = coordinate_step(current.y, target.y);
-        let Some(next) = current.offset(dx, dy, width, height) else {
-            break;
-        };
-        if next == current {
-            break;
-        }
-        path.push(next);
-        current = next;
-    }
-    path
 }
 
 /// Returns whether a land unit may enter a point.
@@ -559,17 +535,6 @@ fn tile_index(point: MapPoint, width: u16, height: u16) -> Option<usize> {
     usize::from(point.y)
         .checked_mul(usize::from(width))
         .and_then(|row| row.checked_add(usize::from(point.x)))
-}
-
-/// Returns one signed step from one coordinate toward another.
-const fn coordinate_step(current: u16, target: u16) -> i16 {
-    if current < target {
-        1_i16
-    } else if current > target {
-        -1_i16
-    } else {
-        0_i16
-    }
 }
 
 #[cfg(test)]

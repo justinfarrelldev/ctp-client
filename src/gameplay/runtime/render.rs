@@ -48,6 +48,10 @@ mod terrain;
 /// Label rendering with installed Times-compatible fonts.
 mod text;
 
+/// Seam-aware production framebuffer and source-actor identity regressions.
+#[cfg(test)]
+mod wrap_tests;
+
 use terrain::draw_map;
 use text::draw_text;
 
@@ -73,9 +77,11 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.clear();
     draw_map(canvas, textures, state, camera, input)?;
-    if let Some(point) = ui.hovered_tile {
-        let (x, y) = camera.tile_to_screen(point);
-        draw_tile_diamond(canvas, camera, x, y, Color::RGB(255, 255, 0))?;
+    for instance in camera.copies() {
+        if let Some(point) = ui.hovered_tile {
+            let (x, y) = instance.tile_to_screen(point);
+            draw_tile_diamond(canvas, &instance, x, y, Color::RGB(255, 255, 0))?;
+        }
     }
     /* Original gfx/tilesys/tiledmap.cpp::TiledMap loads civ3.ldl::
      * TiledMapFontStringTable (Arial Bold9); tiledraw.cpp::DrawCityNames uses
@@ -85,8 +91,14 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
      * annotations use the same portable map family, NOT a claim of exact GDI
      * path glyphs or invented turns. Current scaling/placement/values retained.
      */
-    movement::draw_planned_path(canvas, input, state, camera, fonts.map())?;
-    cities::draw_labels(canvas, textures, state, ui, camera, fonts.map())?;
+    /* Released tiledraw.cpp::DrawCityNames and UnitActor.cpp::Draw share the
+     * wrapped map view. Draw captions/intent overlays in the same domains as
+     * ground and actors, never wrap HUD/LDL panels or duplicate canonical facts.
+     */
+    for instance in camera.copies() {
+        movement::draw_planned_path(canvas, input, state, &instance, fonts.map())?;
+        cities::draw_labels(canvas, textures, state, ui, &instance, fonts.map())?;
+    }
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
         radar::draw_radar(canvas, textures, state, camera)?;

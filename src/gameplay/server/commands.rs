@@ -228,8 +228,13 @@ fn coordinate(viewer: &ServerProjection, route: &str, payload: &Value, adjacent:
         .find(|unit| unit.id == id)
         .and_then(|unit| viewer.tiles.iter().find(|tile| tile.id == unit.tile_id))
         .is_some_and(|tile| {
-            let dx = u64::from(tile.x).abs_diff(x);
-            let dy = u64::from(tile.y).abs_diff(y);
-            dx.max(dy) == 1
+            /* Server engine/topology.go::adjacent and released MapPoint.cpp::
+             * GetNeighborPosition normalize enabled seams. This validates only
+             * advertised coordinate intent, not terrain, costs or execution.
+             */
+            let (Ok(target_x), Ok(target_y)) = (u16::try_from(x), u16::try_from(y)) else { return false; };
+            crate::gameplay::model::topology::Topology::from_world(world).is_some_and(|topology| {
+                topology.distance(crate::gameplay::model::MapPoint::new(tile.x, tile.y), crate::gameplay::model::MapPoint::new(target_x, target_y)) == 1_u16
+            })
         })
 }
