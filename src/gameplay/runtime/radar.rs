@@ -6,7 +6,7 @@ use sdl2::event::{Event, WindowEvent};
 use sdl2::mouse::MouseButton;
 use sdl2::rect::Rect;
 
-/// Exact projected camera coverage, not independent bounding-box outlines.
+/// Retail-style rectangular map-view bounds and supported seam splitting.
 mod viewport;
 
 /// One complete public domain occupying the entire unchanged radar interior.
@@ -113,11 +113,11 @@ impl Projection {
             ),
         )
     }
-    /// Exact periodic camera footprints clipped to this canonical chart.
-    pub(super) fn viewports(self, camera: &Camera) -> Vec<viewport::Footprint> {
+    /// Periodic rectangular map-view bounds clipped to this canonical chart.
+    pub(super) fn viewports(self, camera: &Camera) -> Vec<viewport::ViewRect> {
         viewport::instances(self, camera)
     }
-    /// Bounding envelope used by camera pan/zoom geometry tests, never its outline.
+    /// Unsplit map-view rectangle used by shape and camera pan/zoom tests.
     #[cfg(test)]
     pub(super) fn viewport(self, camera: &Camera) -> Option<Rect> {
         viewport::bounds(self, camera)

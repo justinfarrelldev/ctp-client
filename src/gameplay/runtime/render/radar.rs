@@ -200,7 +200,7 @@ fn coverage_at(coverage: &[bool], rect: Rect, x: i32, y: i32) -> bool {
         .unwrap_or(false)
 }
 
-/// Draws the boundary of the union, not a collection of clipped bounding boxes.
+/// Draws white retail map-view rectangle boundaries, merging overlapping copies.
 fn draw_viewports(
     canvas: &mut Canvas<Window>,
     camera: &Camera,
@@ -209,9 +209,10 @@ fn draw_viewports(
     /* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::
      * RadarMap::RenderViewRect splits the world view at supported seams;
      * controlpanel.ldl::RadarWindow.RadarMap remains one full-area chart.
-     * Union exact camera coverage BEFORE outlining: intersecting copies must
-     * not leave internal edges or floating Ls. Clipped components close on the
-     * actual map interior, keeping the original pale outline and SDL clip.
+     * The original uses horizontal/vertical 0xffff (white) map-view lines,
+     * not a slanted physical footprint. Union the adapted rectangular extents
+     * BEFORE outlining so overlapping copies have no internal edges. Clipped
+     * components close on the map interior; frame/terrain/SDL clip stay intact.
      */
     let viewports = projection.viewports(camera);
     let rect = crate::gameplay::runtime::layout::radar_map_rect();
@@ -221,7 +222,7 @@ fn draw_viewports(
             coverage.push(viewports.iter().any(|view| view.contains_point((x, y))));
         }
     }
-    canvas.set_draw_color(Color::RGB(192, 192, 192));
+    canvas.set_draw_color(Color::RGB(255, 255, 255));
     for y in rect.y()..rect.bottom() {
         let mut start = None;
         for x in rect.x()..=rect.right() {

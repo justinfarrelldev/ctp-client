@@ -8,6 +8,37 @@ use sdl2::pixels::{Color, PixelFormatEnum};
 use sdl2::rect::Rect;
 
 #[test]
+fn minimap_retail_indicator_has_white_rectangular_sides_not_a_diamond() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let state = world(false, false);
+        let mut camera = Camera::centered_on_selected(&state);
+        camera.center_on(crate::gameplay::model::MapPoint::new(20_u16, 15_u16));
+        let projection = crate::gameplay::runtime::radar::Projection::new(&state).ok_or("chart")?;
+        let bounds = projection.viewport(&camera).ok_or("map-view bounds")?;
+        draw_minimap(canvas, &state, &camera, layout::radar_map_rect())
+            .map_err(|error| error.to_string())?;
+        let pixels = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
+        for (x, y) in [
+            (bounds.x(), bounds.y()),
+            (bounds.right() - 1_i32, bounds.y()),
+            (bounds.x(), bounds.bottom() - 1_i32),
+            (bounds.right() - 1_i32, bounds.bottom() - 1_i32),
+        ] {
+            let offset =
+                usize::try_from((y * 800_i32 + x) * 4_i32).map_err(|error| error.to_string())?;
+            if pixels.get(offset..offset + 3_usize) != Some([255_u8; 3_usize].as_slice()) {
+                return Err(format!("retail view rectangle corner missing at {x},{y}"));
+            }
+        }
+        Ok(())
+    });
+    assert!(
+        result.is_ok(),
+        "released RenderViewRect shape/color: {result:?}"
+    );
+}
+
+#[test]
 fn minimap_full_interior_maps_public_corners_without_padding_on_small_earth() {
     let state = world(true, false);
     let projection =
@@ -59,11 +90,13 @@ fn minimap_small_earth_footprints_match_actual_rendered_tiles_across_seams_and_z
                                 && screen_y >= 24_i32 + margin
                                 && screen_y < 600_i32 - margin
                         });
-                        let absent = positions.iter().all(|&(screen_x, screen_y)| {
-                            screen_x < -margin
-                                || screen_x >= 800_i32 + margin
-                                || screen_y < 24_i32 - margin
-                                || screen_y >= 600_i32 + margin
+                        // Retail shows enclosing map-view bounds, deliberately not
+                        // an exact per-pixel visibility polygon. Only cells beyond
+                        // every navigation extent must be excluded.
+                        let absent = copies.iter().all(|copy| {
+                            projection.viewport(copy).is_none_or(|bounds| {
+                                !bounds.contains_point(projection.pixel(point))
+                            })
                         });
                         if visible || absent {
                             assert_eq!(
@@ -71,7 +104,7 @@ fn minimap_small_earth_footprints_match_actual_rendered_tiles_across_seams_and_z
                                     .iter()
                                     .any(|view| view.contains_point(projection.pixel(point))),
                                 visible,
-                                "radar footprint must agree with actual tile rendering, not an enclosing box"
+                                "retail bounds enclose rendered cells and reject cells beyond all wrapped extents"
                             );
                             inside += u16::from(visible);
                             outside += u16::from(absent);
@@ -117,7 +150,7 @@ fn minimap_full_area_and_fully_visible_periodic_world_have_no_internal_outline_f
             for x in 0_usize..174_usize {
                 let border = x == 0_usize || y == 0_usize || x == 173_usize || y == 173_usize;
                 let expected = if border {
-                    [192_u8; 3_usize]
+                    [255_u8; 3_usize]
                 } else {
                     [ground.r, ground.g, ground.b]
                 };

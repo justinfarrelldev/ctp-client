@@ -9,6 +9,14 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user request: retail radar indicator, Samurai identity, then combat
+
+Acceptance details remain in [radar topology](plans/reference-interaction-fidelity.md#continuous-main-map-topology), [unit identity](plans/reference-interaction-fidelity.md#units-movement-and-camera) and [attack investigation](plans/reference-interaction-fidelity.md#main-map-production-punctuation-and-disabled-attack). Execute in this order as independently reviewable workflows; server/assets/scaling stay read-only. Keep whole radar fill and canonical movement authority.
+
+- [x] Restore released RadarMap rectangular map-view bounds/white indicator and wrapping, not the literal slanted camera footprint. White-corner pixel RED observed;13 minimap +1 seam GREEN, required lint-fix/strict lint/current coverage gate pass. Keep full-area canonical chart, source frame/scaling/fog and main-map topology; indicator intentionally encloses view bounds, not literal pixel visibility. Source comments/detail record Cartesian adaptation and supersede the previous diamond oracle. Normal unchanged hooks enforce full suite/native build on commit.
+- [ ] Trace Samurai UNIT_SWORDSMAN localization, base versus scenario sprite lookup and all label consumers; focused mocked and installed-reference RED->GREEN, normal verification/commit.
+- [ ] Investigate disabled Warrior Attack and inability to attack nations against current client/source/server projections; repair client defects only, report server blockers with exact evidence, test and commit the complete result.
+
 ## Current user request: continuous wrapped main map and aligned radar
 
 Small-Earth screenshot follow-up (`images/minimap-bug.png`): the map must occupy the entire existing radar interior, not an aspect-fitted diamond with unused padding. One bounded radar correction: full-area terrain/inverse navigation/markers and an outline of the actual union of wrapped camera coverage, including complete clipped components, without inventing terrain under fog or changing main-map/scaling/server behavior.

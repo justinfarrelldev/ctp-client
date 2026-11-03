@@ -1,4 +1,4 @@
-//! Rational camera footprints in the full-area canonical radar chart.
+//! Retail-style rectangular map-view bounds in the full-area radar chart.
 use super::{Camera, Projection};
 use crate::gameplay::ui_model::MENU_BAR_HEIGHT;
 use sdl2::rect::Rect;
@@ -6,64 +6,32 @@ use sdl2::rect::Rect;
 /* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::
  * RadarMap::RenderViewRect reads TiledMap::GetMapViewRect and splits supported
  * seams. controlpanel.ldl::RadarWindow.RadarMap owns one complete world chart.
- * Our Cartesian X/Y chart maps the existing isometric viewport to a slanted
- * footprint, not an axis-aligned box. Test pixel centers against the actual
- * screen rectangle before unioning periodic copies; clipping separate box
- * outlines caused the screenshot's floating L fragments. No scaling/art or
- * terrain/discovery changes are involved. All products fit i64 for validated
- * u16 domains, the 174px chart and existing i32 camera offsets.
+ * RenderViewRect draws horizontal/vertical 0xffff lines around map-view BOUNDS,
+ * not the literal screen-pixel footprint. Adapt those bounds to the server's
+ * Cartesian X/Y chart by enclosing all four inverse-projected view corners.
+ * This intentionally includes corner cells outside the literal isometric view;
+ * it is a retail-style navigation extent, not an exact visibility mask. Keep
+ * terrain/markers/inverse navigation on the same full-area chart, without
+ * changing main-map coordinates/topology or copying native staggered offsets.
+ * Union periodic rectangular bounds before outlining clipped components. No
+ * scaling/art/terrain/discovery changes; all validated products fit i64.
  */
-/// One periodic camera footprint sampled exactly in radar pixel-center space.
+/// One periodic rectangular navigation extent, as in retail `RenderViewRect`.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::gameplay::runtime) struct Footprint {
+pub(in crate::gameplay::runtime) struct ViewRect {
     /// Shared full-area chart and canonical origin.
     projection: Projection,
-    /// Displayed canonical-minimum ground center in main-map screen pixels.
-    origin: (i32, i32),
-    /// Isometric pixel steps at the current existing integer zoom.
-    steps: (i64, i64),
-    /// Conservative chart envelope for cheap whole-footprint rejection.
+    /// Conservative chart bounds enclosing the main map-view corners.
     envelope: Rect,
 }
-impl Footprint {
-    /// Tests the actual screen viewport, not the footprint's bounding envelope.
-    pub(in crate::gameplay::runtime) fn contains_point(self, (x, y): (i32, i32)) -> bool {
-        let plot = self.projection.plot;
-        if !plot.contains_point((x, y)) {
-            return false;
-        }
-        let width = i64::from(plot.width());
-        let height = i64::from(plot.height());
-        let half = width.saturating_mul(height);
-        let u = i64::from(x)
-            .saturating_sub(i64::from(plot.x()))
-            .saturating_mul(2_i64)
-            .saturating_add(1_i64)
-            .saturating_mul(i64::from(self.projection.width))
-            .saturating_mul(height)
-            .saturating_sub(half);
-        let v = i64::from(y)
-            .saturating_sub(i64::from(plot.y()))
-            .saturating_mul(2_i64)
-            .saturating_add(1_i64)
-            .saturating_mul(i64::from(self.projection.height))
-            .saturating_mul(width)
-            .saturating_sub(half);
-        let denominator = half.saturating_mul(2_i64);
-        let screen_x = i64::from(self.origin.0)
-            .saturating_mul(denominator)
-            .saturating_add(self.steps.0.saturating_mul(u.saturating_sub(v)));
-        let screen_y = i64::from(self.origin.1)
-            .saturating_mul(denominator)
-            .saturating_add(self.steps.1.saturating_mul(u.saturating_add(v)));
-        screen_x >= 0_i64
-            && screen_x < 800_i64.saturating_mul(denominator)
-            && screen_y >= i64::from(MENU_BAR_HEIGHT).saturating_mul(denominator)
-            && screen_y < 600_i64.saturating_mul(denominator)
+impl ViewRect {
+    /// Tests clipped rectangular map-view bounds, not per-cell visibility.
+    pub(in crate::gameplay::runtime) fn contains_point(self, point: (i32, i32)) -> bool {
+        self.projection.plot.contains_point(point) && self.envelope.contains_point(point)
     }
 }
 /// Projects main-screen corners into chart pixels using exact inverse camera axes.
-fn footprint(projection: Projection, camera: &Camera) -> Option<Footprint> {
+fn view_rect(projection: Projection, camera: &Camera) -> Option<ViewRect> {
     let origin = camera.tile_click_center_to_screen(projection.minimum);
     let sx = i64::from(camera.tile_width().div_euclid(2_u32));
     let sy = i64::from(camera.tile_height().div_euclid(3_u32));
@@ -114,18 +82,16 @@ fn footprint(projection: Projection, camera: &Camera) -> Option<Footprint> {
         u32::try_from(high_x.checked_sub(low_x)?.checked_add(1_i32)?).ok()?,
         u32::try_from(high_y.checked_sub(low_y)?.checked_add(1_i32)?).ok()?,
     );
-    Some(Footprint {
+    Some(ViewRect {
         projection,
-        origin,
-        steps: (sx, sy),
         envelope,
     })
 }
 /// Keeps relevant periodic copies; a full-chart footprint short-circuits tiny worlds.
-pub(super) fn instances(projection: Projection, camera: &Camera) -> Vec<Footprint> {
+pub(super) fn instances(projection: Projection, camera: &Camera) -> Vec<ViewRect> {
     let mut result = Vec::new();
     for copy in camera.copies() {
-        let Some(view) = footprint(projection, &copy)
+        let Some(view) = view_rect(projection, &copy)
             .filter(|view| view.envelope.has_intersection(projection.plot))
         else {
             continue;
@@ -149,8 +115,8 @@ pub(super) fn instances(projection: Projection, camera: &Camera) -> Vec<Footprin
     }
     result
 }
-/// Bounding geometry is diagnostic only; production outlines use the exact union.
+/// Exposes the unsplit rectangle for independent shape/pan/zoom regressions.
 #[cfg(test)]
 pub(super) fn bounds(projection: Projection, camera: &Camera) -> Option<Rect> {
-    Some(footprint(projection, camera)?.envelope)
+    Some(view_rect(projection, camera)?.envelope)
 }
