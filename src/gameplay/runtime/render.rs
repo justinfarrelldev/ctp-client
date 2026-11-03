@@ -51,6 +51,9 @@ mod text;
 /// Seam-aware production framebuffer and source-actor identity regressions.
 #[cfg(test)]
 mod wrap_tests;
+/// Source unit localization remains independent of drawable artwork.
+#[cfg(test)]
+mod unit_identity_tests;
 
 use terrain::draw_map;
 use text::draw_text;

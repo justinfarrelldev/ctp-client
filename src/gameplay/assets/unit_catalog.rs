@@ -234,6 +234,31 @@ mod tests {
     }
 
     #[test]
+    fn samurai_uses_localized_name_and_stock_portrait_without_renaming_the_command_id() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let catalog = load(&root).expect("read-only stock unit definitions");
+        let samurai = catalog
+            .get("UNIT_SWORDSMAN")
+            .expect("retail semantic ID remains SWORDSMAN");
+        assert_eq!(
+            samurai.label, "Samurai",
+            "gl_str.txt display name, not the internal ID"
+        );
+        assert_eq!(
+            samurai.sprite, 6_u16,
+            "released DefaultSprite/newsprite mapping"
+        );
+        assert_eq!(samurai.portrait, "upup006l.rim", "stock uniticon portrait");
+        let book =
+            crate::gameplay::assets::layout::LayoutBook::load(&root).expect("installed UI strings");
+        assert_eq!(
+            book.label("UNIT_SWORDSMAN"),
+            "Samurai",
+            "manager/build/library captions share the original localization"
+        );
+    }
+
+    #[test]
     fn catalog_uses_exact_retail_sprite_and_icon_records() {
         let catalog = parse(
             "# UNIT_FAKE { DefaultSprite WRONG }\nUNIT_ARCHER { DefaultSprite SPRITE_ARCHER DefaultIcon ICON_ARCHER nested { Ignore 1 } }",

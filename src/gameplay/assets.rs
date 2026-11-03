@@ -28,10 +28,10 @@ mod library_tests;
 pub mod observed_art;
 #[cfg(test)]
 mod observed_art_tests;
-/// Original installed player-slot colors, shared by actors/cities/borders.
-pub mod player_colors;
 /// Original channel expansion shared by terrain, actors and UI art.
 pub(crate) mod pixel;
+/// Original installed player-slot colors, shared by actors/cities/borders.
+pub mod player_colors;
 /// RIM/ZFS image loading for CTP2 UI art.
 pub mod rim;
 /// Sprite file parser for CTP2 `.SPR` files.
@@ -302,14 +302,31 @@ pub fn parse_sprite_id(database_text: &str, symbol: &str) -> Option<u16> {
 /// Returns candidate sprite filenames for a CTP2 unit sprite id.
 #[must_use]
 pub fn unit_sprite_candidates(sprite_id: u16) -> Vec<String> {
-    vec![
-        format!("Gu{sprite_id:03}.spr"),
-        format!("GU{sprite_id:03}.SPR"),
-        format!("gu{sprite_id:03}.spr"),
-        format!("Gu{sprite_id:02}.spr"),
-        format!("GU{sprite_id:02}.SPR"),
-        format!("gu{sprite_id:02}.spr"),
-    ]
+    /* Released ctp2_source/ctp2_code/gfx/spritesys/SpriteGroupList.cpp::
+     * LoadSprite normally tries GU%#.3d then GU%#.2d. Keep that policy except
+     * the user-reported base-game Samurai collision: installed Units.txt::
+     * UNIT_SWORDSMAN / newsprite.txt::SPRITE_SWORDSMAN select6, gl_str.txt calls
+     * it Samurai, and uniticon.txt uses UPUP006. This installation also contains
+     * a distinct GU006.SPR alongside stock GU06.SPR. Prefer the stock short
+     * spelling for6 only, intentionally correcting this installation-variant
+     * art collision rather than claiming the C++ already made that exception.
+     * No scenario search, asset copies, canonical-ID/stat or other-unit changes.
+     */
+    let widths = if sprite_id == 6_u16 {
+        [2_usize, 3_usize]
+    } else {
+        [3_usize, 2_usize]
+    };
+    widths
+        .into_iter()
+        .flat_map(|width| {
+            [
+                format!("Gu{sprite_id:0width$}.spr"),
+                format!("GU{sprite_id:0width$}.SPR"),
+                format!("gu{sprite_id:0width$}.spr"),
+            ]
+        })
+        .collect()
 }
 
 /// Loads a full unit sprite group from the installation.
@@ -389,6 +406,30 @@ mod tests {
         assert_eq!(parse_sprite_id(text, "SPRITE_SETTLER"), Some(2));
         assert_eq!(parse_sprite_id(text, "sprite_warrior"), Some(3));
         assert_eq!(parse_sprite_id(text, "SPRITE_MISSING"), None);
+    }
+
+    #[test]
+    fn samurai_stock_sprite_wins_the_installed_zero_padding_collision() {
+        let candidates = unit_sprite_candidates(6_u16);
+        assert_eq!(
+            candidates.first().map(String::as_str),
+            Some("Gu06.spr"),
+            "stock Samurai must precede the conflicting scenario-style GU006 art"
+        );
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let stock = std::fs::read(root.join(super::SPRITE_DIRECTORY).join("GU06.SPR"))
+            .expect("read-only stock Samurai");
+        let alternative = std::fs::read(root.join(super::SPRITE_DIRECTORY).join("GU006.SPR"))
+            .expect("read-only colliding art");
+        assert!(
+            stock != alternative,
+            "the filenames do not identify equivalent frames"
+        );
+        let expected = super::sprite::SpriteGroupAsset::parse(&stock).expect("stock source frames");
+        assert!(
+            super::load_unit_sprite(&root, 6_u16).expect("base-game Samurai") == expected,
+            "actual loader must use the stock frame/actions/facings, not just change a label"
+        );
     }
 
     #[test]

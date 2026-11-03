@@ -218,11 +218,24 @@ fn draw_unit_panel(
                 crate::gameplay::model::UnitId::from_server_id(&source.id) == unit.id
             })
         });
+        /* Released ctp2_source/ctp2_code/ui/interface/UnitControlPanel.cpp::
+         * SetUnit sets unit.GetName independently of sprite/icon availability;
+         * its constructor binds controlpanel.ldl::ControlPanelWindow.UnitTab.
+         * TabPanel.UnitSelectionDisplay.UnitSelect.Label. Installed gl_str.txt::
+         * UNIT_SWORDSMAN is Samurai, not a command-ID-derived Swordsman title.
+         * Preserve current geometry/font/selection and original localization
+         * even when art is absent; unknown IDs retain the explicit old fallback.
+         */
         let title = art.map_or_else(
             || {
                 source.map_or_else(
                     || unit.kind.label().to_owned(),
-                    |source| source.type_id.trim_start_matches("UNIT_").replace('_', " "),
+                    |source| {
+                        let localized = ui.management.book.label(&source.type_id);
+                        if localized == source.type_id {
+                            source.type_id.trim_start_matches("UNIT_").replace('_', " ")
+                        } else { localized.to_owned() }
+                    },
                 )
             },
             |art| art.label,
