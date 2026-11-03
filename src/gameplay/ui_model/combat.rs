@@ -16,7 +16,14 @@ pub fn target(state: &GameState, unit: UnitId, point: MapPoint) -> Option<Manage
         .iter()
         .find(|tile| tile.x == point.x && tile.y == point.y && !tile.stale)?;
     let target_tile_id = tile.id.as_str();
-    let actions = viewer
+    /* Released ctp2_source/ctp2_code/gs/gameobj/ArmyData.cpp::MoveIntoForeigner/
+     * VerifyAttack binds an army against the occupied cell, not each member's
+     * repeated quote. Server visibility.go::{unitActions,combatActions} emits
+     * an identical army pair for each capable member. Treat identical route/
+     * payload quotes as one command without choosing between different armies
+     * or conflicting payloads. No client simulation or inferred authority.
+     */
+    let mut actions = viewer
         .interface
         .legal_actions
         .iter()
@@ -29,11 +36,11 @@ pub fn target(state: &GameState, unit: UnitId, point: MapPoint) -> Option<Manage
                         && defender.owner_id != attacker.owner_id
                         && defender.facts["army_id"].as_str() == Some(action.target_id.as_str())
                 })
-        })
-        .collect::<Vec<_>>();
-    let &[action] = actions.as_slice() else {
+        });
+    let action = actions.next()?;
+    if actions.any(|other| other.target_id != action.target_id || other.payload != action.payload) {
         return None;
-    };
+    }
     let command = ManagerCommand {
         revision: viewer.revision,
         route: action.route.clone(),
@@ -113,6 +120,20 @@ mod tests {
             needs_confirmation(&state, &command),
             "peace requires explicit approval"
         );
+    }
+
+    #[test]
+    fn identical_army_quotes_are_one_target_but_conflicting_payloads_are_not() {
+        let mut state = state("neutral");
+        let unit = UnitId::from_server_id("warrior");
+        let point = MapPoint::new(2, 1);
+        let expected = target(&state, unit, point).expect("single target");
+        let viewer = state.viewer.as_mut().expect("viewer");
+        let quote = viewer.interface.legal_actions[0].clone();
+        viewer.interface.legal_actions.push(quote);
+        assert_eq!(target(&state, unit, point), Some(expected), "per-unit duplicate quotes cannot make one defender ambiguous");
+        state.viewer.as_mut().expect("viewer").interface.legal_actions[1].payload["defender_army_id"] = json!("different-army");
+        assert!(target(&state, unit, point).is_none(), "conflicting quoted bodies are not equivalent commands");
     }
 
     #[test]

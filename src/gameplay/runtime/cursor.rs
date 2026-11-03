@@ -5,7 +5,7 @@
 //! cursor at the same scale as the game and makes F12/pixel tests inspect it.
 
 use super::{Camera, MovementInputState, click_in_non_map_ui};
-use crate::gameplay::model::{GameState, PlayerId};
+use crate::gameplay::model::GameState;
 use crate::gameplay::ui_model::InGameUiModel;
 
 /// Original cursor variants supported by current gameplay orders.
@@ -17,7 +17,7 @@ pub(super) enum CursorKind {
     Move,
     /// Unreachable destination.
     NoMove,
-    /// Visible hostile occupant on a legal path.
+    /// Currently authorized unique army attack, independent of movement pathing.
     Assault,
     /// Scroll toward the top edge.
     ScrollUp,
@@ -141,25 +141,31 @@ pub(super) fn cursor_for_frame(
     {
         return CursorKind::Hand;
     }
+    /* Released ui/interface/controlpanelwindow.cpp::OrderDeliveryUpdate uses
+     * Order::GetCursor after target testing; default/gamedata/Orders.txt::
+     * ORDER_ATTACK uses AttackPosition/CanAttack and cursor3 (C_ASSAULT).
+     * english/uidata/layouts/civ3.ldl::CivMouse.cursor3 supplies uc004.tga,
+     * hotspot21/21, retained here via Assault.art(). ArmyData.cpp::
+     * MoveIntoForeigner/VerifyAttack separates combat from ordinary movement.
+     * Authoritative adaptation/bug fix: visible occupancy and a move preview
+     * are not permission to attack. Share exact target validation with both
+     * click and drag, before empty-cell path rejection; unavailable/ambiguous
+     * targets use the existing NoMove feedback, without changing art or scale.
+     */
+    if let Some(point) = ui.hovered_tile.filter(|point| super::combat::foreign_at(state, *point)) {
+        return if input.active_unit().and_then(|unit| crate::gameplay::ui_model::combat::target(state, unit, point)).is_some() {
+            CursorKind::Assault
+        } else {
+            CursorKind::NoMove
+        };
+    }
     if !input.planned_bad_path().is_empty() {
         return CursorKind::NoMove;
     }
     if input.planned_path().is_empty() {
         return CursorKind::Hand;
     }
-    if ui.hovered_tile.is_some_and(|point| {
-        state
-            .tile(point)
-            .is_some_and(|tile| tile.fog == crate::gameplay::model::FogState::Visible)
-            && state
-                .units
-                .iter()
-                .any(|unit| unit.alive && unit.position == point && unit.owner != PlayerId::Human)
-    }) {
-        CursorKind::Assault
-    } else {
-        CursorKind::Move
-    }
+    CursorKind::Move
 }
 
 /// `profileDB.cpp` initializes ScrollDelay=3; `ui_CheckForScroll` uses 100ms units.

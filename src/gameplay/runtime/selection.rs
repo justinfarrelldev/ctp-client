@@ -52,6 +52,17 @@ pub(super) fn map_click(
         ui.active_tab = ControlPanelTab::Unit;
         return;
     }
+    /* Released ui/aui_ctp2/SelItemClick.cpp::{MoveArmyClick,ActionClick} ->
+     * EnterArmyMove -> gs/gameobj/ArmyData.cpp::{MoveIntoForeigner,VerifyAttack}
+     * routes foreign-cell movement through combat and the treaty warning.
+     * default/gamedata/Orders.txt::ORDER_ATTACK defines AttackPosition/CanAttack.
+     * Use the same advertised-target/Yes-No path as a drag, not an ordinary
+     * move into an occupied cell. Existing modal geometry/scaling is unchanged.
+     */
+    if movement.active_unit().is_some() && super::combat::foreign_at(state, point) {
+        super::combat::release(state, ui, movement, point, authority);
+        return;
+    }
     if let Some((unit_id, path)) = movement.finish_preview_order_to(state, point) {
         apply_finalized_move_path(state, movement, authority, unit_id, &path);
     }

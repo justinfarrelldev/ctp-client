@@ -28,18 +28,22 @@ pub(super) fn confirm(state: &GameState, ui: &mut InGameUiModel, command: &Manag
  * visibility.go::combatActions advertises exact adjacent army pairs. Combat
  * does not require a legal move path into the occupied destination cell.
  */
+/// Recognizes only currently visible foreign occupants, never remembered actors.
+pub(super) fn foreign_at(state: &GameState, point: crate::gameplay::model::MapPoint) -> bool {
+    state.tile(point).is_some_and(|tile| tile.fog == crate::gameplay::model::FogState::Visible)
+        && state.units.iter().any(|unit| {
+            unit.alive && unit.position == point
+                && unit.owner != crate::gameplay::model::PlayerId::Human
+        })
+}
+
 /// Recognizes a live drag onto a received foreign actor, even if combat is illegal.
 pub(super) fn foreign_drop(
     state: &GameState,
     movement: &super::MovementInputState,
     point: crate::gameplay::model::MapPoint,
 ) -> bool {
-    movement.attack_drag_unit().is_some()
-        && state.units.iter().any(|unit| {
-            unit.alive
-                && unit.position == point
-                && unit.owner != crate::gameplay::model::PlayerId::Human
-        })
+    movement.attack_drag_unit().is_some() && foreign_at(state, point)
 }
 /// Stops pathing and sends only the exact advertised combat intent through approval.
 pub(super) fn release(
@@ -49,8 +53,20 @@ pub(super) fn release(
     point: crate::gameplay::model::MapPoint,
     authority: Option<&mut super::RuntimeAuthority>,
 ) {
-    let command = movement
-        .attack_drag_unit()
+    /* Released ui/aui_ctp2/SelItemClick.cpp::{MoveArmyClick,MoveDrop,ActionClick}
+     * -> SelectedItem::EnterArmyMove -> gs/gameobj/ArmyData.cpp::
+     * MoveIntoForeigner/VerifyAttack treats an occupied-cell click and drag as
+     * the same attack intent. default/gamedata/Orders.txt::ORDER_ATTACK supplies
+     * AttackPosition/CanAttack; script.slc::110bCantAttackHaveTreaty and
+     * english/uidata/layouts/messagebox.ldl::ModalWindow establish existing
+     * Yes/No approval. Server-authoritative adaptation: only a received exact
+     * adjacent army quote can execute, never a movement order into the enemy.
+     * Cancel the gesture before approval so release cannot also issue movement.
+     * Preserve existing modal/art geometry and scaling.
+     */
+    let command = (!movement.presentation_stale(state) && foreign_at(state, point))
+        .then(|| movement.active_unit())
+        .flatten()
         .and_then(|unit| crate::gameplay::ui_model::combat::target(state, unit, point));
     movement.cancel_drag();
     if let Some(command) = command {

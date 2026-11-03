@@ -84,8 +84,8 @@ fn movement_cursor_uses_legal_path_and_never_peeks_at_hidden_enemy() {
     movement.preview_path_to(&state, target);
     assert_eq!(
         cursor_for_frame(&state, &ui, &movement),
-        CursorKind::Assault,
-        "visible enemy changes move feedback"
+        CursorKind::NoMove,
+        "visible enemy without an advertised attack cannot promise assault"
     );
     state.tiles[index].fog = FogState::Hidden;
     assert_eq!(

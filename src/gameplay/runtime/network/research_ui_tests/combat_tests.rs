@@ -111,6 +111,109 @@ fn request(harness: &Harness) {
         "queued intent cannot execute battle locally"
     );
 }
+/// Real map press/release after selection must attack, never submit a move.
+#[test]
+fn combat_destination_click_and_release_share_drag_approval_and_exact_request() {
+    for (regard, yes) in [("neutral", false), ("neutral", true), ("hotwar", true)] {
+        let mut harness = combat_fixture(regard);
+        let origin = MapPoint::new(4, 4);
+        let target = MapPoint::new(5, 4);
+        assert!(begin_or_activate_unit_drag(&mut harness.state, &mut harness.movement, origin), "activate selected warrior");
+        harness.movement.cancel_drag();
+        harness.movement.preview_path_to(&harness.state, target);
+        let camera = Camera::centered_on_selected(&harness.state);
+        let (x, y) = camera.tile_click_center_to_screen(target);
+        crate::gameplay::runtime::selection::map_click(&mut harness.state, &mut harness.ui, &camera, &mut harness.movement, x, y, Some(&mut harness.authority));
+        assert!(!harness.movement.has_drag(), "destination click consumes attack gesture");
+        if regard == "neutral" {
+            assert!(harness.ui.operation.is_some(), "click asks before breaking peace");
+            assert_eq!(harness.jobs.as_ref().expect("jobs").try_recv(), Err(TryRecvError::Empty), "no command before explicit approval");
+            respond(&mut harness, yes);
+        }
+        let _outcome = handle_left_release(x, y, &mut harness.state, &mut harness.ui, &camera, &mut harness.movement, Some(&mut harness.authority));
+        if yes {
+            request(&harness);
+        } else {
+            assert_eq!(harness.jobs.as_ref().expect("jobs").try_recv(), Err(TryRecvError::Empty), "No and trailing release never move or attack");
+        }
+        assert_eq!(harness.state.units[0].position, origin, "no optimistic combat or movement");
+    }
+}
+
+/// Invalid destination clicks consume foreign-cell intent without a move fallback.
+#[test]
+fn combat_destination_click_rejects_unavailable_stale_pending_and_missing_session() {
+    for mode in 0_u8..6_u8 {
+        let mut harness = combat_fixture("hotwar");
+        let origin = MapPoint::new(4, 4);
+        let target = MapPoint::new(5, 4);
+        assert!(begin_or_activate_unit_drag(&mut harness.state, &mut harness.movement, origin), "activate");
+        harness.movement.cancel_drag();
+        match mode {
+            0 => harness.state.viewer.as_mut().expect("viewer").interface.legal_actions.clear(),
+            1 => harness.state.network = NetworkStatus::Pending,
+            2 => harness.state.viewer.as_mut().expect("viewer").tiles[1].stale = true,
+            3 => {
+                let viewer = harness.state.viewer.as_mut().expect("viewer");
+                let mut defender = viewer.units[1].clone();
+                defender.id = "other-defender".to_owned();
+                defender.facts["army_id"] = json!("other-army");
+                viewer.units.push(defender);
+                let mut quote = viewer.interface.legal_actions[0].clone();
+                quote.target_id = "other-army".to_owned();
+                quote.payload["defender_army_id"] = json!("other-army");
+                viewer.interface.legal_actions.push(quote);
+            }
+            4 => {}
+            _ => {
+                harness.movement.record_presented(&harness.state, Vec::new());
+                harness.state.viewer.as_mut().expect("viewer").revision += 1_i64;
+            }
+        }
+        let camera = Camera::centered_on_selected(&harness.state);
+        let (x, y) = camera.tile_click_center_to_screen(target);
+        let authority = (mode != 4_u8).then_some(&mut harness.authority);
+        crate::gameplay::runtime::selection::map_click(&mut harness.state, &mut harness.ui, &camera, &mut harness.movement, x, y, authority);
+        let _outcome = handle_left_release(x, y, &mut harness.state, &mut harness.ui, &camera, &mut harness.movement, Some(&mut harness.authority));
+        assert_eq!(harness.jobs.as_ref().expect("jobs").try_recv(), Err(TryRecvError::Empty), "invalid attack mode {mode} never becomes movement or combat");
+        assert_eq!(harness.state.units[0].position, origin, "invalid mode {mode} leaves facts unchanged");
+    }
+}
+
+/// Cursor legality is combat authorization, independent of occupied-cell pathing.
+#[test]
+fn combat_cursor_matches_exact_target_without_requiring_a_move_path() {
+    use crate::gameplay::runtime::cursor::{CursorKind, cursor_for_frame};
+    let mut harness = combat_fixture("hotwar");
+    let origin = MapPoint::new(4, 4);
+    let target = MapPoint::new(5, 4);
+    assert!(begin_or_activate_unit_drag(&mut harness.state, &mut harness.movement, origin), "activate warrior without an empty-cell path");
+    let camera = Camera::centered_on_selected(&harness.state);
+    harness.ui.pointer = Some(camera.tile_click_center_to_screen(target));
+    harness.ui.hovered_tile = Some(target);
+    assert_eq!(cursor_for_frame(&harness.state, &harness.ui, &harness.movement), CursorKind::Assault, "advertised attack does not require movement into occupied cell");
+    harness.state.network = NetworkStatus::Pending;
+    assert_eq!(cursor_for_frame(&harness.state, &harness.ui, &harness.movement), CursorKind::NoMove, "pending cannot promise attack");
+    harness.state.network = NetworkStatus::Ready;
+    harness.movement.extend_drag_to(&harness.state, target);
+    harness.state.viewer.as_mut().expect("viewer").tiles[1].stale = true;
+    assert_eq!(cursor_for_frame(&harness.state, &harness.ui, &harness.movement), CursorKind::NoMove, "remembered target cannot authorize assault");
+    harness.state.viewer.as_mut().expect("viewer").tiles[1].stale = false;
+    harness.state.viewer.as_mut().expect("viewer").interface.legal_actions.clear();
+    assert_eq!(cursor_for_frame(&harness.state, &harness.ui, &harness.movement), CursorKind::NoMove, "visible occupant alone never authorizes assault");
+}
+
+/// Server unitActions emits the same army pair for each capable army member.
+#[test]
+fn combat_duplicate_advertisements_still_enqueue_one_drag_attack() {
+    let mut harness = combat_fixture("hotwar");
+    let viewer = harness.state.viewer.as_mut().expect("viewer");
+    let quote = viewer.interface.legal_actions[0].clone();
+    viewer.interface.legal_actions.push(quote);
+    drag(&mut harness);
+    request(&harness);
+}
+
 #[test]
 fn combat_drag_source_alert_yes_no_and_war_share_exact_request() {
     for (regard, yes) in [("neutral", false), ("neutral", true), ("hotwar", true)] {
