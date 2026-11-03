@@ -1,5 +1,13 @@
 # CTP2 reference interaction fidelity
 
+## Shared fallback glyph repair
+
+Bounded November3 user workflow: eliminate **substituted** question marks in City Manager and other shared gameplay captions, not legitimate punctuation in source/user text. Released `ui/interface/EditQueue.cpp::EditQueue` wires `ItemsBox.AddButton` to `AddItem`; installed `english/uidata/layouts/editqueue.ldl::EditQueue.ItemsBox.AddButton` references `english/gamedata/ldl_str.txt::str_ldl_EditQueueAppend` = `Add >`. `ui/aui_common/aui_bitmapfont.cpp::aui_BitmapFont::DrawString` renders the original caption. The client fallback's missing `>` (and parentheses, brackets, quotes, etc.) went through its question-shaped catch-all. Management labels and other fallback gameplay labels share `runtime/render/text.rs::draw_bitmap_text`.
+
+- [x] Focused regression observed RED: printable ASCII space already equalled the question glyph. Test covers all95 printable ASCII, exact independently specified right-chevron rows, and unsupported Unicode not impersonating a question. No files/services touched by the test.
+- [x] Add client-authored5x7 punctuation to cover all printable ASCII at unchanged advance/scale, plus common typographic quotes/dashes/ellipsis/navigation aliases. Unknown Unicode uses an explicit hollow missing-glyph box, not `?`; literal `?` is retained. This is emergency-font coverage, not a promise to rasterize every Unicode script or replacement of native SDL_ttf fonts. Adjacent multiline original-source/LDL provenance records this distinction. Caption text/actions/geometry/source fonts/scaling remain unchanged.
+- [x] Finished source: required lint-fix/strict lint GREEN after merging identical dash arms; fresh all-feature library LLVM run941 tests GREEN in84.70s, total line coverage87.70%>=80%, text renderer97.56%. The first foreground instrumentation compile timed out, then the completed background invocation produced the cited fresh report; no old-profile reuse claim. Source/privacy/diff review passes, changed Rust382 lines, no new allow attributes, file-writing tests, live calls, art copies, server/scaling/protected edits. Normal unchanged commit hooks provide full tests/dedicated native build. No full-frame/Windows/native-font parity inferred.
+
 ## Contract
 
 Review every image in `images/ctp2_references` using its full filename as context. Work from original CTP2 source and installed art (read-only, never copied). Keep multiplayer/local games server-authoritative. New tests must not write files or contact the real server. Use red → green → refactor, native SDL pixel readback, strict lint, full tests, coverage and a dedicated build. Do not certify pixel parity for unimplemented screens.

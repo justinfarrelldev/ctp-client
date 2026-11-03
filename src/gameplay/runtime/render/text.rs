@@ -185,6 +185,17 @@ fn draw_bitmap_text(
     Ok(())
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/EditQueue.cpp::EditQueue wires
+ * ItemsBox.AddButton to AddItem; installed english/uidata/layouts/editqueue.ldl
+ * EditQueue.ItemsBox.AddButton uses str_ldl_EditQueueAppend from
+ * english/gamedata/ldl_str.txt ("Add >"). aui_common/aui_bitmapfont.cpp's
+ * DrawString renders caption characters, not replacement question marks.
+ * These client-owned emergency 5x7 glyphs preserve the caption and existing
+ * fallback advance/scale, not proprietary font artwork or retail typography.
+ * Cover all printable ASCII across managers, including parentheses and arrows;
+ * unknown Unicode gets an explicit missing-glyph box, never a false question.
+ * Literal question marks in actual source text remain legitimate punctuation.
+ */
 /// Returns fallback glyph rows as five-bit scanlines.
 #[expect(
     clippy::too_many_lines,
@@ -300,7 +311,7 @@ const fn glyph_rows(character: char) -> [u8; 7] {
         '9' => [
             0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100,
         ],
-        '-' => [0, 0, 0, 0b11111, 0, 0, 0],
+        '-' | '–' | '—' => [0, 0, 0, 0b11111, 0, 0, 0],
         '+' => [0, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0],
         '.' => [0, 0, 0, 0, 0, 0b01100, 0b01100],
         ':' => [0, 0b01100, 0b01100, 0, 0b01100, 0b01100, 0],
@@ -308,13 +319,53 @@ const fn glyph_rows(character: char) -> [u8; 7] {
             0b00001, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b10000,
         ],
         '!' => [0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0, 0b00100],
-        _ => [0b11111, 0b10001, 0b00010, 0b00100, 0b00100, 0, 0b00100],
+        ' ' => [0; 7],
+        '>' | '→' | '»' => [16, 8, 4, 2, 4, 8, 16],
+        '<' | '←' | '«' => [1, 2, 4, 8, 4, 2, 1],
+        '(' => [2, 4, 8, 8, 8, 4, 2],
+        ')' => [8, 4, 2, 2, 2, 4, 8],
+        '[' => [14, 8, 8, 8, 8, 8, 14],
+        ']' => [14, 2, 2, 2, 2, 2, 14],
+        '{' => [3, 4, 4, 8, 4, 4, 3],
+        '}' => [24, 4, 4, 2, 4, 4, 24],
+        '=' => [0, 0, 31, 0, 31, 0, 0],
+        '_' => [0, 0, 0, 0, 0, 0, 31],
+        ',' => [0, 0, 0, 0, 6, 4, 8],
+        ';' => [0, 6, 6, 0, 6, 4, 8],
+        '\'' | '’' | '‘' => [4, 4, 8, 0, 0, 0, 0],
+        '"' | '“' | '”' => [10, 10, 20, 0, 0, 0, 0],
+        '\\' => [16, 16, 8, 4, 2, 1, 1],
+        '|' => [4; 7],
+        '%' => [25, 25, 2, 4, 8, 19, 19],
+        '&' => [12, 18, 20, 8, 21, 18, 13],
+        '*' => [0, 21, 14, 31, 14, 21, 0],
+        '#' => [10, 31, 10, 10, 10, 31, 10],
+        '$' => [4, 15, 20, 14, 5, 30, 4],
+        '@' => [14, 17, 23, 21, 23, 16, 14],
+        '^' | '↑' => [4, 10, 17, 0, 0, 0, 0],
+        '`' => [8, 4, 2, 0, 0, 0, 0],
+        '~' => [0, 0, 8, 21, 2, 0, 0],
+        '…' => [0, 0, 0, 0, 0, 0, 21],
+        '↓' => [0, 0, 0, 0, 17, 10, 4],
+        '?' => [0b11111, 0b10001, 0b00010, 0b00100, 0b00100, 0, 0b00100],
+        _ => [31, 17, 17, 17, 17, 17, 31],
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::glyph_rows;
+
+    #[test]
+    fn fallback_punctuation_never_substitutes_question_marks() {
+        for character in ' '..='~' {
+            if character != '?' {
+                assert_ne!(glyph_rows(character), glyph_rows('?'), "ASCII {character:?} needs its own glyph");
+            }
+        }
+        assert_ne!(glyph_rows('界'), glyph_rows('?'), "unsupported Unicode must not masquerade as a question mark");
+        assert_eq!(glyph_rows('>'), [16, 8, 4, 2, 4, 8, 16], "retail Add > must retain its right-facing chevron");
+    }
 
     #[test]
     fn fallback_glyphs_cover_dropdown_labels() {
