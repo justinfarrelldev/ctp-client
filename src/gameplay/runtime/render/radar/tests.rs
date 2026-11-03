@@ -8,12 +8,140 @@ use sdl2::pixels::{Color, PixelFormatEnum};
 use sdl2::rect::Rect;
 
 #[test]
-fn minimap_raster_is_camera_oriented_fog_safe_and_confined_for_all_world_types() {
+fn minimap_full_interior_maps_public_corners_without_padding_on_small_earth() {
+    let state = world(true, false);
+    let projection =
+        crate::gameplay::runtime::radar::Projection::new(&state).expect("public Earth map");
+    for (pixel, point) in [
+        ((12_i32, 414_i32), (0_u16, 0_u16)),
+        ((185_i32, 414_i32), (39_u16, 0_u16)),
+        ((12_i32, 587_i32), (0_u16, 29_u16)),
+        ((185_i32, 587_i32), (39_u16, 29_u16)),
+    ] {
+        assert_eq!(
+            projection.tile_at(pixel.0, pixel.1),
+            Some(crate::gameplay::model::MapPoint::new(point.0, point.1)),
+            "every interior corner is actual map, not unused padding"
+        );
+    }
+}
+
+#[test]
+fn minimap_small_earth_footprints_match_actual_rendered_tiles_across_seams_and_zoom() {
+    use crate::gameplay::{model::MapPoint, runtime::radar::Projection, server::ServerProjection};
+    for (minimum_x, minimum_y) in [(0_u16, 0_u16), (5_u16, 7_u16)] {
+        let viewer:ServerProjection=serde_json::from_value(serde_json::json!({"revision":1_i64,"turn":1_u32,"world":{"min_x":minimum_x,"min_y":minimum_y,"width":26_u16,"height":52_u16,"wrap_x":true,"wrap_y":false}})).expect("actual retail small-Earth public dimensions");
+        let state = GameState::from_server_projection(&viewer, 1_u8, 1_u64);
+        let projection = Projection::new(&state).expect("small Earth chart");
+        for center in [
+            MapPoint::new(minimum_x, minimum_y),
+            MapPoint::new(minimum_x + 13_u16, minimum_y + 26_u16),
+            MapPoint::new(minimum_x + 25_u16, minimum_y + 51_u16),
+        ] {
+            let mut camera = Camera::centered_on_selected(&state);
+            for zoom in 1_i32..=3_i32 {
+                camera.center_on(center);
+                let views = projection.viewports(&camera);
+                let copies = camera.copies();
+                let margin = 32_i32 * zoom;
+                let mut inside = 0_u16;
+                let mut outside = 0_u16;
+                for y in minimum_y..minimum_y + 52_u16 {
+                    for x in minimum_x..minimum_x + 26_u16 {
+                        let point = MapPoint::new(x, y);
+                        let positions = copies
+                            .iter()
+                            .map(|copy| copy.tile_click_center_to_screen(point))
+                            .collect::<Vec<_>>();
+                        let visible = positions.iter().any(|&(screen_x, screen_y)| {
+                            screen_x >= margin
+                                && screen_x < 800_i32 - margin
+                                && screen_y >= 24_i32 + margin
+                                && screen_y < 600_i32 - margin
+                        });
+                        let absent = positions.iter().all(|&(screen_x, screen_y)| {
+                            screen_x < -margin
+                                || screen_x >= 800_i32 + margin
+                                || screen_y < 24_i32 - margin
+                                || screen_y >= 600_i32 + margin
+                        });
+                        if visible || absent {
+                            assert_eq!(
+                                views
+                                    .iter()
+                                    .any(|view| view.contains_point(projection.pixel(point))),
+                                visible,
+                                "radar footprint must agree with actual tile rendering, not an enclosing box"
+                            );
+                            inside += u16::from(visible);
+                            outside += u16::from(absent);
+                        }
+                    }
+                }
+                assert!(
+                    inside > 0_u16 && outside > 0_u16,
+                    "oracle exercises both rendered and offscreen cells"
+                );
+                camera.zoom_in();
+            }
+        }
+    }
+}
+
+#[test]
+fn minimap_full_area_and_fully_visible_periodic_world_have_no_internal_outline_fragments() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let mut state = world(true, true);
+        let bounds = state
+            .viewer
+            .as_mut()
+            .ok_or("viewer")?
+            .interface
+            .world
+            .as_mut()
+            .ok_or("bounds")?;
+        bounds.width = 1_i64;
+        bounds.height = 1_i64;
+        state.width = 1_u16;
+        state.height = 1_u16;
+        state.tiles.truncate(1_usize);
+        state.tiles[0_usize].fog = FogState::Visible;
+        state.tiles[0_usize].terrain = TerrainKind::Plains;
+        let mut camera = Camera::centered_on_selected(&state);
+        camera.center_on(crate::gameplay::model::MapPoint::new(0_u16, 0_u16));
+        let rect = layout::radar_map_rect();
+        draw_minimap(canvas, &state, &camera, rect).map_err(|error| error.to_string())?;
+        let pixels = canvas.read_pixels(rect, PixelFormatEnum::RGBA32)?;
+        let ground = super::super::tile_color(TerrainKind::Plains);
+        for y in 0_usize..174_usize {
+            for x in 0_usize..174_usize {
+                let border = x == 0_usize || y == 0_usize || x == 173_usize || y == 173_usize;
+                let expected = if border {
+                    [192_u8; 3_usize]
+                } else {
+                    [ground.r, ground.g, ground.b]
+                };
+                let offset = (y * 174_usize + x) * 4_usize;
+                if pixels[offset..offset + 3_usize] != expected {
+                    return Err(format!("full-area world/union outline mismatch at {x},{y}"));
+                }
+            }
+        }
+        Ok(())
+    });
+    assert!(
+        result.is_ok(),
+        "no padding or detached viewport boxes: {result:?}"
+    );
+}
+
+#[test]
+fn minimap_raster_is_full_area_fog_safe_and_confined_for_all_world_types() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         for (wrap_x, wrap_y) in [(false, false), (true, false), (true, true), (false, true)] {
             let mut state = world(wrap_x, wrap_y);
-            // Independent projection samples, not positions obtained from Projection.
-            // Center -> (20,15), right along screen -> (25,10), down -> (24,19).
+            // Independent full-chart samples, not positions obtained from Projection.
+            // (99,501)->(20,15), (124,474)->(25,10), (118,527)->(24,19).
             for (x, y, terrain, fog) in [
                 (20_u16, 15_u16, TerrainKind::Plains, FogState::Visible),
                 (25_u16, 10_u16, TerrainKind::Water, FogState::Explored),
@@ -39,8 +167,8 @@ fn minimap_raster_is_camera_oriented_fog_safe_and_confined_for_all_world_types()
             let pixels = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
             for (x, y, terrain) in [
                 (99_i32, 501_i32, Some(TerrainKind::Plains)),
-                (124_i32, 501_i32, Some(TerrainKind::Water)),
-                (99_i32, 511_i32, None),
+                (124_i32, 474_i32, Some(TerrainKind::Water)),
+                (118_i32, 527_i32, None),
             ] {
                 let expected =
                     terrain.map_or(Color::RGB(0_u8, 0_u8, 0_u8), super::super::tile_color);

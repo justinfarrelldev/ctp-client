@@ -68,9 +68,8 @@ fn minimap_click_and_drag_center_camera_for_every_topology_without_discovery() {
         let mut ui = InGameUiModel::default();
         let mut camera = Camera::centered_on_selected(&state);
         let mut input = MovementInputState::default();
-        // Camera-oriented projection: center of the public parallelogram.
-        // Whole-world bounds: x-y in [-30,40], x+y in [0,70].
-        // Radar plot is 174x88 at (12,457); this pixel lies in cell (20,15).
+        // The full 174x174 chart starts at (12,414). Pixel centers map
+        // independently to public X/Y; (99,501) is canonical cell (20,15).
         handle_event(
             &button(true, 99_i32, 501_i32),
             &mut state,
@@ -94,7 +93,7 @@ fn minimap_click_and_drag_center_camera_for_every_topology_without_discovery() {
         );
         assert_eq!(
             camera.screen_to_tile(400_i32, 288_i32),
-            Some(MapPoint::new(25_u16, 10_u16)),
+            Some(MapPoint::new(25_u16, 15_u16)),
             "held radar drag follows the displayed camera orientation"
         );
         handle_event(
@@ -138,9 +137,9 @@ fn minimap_release_uses_final_pointer_position_at_every_zoom_with_units_selected
     let mut input = MovementInputState::default();
     for _zoom in 0_u8..3_u8 {
         for (x, y, target) in [
-            (124_i32, 501_i32, MapPoint::new(25_u16, 10_u16)),
-            (86_i32, 457_i32, MapPoint::new(0_u16, 0_u16)),
-            (111_i32, 543_i32, MapPoint::new(39_u16, 29_u16)),
+            (124_i32, 501_i32, MapPoint::new(25_u16, 15_u16)),
+            (12_i32, 414_i32, MapPoint::new(0_u16, 0_u16)),
+            (185_i32, 587_i32, MapPoint::new(39_u16, 29_u16)),
         ] {
             handle_event(
                 &button(true, 99_i32, 501_i32),
@@ -177,7 +176,7 @@ fn minimap_release_uses_final_pointer_position_at_every_zoom_with_units_selected
 }
 
 #[test]
-fn minimap_projection_matches_camera_axes_and_honors_public_origins_and_extremes() {
+fn minimap_projection_fills_chart_and_honors_public_origins_and_extremes() {
     use super::radar::Projection;
     for (width, height) in [
         (1_u16, 1_u16),
@@ -193,10 +192,9 @@ fn minimap_projection_matches_camera_axes_and_honors_public_origins_and_extremes
         bounds.width = i64::from(width);
         bounds.height = i64::from(height);
         let projection = Projection::new(&state).expect("all valid dimensions");
-        assert_eq!(
-            projection.tile_at(12_i32, 414_i32),
-            None,
-            "blank padding is not terrain"
+        assert!(
+            projection.tile_at(12_i32, 414_i32).is_some(),
+            "the entire interior is map, even for extreme aspect ratios"
         );
         assert_eq!(
             projection.tile_at(0_i32, 500_i32),
@@ -208,12 +206,12 @@ fn minimap_projection_matches_camera_axes_and_honors_public_origins_and_extremes
             let east = projection.pixel(MapPoint::new(24_u16, 15_u16));
             let south = projection.pixel(MapPoint::new(20_u16, 19_u16));
             assert!(
-                east.0 > center.0 && east.1 > center.1,
-                "x axis points camera down-right"
+                east.0 > center.0 && east.1 == center.1,
+                "canonical X uses the full chart width"
             );
             assert!(
-                south.0 < center.0 && south.1 > center.1,
-                "y axis points camera down-left"
+                south.0 == center.0 && south.1 > center.1,
+                "canonical Y uses the full chart height"
             );
             assert_eq!(
                 projection.tile_at(99_i32, 501_i32),
@@ -357,11 +355,11 @@ fn minimap_capture_cancels_on_release_focus_modals_and_missing_button() {
 }
 
 #[test]
-fn minimap_toolbar_padding_and_map_origin_motion_do_not_start_radar_drag() {
+fn minimap_toolbar_frame_and_map_origin_motion_do_not_start_radar_drag() {
     for (x, y) in [
         (99_i32, 380_i32),
-        (99_i32, 430_i32),
-        (12_i32, 500_i32),
+        (99_i32, 400_i32),
+        (11_i32, 500_i32),
         (186_i32, 501_i32),
     ] {
         let mut state = world(false, false);
@@ -422,8 +420,8 @@ fn minimap_viewport_tracks_camera_pan_and_zoom_not_selected_units() {
     camera.center_on(MapPoint::new(30_u16, 15_u16));
     let panned = projection.viewport(&camera).expect("panned");
     assert!(
-        panned.x() > zoomed.x() && panned.y() > zoomed.y(),
-        "viewport follows actual camera axes"
+        panned.x() > zoomed.x() && panned.y() == zoomed.y(),
+        "footprint follows canonical chart coordinates for the actual camera"
     );
     state.units.clear();
     assert_eq!(

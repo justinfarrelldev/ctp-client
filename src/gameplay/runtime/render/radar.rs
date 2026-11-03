@@ -180,6 +180,77 @@ fn draw_row(
     Ok(())
 }
 
+/// Samples clipped chart coverage; outside pixels are not part of the viewport.
+fn coverage_at(coverage: &[bool], rect: Rect, x: i32, y: i32) -> bool {
+    if !rect.contains_point((x, y)) {
+        return false;
+    }
+    let index = u32::try_from(y.saturating_sub(rect.y()))
+        .ok()
+        .and_then(|row| row.checked_mul(rect.width()))
+        .and_then(|offset| {
+            u32::try_from(x.saturating_sub(rect.x()))
+                .ok()
+                .and_then(|column| offset.checked_add(column))
+        })
+        .and_then(|offset| usize::try_from(offset).ok());
+    index
+        .and_then(|index| coverage.get(index))
+        .copied()
+        .unwrap_or(false)
+}
+
+/// Draws the boundary of the union, not a collection of clipped bounding boxes.
+fn draw_viewports(
+    canvas: &mut Canvas<Window>,
+    camera: &Camera,
+    projection: Projection,
+) -> Result<(), GameplayError> {
+    /* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::
+     * RadarMap::RenderViewRect splits the world view at supported seams;
+     * controlpanel.ldl::RadarWindow.RadarMap remains one full-area chart.
+     * Union exact camera coverage BEFORE outlining: intersecting copies must
+     * not leave internal edges or floating Ls. Clipped components close on the
+     * actual map interior, keeping the original pale outline and SDL clip.
+     */
+    let viewports = projection.viewports(camera);
+    let rect = crate::gameplay::runtime::layout::radar_map_rect();
+    let mut coverage = Vec::new();
+    for y in rect.y()..rect.bottom() {
+        for x in rect.x()..rect.right() {
+            coverage.push(viewports.iter().any(|view| view.contains_point((x, y))));
+        }
+    }
+    canvas.set_draw_color(Color::RGB(192, 192, 192));
+    for y in rect.y()..rect.bottom() {
+        let mut start = None;
+        for x in rect.x()..=rect.right() {
+            let marked = coverage_at(&coverage, rect, x, y)
+                && [
+                    (x.saturating_sub(1_i32), y),
+                    (x.saturating_add(1_i32), y),
+                    (x, y.saturating_sub(1_i32)),
+                    (x, y.saturating_add(1_i32)),
+                ]
+                .into_iter()
+                .any(|(neighbor_x, neighbor_y)| {
+                    !coverage_at(&coverage, rect, neighbor_x, neighbor_y)
+                });
+            if marked && start.is_none() {
+                start = Some(x);
+            }
+            if !marked {
+                if let Some(begin) = start.take() {
+                    canvas
+                        .draw_line((begin, y), (x.saturating_sub(1_i32), y))
+                        .map_err(runtime_error)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Actual viewport and known selected position, clipped to the radar interior.
 fn draw_markers(
     canvas: &mut Canvas<Window>,
@@ -187,27 +258,7 @@ fn draw_markers(
     camera: &Camera,
     projection: Projection,
 ) -> Result<(), GameplayError> {
-    /* Released RadarMap::RenderViewRect splits the wrapped view at world
-     * boundaries; controlpanel.ldl::RadarWindow.RadarMap still owns one domain.
-     * Reuse the main camera's periodic instances, clipping outline pixels to
-     * valid canonical radar cells as well as the caller's unchanged SDL clip.
-     * No fabricated terrain/selected-unit box or independent radar seam math.
-     */
-    let viewports = projection.viewports(camera);
-    let rect = crate::gameplay::runtime::layout::radar_map_rect();
-    canvas.set_draw_color(Color::RGB(192, 192, 192));
-    for y in rect.y()..rect.bottom() {
-        let mut start = None;
-        for x in rect.x()..=rect.right() {
-            let marked = x < rect.right() && projection.tile_at(x, y).is_some() && viewports.iter().any(|viewport| {
-                viewport.contains_point((x,y)) && (x == viewport.x() || x == viewport.right().saturating_sub(1_i32) || y == viewport.y() || y == viewport.bottom().saturating_sub(1_i32))
-            });
-            if marked && start.is_none() { start = Some(x); }
-            if !marked {
-                if let Some(begin) = start.take() { canvas.draw_line((begin,y),(x.saturating_sub(1_i32),y)).map_err(runtime_error)?; }
-            }
-        }
-    }
+    draw_viewports(canvas, camera, projection)?;
     if let Some(unit) = state.selected_unit().filter(|unit| {
         state
             .tile(unit.position)
