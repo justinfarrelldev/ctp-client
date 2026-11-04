@@ -11,6 +11,9 @@ use crate::gameplay::runtime::textures::GameplayTextures;
 use crate::gameplay::runtime::{Camera, MovementInputState};
 use crate::gameplay::{GameplayError, runtime_error};
 
+/// Frame-local resource art work and exact offscreen bounds.
+mod goods;
+pub(super) use goods::FrameGoods;
 /// Same SPR bounds/alpha and presented identities for pointer input.
 mod hits;
 /// Pure presented-group and authoritative membership regressions.
@@ -32,39 +35,15 @@ pub(super) fn hit_targets(
     hits::collect(textures, state, camera, input)
 }
 
-/// Draws original resource actors only when the viewer explicitly knows them.
+/// Direct test entry prepares current resource cells, without any cross-frame cache.
+#[cfg(test)]
 pub(super) fn draw_goods(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
     camera: &Camera,
 ) -> Result<(), GameplayError> {
-    let zoom = i32::try_from(camera.tile_width()).map_or(1_i32, |value| value.div_euclid(94_i32));
-    for point in crate::gameplay::runtime::view::painter_order(state.width, state.height) {
-        let Some(tile) = state
-            .tile(point)
-            .filter(|tile| tile.fog != FogState::Hidden)
-        else {
-            continue;
-        };
-        let Some(id) = tile.good_id.as_deref() else {
-            continue;
-        };
-        let explored = state.filters.fog_of_war && tile.fog == FogState::Explored;
-        let Some(actor) = textures.good_texture(id, explored)? else {
-            continue;
-        };
-        let size = actor.texture.query();
-        let position = camera.tile_to_screen(point);
-        canvas
-            .copy(
-                &actor.texture,
-                None,
-                unit_target_rect(size.width, size.height, actor.hotpoint, position, zoom),
-            )
-            .map_err(runtime_error)?;
-    }
-    Ok(())
+    FrameGoods::new(state).draw(canvas, textures, camera)
 }
 
 /// Returns the selected settler's original small city-radius preview.

@@ -18,6 +18,9 @@ use crate::gameplay::assets::tile::TileSet;
 use crate::gameplay::model::{FogState, GameState, MapPoint, TerrainKind, UnitKind};
 use crate::gameplay::{GameplayError, asset_error, runtime_error};
 
+/// Frame-local resource recipes over immutable cached art.
+mod resource_art;
+pub(super) use resource_art::GoodRecipe;
 /// Source-art names and pixel-accurate map icon colorization.
 mod art;
 /// Revision-bound observed-coordinate lookup shared by overlay and border drawing.
@@ -557,34 +560,6 @@ impl<'texture> GameplayTextures<'texture> {
     ) -> Option<u16> {
         self.improvement_catalog
             .index(id, terrain, remaining, total)
-    }
-
-    /// Returns original resource art only for an explicitly projected good ID.
-    pub(super) fn good_texture(
-        &mut self,
-        good_id: &str,
-        explored: bool,
-    ) -> Result<Option<&SpriteTexture<'texture>>, GameplayError> {
-        let Some(id) = self.goods_ids.get(&good_id.to_ascii_uppercase()).copied() else {
-            return Ok(None);
-        };
-        let Some(creator) = self.creator else {
-            return Ok(None);
-        };
-        let key = (id, explored);
-        if let alloc::collections::btree_map::Entry::Vacant(entry) = self.goods.entry(key) {
-            let sprite = goods::load_good_sprite(&self.root, id)?;
-            let mut frame = sprite
-                .actions
-                .into_iter()
-                .find_map(|action| action.frames.into_iter().next())
-                .ok_or_else(|| asset_error(format!("resource sprite {id} has no idle frame")))?;
-            if explored {
-                crate::gameplay::assets::pixel::shade_explored(&mut frame.rgba, true);
-            }
-            entry.insert(texture_from_frame(creator, &frame)?);
-        }
-        Ok(self.goods.get(&key))
     }
 
     /// Observed ages select installed recipes. Culture/style still use explicit

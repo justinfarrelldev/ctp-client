@@ -5,7 +5,7 @@ use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 
-use super::actors::{draw_goods, draw_settlement_preview, draw_units};
+use super::actors::{FrameGoods, draw_settlement_preview, draw_units};
 use super::cities::draw_cities;
 use super::{draw_tile_diamond, tile_color};
 use crate::gameplay::assets::tile::{TILE_PIXEL_HEADROOM, TILE_PIXEL_HEIGHT, TILE_PIXEL_WIDTH};
@@ -87,14 +87,16 @@ pub(super) fn draw_map(
         }
         super::observations::draw_prepared(canvas, textures, state, camera, point)?;
     }
-    for instance in view.copies() {
-        draw_goods(canvas, textures, state, &instance)?;
-        draw_cities(canvas, textures, state, &instance)?;
-        draw_settlement_preview(canvas, state, &instance)?;
+    let copies = view.copies();
+    let mut goods = FrameGoods::new(state);
+    for instance in &copies {
+        goods.draw(canvas, textures, instance)?;
+        draw_cities(canvas, textures, state, instance)?;
+        draw_settlement_preview(canvas, state, instance)?;
     }
     draw_units(canvas, textures, state, view, input)?;
-    for instance in view.copies() {
-        super::actors::draw_city_selection(canvas, textures, state, &instance)?;
+    for instance in &copies {
+        super::actors::draw_city_selection(canvas, textures, state, instance)?;
     }
     Ok(())
 }
