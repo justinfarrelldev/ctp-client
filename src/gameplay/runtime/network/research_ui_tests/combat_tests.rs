@@ -13,7 +13,7 @@ use serde_json::json;
 use std::sync::mpsc::TryRecvError;
 
 /// Exact army-level command contract, not a unit-move approximation.
-fn combat_fixture(regard: &str) -> Harness {
+pub(super) fn combat_fixture(regard: &str) -> Harness {
     let mut harness = fixture();
     let projection=serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,
         "viewer_player_id":"account-7","players":[{"id":"account-7","nation_id":"n1","civilization_id":"JAPANESE","color_index":0_u8},{"id":"account-9","nation_id":"n2","civilization_id":"AMERICANS","color_index":1_u8}],
@@ -59,7 +59,7 @@ fn drag(harness: &mut Harness) {
     );
 }
 /// Keyboard source Yes/No consumes input without default approval or map fallthrough.
-fn respond(harness: &mut Harness, yes: bool) {
+pub(super) fn respond(harness: &mut Harness, yes: bool) {
     for code in [
         Keycode::TAB,
         if yes { Keycode::TAB } else { Keycode::RETURN },

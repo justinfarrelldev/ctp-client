@@ -8,6 +8,22 @@ use crate::gameplay::{
     },
 };
 
+/* Released ctp2_source/ctp2_code/ui/interface/controlpanelwindow.cpp::
+ * BeginOrderDelivery/ClearTargetingMode own pending order cancellation;
+ * default/gamedata/Orders.txt::ORDER_ATTACK requires target selection.
+ * Preserve the mode across its toolbar release, but cancel explicit Escape,
+ * right-click, modal/phase blocking and focus loss. Focus-loss cancellation is
+ * a client safety adaptation; it never approves or invents a server command.
+ */
+/// Cancels pending Attack input before another native event consumer owns it.
+pub(super) fn cancel_targeting(event: &sdl2::event::Event, state: &GameState, ui: &InGameUiModel, movement: &mut super::MovementInputState) {
+    if movement.attack_targeting() && (super::cursor::pointer_blocked(state, ui) || matches!(*event,
+        sdl2::event::Event::KeyDown { keycode: Some(sdl2::keyboard::Keycode::ESCAPE), .. }
+        | sdl2::event::Event::MouseButtonDown { mouse_btn: sdl2::mouse::MouseButton::Right, .. }
+        | sdl2::event::Event::Window { win_event: sdl2::event::WindowEvent::FocusLost | sdl2::event::WindowEvent::Leave | sdl2::event::WindowEvent::Hidden, .. }
+    )) { movement.cancel_attack_targeting(); }
+}
+
 /* Released ArmyData.cpp::VerifyAttack and script.slc::110bCantAttackHaveTreaty
  * guard all order origins, not only drag movement. Confirmation captures the
  * exact received payload/revision; unknown diplomacy asks rather than assumes war.
@@ -64,11 +80,12 @@ pub(super) fn release(
      * Cancel the gesture before approval so release cannot also issue movement.
      * Preserve existing modal/art geometry and scaling.
      */
+    movement.retain_selectable(state);
     let command = (!movement.presentation_stale(state) && foreign_at(state, point))
         .then(|| movement.active_unit())
         .flatten()
         .and_then(|unit| crate::gameplay::ui_model::combat::target(state, unit, point));
-    movement.cancel_drag();
+    movement.cancel_attack_targeting();
     if let Some(command) = command {
         super::context_input::apply_context_intent(
             crate::gameplay::ui_model::context::ContextIntent::Command(Box::new(command)),

@@ -25,6 +25,8 @@ pub enum ControlIntent {
     TileCategory(TileCategory),
     /// Activate the selected unit's original hover/click movement mode.
     ActivateUnit,
+    /// Choose an attack destination without inventing a combat quote.
+    ActivateAttack,
     /// Select the next living human unit.
     NextUnit,
     /// Execute one unambiguous exact viewer-advertised order for the selection.
@@ -192,7 +194,10 @@ pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<Gam
              * guard explicit Attack too. Controlpanel orders keep their current
              * source slot/art; army-level combatActions supply exact targets.
              */
-            1 if !settler => ("Attack", ControlIntent::SelectedOrder("combat"), !candidate_orders(state, "combat").is_empty()),
+            1 if !settler => {
+                let quoted = !candidate_orders(state, "combat").is_empty();
+                ("Attack", if quoted { ControlIntent::SelectedOrder("combat") } else { ControlIntent::ActivateAttack }, quoted || can_pick_attack_target(state))
+            },
             2 if !settler => (
                 "Fortify",
                 ControlIntent::Action(InGameAction::Fortify),
@@ -270,6 +275,31 @@ fn candidate_orders<'state>(state: &'state GameState, route: &str) -> Vec<&'stat
     viewer.interface.legal_actions.iter().filter(|action| action.route == route && (if route == "combat" { source.facts["army_id"].as_str() == Some(action.entity_id.as_str()) } else { action.entity_id == source.id }) && action.http_supported()).collect()
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/UnitControlPanel.cpp::
+ * UpdateOrderButtons enables ORDER_TEST_NEEDS_TARGET/INVALID_TARGET/NO_MOVEMENT;
+ * GiveOrder -> controlpanelwindow.cpp::ControlPanelWindow::BeginOrderDelivery
+ * enters ORDER_PENDING for Orders.txt::ORDER_ATTACK (CanAttack/AttackPosition,
+ * slot1/upsi27). Installed controlpanel.ldl::ControlPanelWindow.UnitTab.TabPanel.
+ * UnitOrderButtonGrid.Order1 retains its original geometry and art.
+ * A combat quote authorizes EXECUTION, not entering target selection. Use only
+ * received own attack capability + army + current advertised movement intent
+ * for the picker; never infer stats from a Warrior/Samurai name or create a
+ * target/war/army. The existing quote chooser remains available when populated.
+ */
+/// A capable current own army can pick a target before an adjacent quote exists.
+fn can_pick_attack_target(state: &GameState) -> bool {
+    if state.network != crate::gameplay::model::NetworkStatus::Ready { return false; }
+    let Some(unit)=state.selected_unit().filter(|unit| unit.alive && unit.owner == crate::gameplay::model::PlayerId::Human) else { return false; };
+    let Some(viewer)=state.viewer.as_ref() else { return false; };
+    let Some(source)=viewer.units.iter().find(|source| crate::gameplay::model::UnitId::from_server_id(&source.id)==unit.id) else { return false; };
+    source.facts["attack"].as_i64().is_some_and(|attack| attack>0_i64)
+        && source.facts["army_id"].as_str().is_some_and(|army| !army.is_empty())
+        && source.facts["transport_id"].as_str().is_none_or(str::is_empty)
+        && viewer.interface.action_intents.iter().chain(&viewer.interface.legal_actions).any(|action| {
+            matches!(action.route.as_str(), "move"|"set-movement-order") && action.entity_id==source.id && action.http_supported()
+        })
+}
+
 /// Resolves a semantic interaction by accessible label, with no coordinate clicking.
 #[must_use]
 pub fn intent_for_label(
@@ -322,6 +352,16 @@ pub(super) fn apply_intent(
             if let Some(position) = state.selected_unit().map(|unit| unit.position) {
                 super::begin_or_activate_unit_drag(state, movement, position);
                 movement.cancel_drag();
+            }
+        }
+        ControlIntent::ActivateAttack => {
+            if can_pick_attack_target(state) {
+                if let Some(position)=state.selected_unit().map(|unit|unit.position) {
+                    super::begin_or_activate_unit_drag(state,movement,position);
+                    movement.cancel_drag();
+                    movement.target_attack();
+                    "Choose a visible adjacent enemy army; combat requires a server-advertised target".clone_into(&mut ui.status_text);
+                }
             }
         }
         ControlIntent::NextUnit => {

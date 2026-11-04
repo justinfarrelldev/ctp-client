@@ -220,6 +220,13 @@ fn configure_gameplay_canvas(canvas: &mut Canvas<Window>) -> Result<(), Gameplay
     canvas.set_scale(1.0_f32, 1.0_f32).map_err(runtime_error)
 }
 
+/// Reconciles pointer ownership/cancellation before any modal event consumer.
+fn prepare_pointer_event(event: &Event, state: &GameState, ui: &mut InGameUiModel, movement: &mut MovementInputState) {
+    combat::cancel_targeting(event, state, ui, movement);
+    radar::cancel_blocked(event, state, ui, movement);
+    cursor::track_pointer(event, ui, movement);
+}
+
 /// Handles one SDL event.
 fn handle_event(
     event: &Event,
@@ -229,8 +236,7 @@ fn handle_event(
     movement: &mut MovementInputState,
     mut authority: Option<&mut RuntimeAuthority>,
 ) -> Option<GameplayOutcome> {
-    radar::cancel_blocked(event, state, ui, movement);
-    cursor::track_pointer(event, ui, movement);
+    prepare_pointer_event(event, state, ui, movement);
     if operation_input::consume(event, state, ui, authority.as_deref_mut()) {
         return None;
     }

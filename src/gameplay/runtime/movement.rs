@@ -33,6 +33,8 @@ pub(super) struct MovementInputState {
     pub(super) radar_drag: bool,
     /// Unit currently activated by the player for path planning.
     active_unit: Option<UnitId>,
+    /// Explicit Attack-button target picking, never authority to execute combat.
+    attack_targeting: bool,
     /// Drawable CTP2 path preview, matching `SelectedItem::SetDrawablePathDest`.
     preview: Option<MovementPathPreview>,
     /// In-progress click-drag state from `StartMoveClick`/`MoveDrag`.
@@ -111,6 +113,27 @@ impl MovementInputState {
         self.active_unit
     }
 
+    /* Released ctp2_source/ctp2_code/ui/interface/controlpanelwindow.cpp::
+     * BeginOrderDelivery enters CP_TARGETING_MODE_ORDER_PENDING for
+     * default/gamedata/Orders.txt::ORDER_ATTACK. Keep target choice distinct
+     * from ordinary movement. UnitTab's existing slot1/upsi27 control/art and
+     * all scaling stay unchanged; only a later exact server quote can execute.
+     */
+    /// Arms source-style Attack target selection after activating an exact unit.
+    pub(super) fn target_attack(&mut self) {
+        self.attack_targeting = self.active_unit.is_some();
+        self.preview = None;
+    }
+
+    /// Whether empty-cell movement must be suppressed while choosing an attack.
+    pub(super) const fn attack_targeting(&self) -> bool { self.attack_targeting }
+
+    /// Cancels pending target selection without changing the selected model unit.
+    pub(super) fn cancel_attack_targeting(&mut self) {
+        self.attack_targeting = false;
+        self.cancel_drag();
+    }
+
     /// Returns the current legal path preview.
     #[must_use]
     pub(super) fn planned_path(&self) -> &[MapPoint] {
@@ -143,6 +166,7 @@ impl MovementInputState {
     /// Starts a potential drag for the active unit.
     fn begin_drag(&mut self, state: &GameState, unit_id: UnitId, origin: MapPoint) {
         self.active_unit = Some(unit_id);
+        self.attack_targeting = false;
         self.preview = Some(MovementPathPreview {
             unit_id,
             origin,
@@ -161,11 +185,19 @@ impl MovementInputState {
 
     /// Recomputes the hover path without creating a submittable drag order.
     pub(super) fn preview_path_to(&mut self, state: &GameState, target: MapPoint) {
+        if self.attack_targeting {
+            self.retain_selectable(state);
+            return;
+        }
         self.update_path_to(state, target, false);
     }
 
     /// Recomputes the current drag path to a visible map point.
     pub(super) fn extend_drag_to(&mut self, state: &GameState, target: MapPoint) {
+        if self.attack_targeting {
+            self.retain_selectable(state);
+            return;
+        }
         self.update_path_to(state, target, true);
     }
 
@@ -225,6 +257,7 @@ impl MovementInputState {
 
     /// Clears selection-specific input while preserving animation/profile clocks.
     pub(super) fn deactivate(&mut self) {
+        self.attack_targeting = false;
         self.active_unit = None;
         self.cancel_drag();
     }
@@ -251,6 +284,7 @@ impl MovementInputState {
                 .iter()
                 .any(|unit| unit.id == unit_id && unit.alive && unit.owner == PlayerId::Human)
         }) {
+            self.attack_targeting = false;
             self.active_unit = None;
             self.drag = None;
             self.preview = None;

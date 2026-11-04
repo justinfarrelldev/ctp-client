@@ -63,6 +63,15 @@ pub(super) fn map_click(
         super::combat::release(state, ui, movement, point, authority);
         return;
     }
+    /* Released ctp2_source/ctp2_code/ui/interface/controlpanelwindow.cpp::
+     * ControlPanelWindow::BeginOrderDelivery keeps ORDER_ATTACK pending
+     * for target selection (Orders.txt::AttackPosition), not a plain move order.
+     * An empty/unquoted target cannot silently become movement or a war action.
+     */
+    if movement.attack_targeting() {
+        "Choose a visible adjacent enemy army; this is not a movement order".clone_into(&mut ui.status_text);
+        return;
+    }
     if let Some((unit_id, path)) = movement.finish_preview_order_to(state, point) {
         apply_finalized_move_path(state, movement, authority, unit_id, &path);
     }

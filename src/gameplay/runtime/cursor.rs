@@ -159,6 +159,7 @@ pub(super) fn cursor_for_frame(
             CursorKind::NoMove
         };
     }
+    if input.attack_targeting() { return CursorKind::NoMove; }
     if !input.planned_bad_path().is_empty() {
         return CursorKind::NoMove;
     }
