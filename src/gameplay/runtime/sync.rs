@@ -116,7 +116,9 @@ pub(super) fn apply(
             movement.retain_selectable(state);
         }
         Outcome::Receipt(snapshot) => {
-            if snapshot.revision >= authority.session.revision() {
+            if snapshot.revision >= authority.session.revision()
+                && !receipt_already_displayed(authority, state, &snapshot)
+            {
                 let before = state.clone();
                 replace_state_from_projection(authority, state, &snapshot);
                 authority.session.apply_projection(*snapshot);
@@ -157,4 +159,26 @@ pub(super) fn apply(
         }
     }
     log::debug!("Gameplay UI reconciliation client_reconcile_ms={} revision={}",started.elapsed().as_millis(),authority.session.revision());
+}
+
+/// An exact own acknowledgement is delivery, not a second world transition.
+fn receipt_already_displayed(
+    authority: &RuntimeAuthority,
+    state: &GameState,
+    snapshot: &crate::gameplay::server::ServerProjection,
+) -> bool {
+    /* Released ui/interface/EndTurnButton.cpp::EndTurnButtonActionCallback queues
+     * one director action; ui/aui_ctp2/SelItem.cpp::NextUnmovedUnit owns actual
+     * selection transitions. HTTP acknowledgements have no retail UI control or
+     * LDL counterpart: this server integration must not repeat those transitions
+     * when streamed facts already reached the display. No visual rules change.
+     * Compare both complete admitted projections, including private interface
+     * metadata, rather than treating a revision as proof of identical content.
+     * Explicit recovery always reconstructs even identical authority, repairing
+     * any local discrepancy. Own-receipt acknowledgement remains outside this
+     * predicate; a background snapshot still cannot release Pending.
+     */
+    state.network != NetworkStatus::Resynchronizing
+        && authority.session.projection.as_ref() == Some(snapshot)
+        && state.viewer.as_ref() == Some(snapshot)
 }
