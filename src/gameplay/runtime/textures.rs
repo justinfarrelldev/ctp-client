@@ -274,6 +274,15 @@ impl<'texture> GameplayTextures<'texture> {
         point: MapPoint,
     ) -> Result<Option<&Texture<'texture>>, GameplayError> {
         if let Some(viewer)=state.viewer.as_ref(){self.observed.update(viewer);}
+        self.prepared_terrain_texture(state, point)
+    }
+
+    /// Frame-only entry after exact observation dependencies were prepared once.
+    pub(super) fn prepared_terrain_texture(
+        &mut self,
+        state: &GameState,
+        point: MapPoint,
+    ) -> Result<Option<&Texture<'texture>>, GameplayError> {
         let (Some(tiles), Some(creator)) = (self.tiles.as_ref(), self.creator) else {
             return Ok(None);
         };

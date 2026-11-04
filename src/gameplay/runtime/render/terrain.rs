@@ -24,6 +24,11 @@ pub(super) fn draw_map(
     view: &Camera,
     input: &MovementInputState,
 ) -> Result<(), GameplayError> {
+    // This borrowed frame cannot change during drawing. Validate exact source
+    // index dependencies once here, never repeatedly for every visible cell.
+    if let Some(viewer) = state.viewer.as_ref() {
+        textures.observe_tiles(viewer);
+    }
     // Painter order follows screen depth, not map row-major storage. Terrain
     // hats can overhang their neighbors and must never be erased by a back row.
     /* Released TiledMap::CalculateWrap/CalculateHatWrap (gfx/tilesys/tiledmap.cpp)
@@ -69,7 +74,7 @@ pub(super) fn draw_map(
             )?;
             continue;
         }
-        if let Some(texture) = textures.terrain_texture(state, point)? {
+        if let Some(texture) = textures.prepared_terrain_texture(state, point)? {
             // Cached fog variants reproduce the source 16/32 packed-channel
             // blend while preserving diamond/hat alpha. Never shade a tile's
             // whole bounding rectangle or mutate a shared texture's tint.
@@ -80,7 +85,7 @@ pub(super) fn draw_map(
         if state.filters.grid {
             draw_tile_diamond(canvas, camera, screen_x, screen_y, Color::RGB(20, 20, 20))?;
         }
-        super::observations::draw(canvas, textures, state, camera, point)?;
+        super::observations::draw_prepared(canvas, textures, state, camera, point)?;
     }
     for instance in view.copies() {
         draw_goods(canvas, textures, state, &instance)?;

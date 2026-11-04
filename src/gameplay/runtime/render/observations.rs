@@ -8,8 +8,23 @@ use sdl2::{
     video::Window,
 };
 
-/// Draws only server-observed construction, ruins and permitted boundary edges.
+/// Direct-cell test entry prepares its own viewer; live map frames prepare once.
+#[cfg(test)]
 pub(super) fn draw(
+    canvas: &mut Canvas<Window>,
+    textures: &mut GameplayTextures<'_>,
+    state: &GameState,
+    camera: &Camera,
+    point: MapPoint,
+) -> Result<(), GameplayError> {
+    if let Some(viewer) = state.viewer.as_ref() {
+        textures.observe_tiles(viewer);
+    }
+    draw_prepared(canvas, textures, state, camera, point)
+}
+
+/// Draws one cell after the caller prepared this immutable frame's actual viewer.
+pub(super) fn draw_prepared(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
@@ -38,7 +53,6 @@ pub(super) fn draw(
         )?;
     }
     if let Some(viewer) = state.viewer.as_ref() {
-        textures.observe_tiles(viewer);
         if let Some(source) = textures.observed_tile(viewer, point) {
             if let Some(overlays) = source.facts["overlays"].as_array() {
                 for observed in overlays {

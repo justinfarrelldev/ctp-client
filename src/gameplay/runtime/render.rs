@@ -280,6 +280,9 @@ mod player_color_tests;
 /// Repaired server national territory, city influence and palette identity.
 #[cfg(test)]
 mod border_tests;
+/// Actual-frame observation preparation counts with no assets/services/file effects.
+#[cfg(test)]
+mod observation_work_tests;
 /// Source solid/dashed borders from authoritative observed assignments.
 mod borders;
 /// Standalone source information controls paint without a game state.
