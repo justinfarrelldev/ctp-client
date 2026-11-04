@@ -1,7 +1,7 @@
 //! Gameplay bootstrap and live SDL presentation loop, separate from input policy.
 
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sdl2::EventPump;
 use sdl2::event::Event;
@@ -247,6 +247,7 @@ pub(super) fn run_sdl_game_on_canvas(
     let mut outcome = None;
     let mut rendered_frames = 0_u32;
     while outcome.is_none() {
+        let frame_started = Instant::now();
         let mut capture_requested = false;
         for window_event in event_pump.poll_iter() {
             let Some(event) = super::viewport::map_event(canvas, &window_event)? else {
@@ -321,9 +322,25 @@ pub(super) fn run_sdl_game_on_canvas(
         if frame_limit.is_some_and(|limit| rendered_frames >= limit) {
             outcome = Some(GameplayOutcome::Closed);
         }
-        thread::sleep(FRAME_DELAY);
+        pace_frame(frame_started.elapsed(), thread::sleep);
     }
     Ok(outcome.unwrap_or(GameplayOutcome::Closed))
+}
+
+/// Keeps the existing minimum frame period without adding work/present time twice.
+fn pace_frame(elapsed: Duration, sleep: impl FnOnce(Duration)) {
+    /* Released ctp/civapp.cpp::CivApp::Process passes target/used milliseconds
+     * through ProcessNet/ProcessUI/ProcessRobot; its background Sleep(50) is not
+     * an unconditional foreground post-render delay. This SDL integration keeps
+     * our existing 16ms minimum period, not retail's 30ms work timeslice. Charge
+     * all frame work, including blocking present/vsync, before requesting only
+     * the remainder. No LDL/control/scaling or command timing policy changes;
+     * ActorAnimations::begin_frame remains anchored after network reconciliation.
+     */
+    let remaining = FRAME_DELAY.saturating_sub(elapsed);
+    if !remaining.is_zero() {
+        sleep(remaining);
+    }
 }
 
 /// Keeps pointer descriptors bound to the exact sampled scene submitted to SDL.

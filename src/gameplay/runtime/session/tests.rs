@@ -5,6 +5,26 @@ use crate::gameplay::runtime::test_support::with_canvas;
 use crate::{config::ctp2_options::{Ctp2GraphicsOptions,Ctp2Toggle},gameplay::{SinglePlayerLaunchConfig,server::ServerConfig}};
 use std::path::PathBuf;
 
+/// Fake elapsed times and an injected wait verify the actual loop's pacing seam.
+#[test]
+fn frame_pacing_charges_render_and_present_time_to_the_budget() {
+    use std::time::Duration;
+
+    for (elapsed, expected) in [
+        (Duration::ZERO, Some(Duration::from_millis(16))),
+        (Duration::from_millis(5), Some(Duration::from_millis(11))),
+        (Duration::from_micros(15_999), Some(Duration::from_micros(1))),
+        (Duration::from_millis(16), None),
+        (Duration::from_micros(16_001), None),
+        (Duration::from_millis(33), None),
+        (Duration::MAX, None),
+    ] {
+        let mut requested_wait = None;
+        super::pace_frame(elapsed, |duration| requested_wait = Some(duration));
+        assert_eq!(requested_wait, expected, "elapsed {elapsed:?} must consume the frame budget, not add another full delay");
+    }
+}
+
 #[test]
 fn nation_borders_actual_bootstrap_respects_shell_political_and_influence_switches() {
     let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),setup:crate::gameplay::setup::GameSetup {empire_count:2_u8,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {political_borders:Ctp2Toggle::new(false),city_influence:Ctp2Toggle::new(false),..Ctp2GraphicsOptions::default()}};
