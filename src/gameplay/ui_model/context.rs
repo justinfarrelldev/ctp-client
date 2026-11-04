@@ -20,6 +20,8 @@ pub enum ContextIntent {
     Army(UnitId),
     /// Activate movement for the clicked unit, not another selected unit.
     Move(UnitId),
+    /// Select an enemy map cell with this exact army, never a defender member.
+    Attack(UnitId),
     /// Parameterized currently authorized city operation.
     Command(Box<super::management::ManagerCommand>),
     /// Explicit input/target confirmation, without dispatch on menu open.
@@ -267,16 +269,15 @@ fn unit_rows(state: &GameState, unit: &Unit) -> Vec<ContextRow> {
         });
     }
     if unit.kind != UnitKind::Settler {
-        /* Released ArmyData.cpp::VerifyAttack and script.slc attack alerts apply
-         * after an explicit target choice. Exact army identity, not the first
-         * foreign unit or a locally inferred battle, supplies this chooser.
+        /* Released ctp2_source/ctp2_code/ui/interface/controlpanelwindow.cpp::
+         * BuildUnitList/BeginOrderDelivery -> OrderDeliveryUpdate selects a map
+         * cell for Orders.txt::ORDER_ATTACK (AttackPosition/CanAttack). Its
+         * original context order is not a defender dropdown. ArmyData.cpp::
+         * MoveIntoForeigner -> armyevent.cpp::BattleEvent gathers the cell;
+         * VerifyAttack/SLIC alerts ask about treaties only after that choice.
+         * Existing context menu geometry/fonts/scaling remain unchanged.
          */
-        let dialog = state.viewer.as_ref().and_then(|viewer| {
-            let source = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit.id)?;
-            let army = source.facts["army_id"].as_str()?;
-            super::operations::OperationDialog::actions(state, "Attack", viewer.interface.legal_actions.iter().filter(|action| action.route == "combat" && action.entity_id == army).cloned())
-        });
-        rows.push(ContextRow { label: "Attack", intent: dialog.map_or(ContextIntent::Unavailable("No legal attack target for this army"), |dialog| ContextIntent::Dialog(Box::new(dialog))) });
+        rows.push(ContextRow { label: "Attack", intent: if super::combat::can_target(state, unit.id) { ContextIntent::Attack(unit.id) } else { ContextIntent::Unavailable("No current server attack authority for this unit") } });
     }
     for (label, route) in [
         ("Fortify", "fortify"),
@@ -377,7 +378,12 @@ fn target_row(state: &GameState, id: UnitId) -> Option<ContextRow> {
             .interface
             .legal_actions
             .iter()
-            .filter(|action| action.entity_id == source.id)
+            /* Released controlpanelwindow.cpp::BuildUnitList/BeginOrderDelivery
+             * selects a cell for ORDER_ATTACK, never a defender from this generic
+             * client-only chooser (no retail LDL counterpart). Unit/army IDs may
+             * alias; combat must not leak back into Orders and Targets that way.
+             */
+            .filter(|action| action.entity_id == source.id && action.route != "combat")
             .cloned(),
     )?;
     Some(ContextRow {

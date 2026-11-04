@@ -320,16 +320,11 @@ fn combat_context_and_order_button_use_same_prewar_guard() {
                 &mut harness.movement,
                 Some(&mut harness.authority),
             );
-            assert!(
-                operation_input::consume(
-                    &key(Keycode::RETURN),
-                    &mut harness.state,
-                    &mut harness.ui,
-                    Some(&mut harness.authority)
-                ),
-                "choose exact target"
-            );
         }
+        assert!(harness.ui.operation.is_none() && harness.movement.attack_targeting(), "both orders select a map cell without defender dialogs");
+        let camera = Camera::centered_on_selected(&harness.state);
+        let (x, y) = camera.tile_click_center_to_screen(MapPoint::new(5, 4));
+        crate::gameplay::runtime::selection::map_click(&mut harness.state, &mut harness.ui, &camera, &mut harness.movement, x, y, Some(&mut harness.authority));
         assert!(
             harness
                 .ui

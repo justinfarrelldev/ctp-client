@@ -56,6 +56,7 @@ pub(super) fn apply_context_intent(
                 );
             }
         }
+        ContextIntent::Attack(id) => super::combat::begin_targeting(state, ui, movement, id),
         ContextIntent::Move(id) => {
             if state.select_unit(id) {
                 if let Some(point) = state.selected_unit().map(|unit| unit.position) {

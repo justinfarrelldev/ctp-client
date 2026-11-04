@@ -3,65 +3,68 @@ use super::management::ManagerCommand;
 use crate::gameplay::server::interface::LegalAction;
 use crate::gameplay::model::{GameState, MapPoint, UnitId};
 
-/// Exact current command body, shared by validation and immutable dialog choices.
+/// Exact received battle body, shared by cell validation and immutable enqueue.
 fn command(state: &GameState, action: &LegalAction) -> Option<ManagerCommand> {
     let command = ManagerCommand { revision: state.viewer.as_ref()?.revision, route: action.route.clone(), payload: action.payload.clone() };
     command.valid_for(state).then_some(command)
 }
 
-/* Released ctp2_source/ctp2_code/gs/gameobj/Player.cpp::CreateUnit ->
- * InsertUnitReference creates GetNewArmy/GEV_AddUnitToArmy for a bare unit.
- * Legacy server games can instead expose an independent unit. visibility.go::
- * unitActions/projectedIndependentUnit advertises its exact army-create body;
- * engine/units.go::createArmy owns creation. Offer that explicit prerequisite,
- * never synthesize its ID or treat enqueue as an assigned army/combat quote.
+/* Released ctp2_source/ctp2_code/ui/interface/UnitControlPanel.cpp::
+ * UpdateOrderButtons/GiveOrder -> controlpanelwindow.cpp::BeginOrderDelivery
+ * enters ORDER_PENDING, choosing a MAP CELL for Orders.txt::ORDER_ATTACK
+ * (CanAttack/AttackPosition, slot1/upsi27). Context and toolbar share this gate;
+ * received capability/input or an exact current quote permits targeting, not
+ * execution. Player.cpp::InsertUnitReference assigns the retail singleton;
+ * Attack must not add an army-setup wizard to compensate for legacy server state.
+ * Existing controlpanel.ldl::UnitOrderButtonGrid.Order1 geometry/art is retained.
  */
-/// Received singleton preparation for this capable independent own unit only.
+/// Whether this exact own unit may enter pending cell targeting, without a dialog.
 #[must_use]
-pub fn formation(state: &GameState, unit: UnitId) -> Option<LegalAction> {
-    let local = state.units.iter().find(|local| local.id == unit)?;
-    let viewer = state.viewer.as_ref()?;
-    let source = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit)?;
-    if !local.alive || local.owner != crate::gameplay::model::PlayerId::Human
-        || source.facts["army_id"].as_str().is_some_and(|army| !army.is_empty())
-        || source.facts["attack"].as_i64().is_none_or(|attack| attack <= 0_i64)
-        || source.facts["transport_id"].as_str().is_some_and(|transport| !transport.is_empty()) { return None; }
-    let mut candidates = viewer.interface.legal_actions.iter().filter(|action| {
-        action.route == "army-create" && action.entity_id == source.id && action.http_supported()
-            && action.payload["army_id"].as_str().is_some_and(|army| !army.is_empty())
-            && action.payload["unit_ids"].as_array().is_some_and(|ids| ids.len() == 1_usize && ids[0].as_str() == Some(source.id.as_str()))
-            && command(state, action).is_some()
-    });
-    let action = candidates.next()?;
-    (!candidates.any(|other| other.payload != action.payload)).then(|| action.clone())
+pub fn can_target(state: &GameState, unit: UnitId) -> bool {
+    if state.network != crate::gameplay::model::NetworkStatus::Ready { return false; }
+    if !state.units.iter().any(|local| local.id == unit && local.alive && local.owner == crate::gameplay::model::PlayerId::Human) { return false; }
+    let Some(viewer) = state.viewer.as_ref() else { return false; };
+    let Some(source) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return false; };
+    let Some(army) = source.facts["army_id"].as_str().filter(|army| !army.is_empty()) else { return false; };
+    if source.facts["transport_id"].as_str().is_some_and(|transport| !transport.is_empty()) { return false; }
+    viewer.interface.legal_actions.iter().any(|action| action.route == "combat" && action.entity_id == army && command(state, action).is_some())
+        || (source.facts["attack"].as_i64().is_some_and(|attack| attack > 0_i64)
+            && viewer.interface.action_intents.iter().chain(&viewer.interface.legal_actions).any(|action| {
+                matches!(action.route.as_str(), "move" | "set-movement-order") && action.entity_id == source.id && action.http_supported()
+            }))
 }
 
-/* Released ArmyData.cpp::MoveIntoForeigner -> World::GetArmy collects the CELL
+/// Visible-only safeguard: different/unknown cell armies cannot authorize a pair battle.
+fn cell_army<'projection>(viewer: &'projection crate::gameplay::server::ServerProjection, owner: &str, tile: &str) -> Option<&'projection str> {
+    let mut defenders = viewer.units.iter().filter(|defender| defender.tile_id == tile && defender.owner_id != owner && defender.facts["transport_id"].as_str().is_none_or(str::is_empty));
+    let army = defenders.next()?.facts["army_id"].as_str().filter(|army| !army.is_empty())?;
+    (!defenders.any(|defender| defender.facts["army_id"].as_str() != Some(army))).then_some(army)
+}
+
+/* Released ctp2_source/ctp2_code/gs/gameobj/ArmyData.cpp::MoveIntoForeigner -> World::GetArmy collects the CELL
  * defenders; VerifyAttack owns treaty approval. Current server combatActions/
  * prepareArmyCombatTarget authorize individual army pairs, not a cell battle.
- * Distinct received defenders therefore require explicit choice, not NoMove or
- * a first-army guess. This adaptation does NOT certify retail full-garrison
- * resolution/capture. Identical member quotes coalesce; conflicting bodies
- * fail closed. Only fresh observed foreign occupants authorize these choices.
+ * gs/gameobj/armyevent.cpp::BattleEvent -> ArmyData::Fight -> combatevent.cpp::
+ * StartCombatEvent -> CTP2Combat.cpp::CTP2Combat fills/sorts the CELL defenders;
+ * no player chooses a defender army. Until the server supports that contract,
+ * reject known multi-army cells, even if only one pair quote is advertised.
+ * Never infer hidden defenders, pick the first/strongest army, or chain battles.
+ * One observed army can use the exact current pair quote; identical member
+ * quotes coalesce. This visible-only guard is NOT full retail/hidden-cell parity.
  */
-/// Deduplicated received defender choices, or one explicit formation prerequisite.
+/// At most one deduplicated battle for the selected observed cell, never choices.
 #[must_use]
 pub fn actions(state: &GameState, unit: UnitId, point: MapPoint) -> Vec<LegalAction> {
     let Some(viewer) = state.viewer.as_ref() else { return Vec::new(); };
     let Some(attacker) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return Vec::new(); };
     let Some(tile) = viewer.tiles.iter().find(|tile| tile.x == point.x && tile.y == point.y && !tile.stale) else { return Vec::new(); };
     let target_tile_id = tile.id.as_str();
-    if let Some(action) = formation(state, unit) {
-        let adjacent = crate::gameplay::model::topology::Topology::from_state(state).is_some_and(|topology| {
-            state.units.iter().find(|source| source.id == unit).is_some_and(|source| topology.distance(source.position, point) == 1_u16)
-        });
-        return if adjacent && viewer.units.iter().any(|defender| defender.tile_id == target_tile_id && defender.owner_id != attacker.owner_id) { vec![action] } else { Vec::new() };
-    }
+    let Some(defending) = cell_army(viewer, &attacker.owner_id, target_tile_id) else { return Vec::new(); };
     let Some(army) = attacker.facts["army_id"].as_str().filter(|army| !army.is_empty()) else { return Vec::new(); };
     let mut result: Vec<LegalAction> = Vec::new();
     for action in viewer.interface.legal_actions.iter().filter(|action| {
         action.route == "combat" && action.entity_id == army && action.http_supported()
-            && viewer.units.iter().any(|defender| defender.tile_id == target_tile_id && defender.owner_id != attacker.owner_id && defender.facts["army_id"].as_str() == Some(action.target_id.as_str()))
+            && action.target_id == defending
     }) {
         if action.payload["attacker_army_id"].as_str() != Some(army)
             || action.payload["defender_army_id"].as_str() != Some(action.target_id.as_str())
@@ -73,12 +76,33 @@ pub fn actions(state: &GameState, unit: UnitId, point: MapPoint) -> Vec<LegalAct
     result
 }
 
-/// Resolves a unique battle only; preparation/multiple armies require a chooser.
+/// Resolves an exact cell attack only; multiple armies require server cell combat.
 #[must_use]
 pub fn target(state: &GameState, unit: UnitId, point: MapPoint) -> Option<ManagerCommand> {
     let candidates = actions(state, unit, point);
     let action = candidates.first().filter(|action| candidates.len() == 1_usize && action.route == "combat")?;
     command(state, action)
+}
+
+/* Released gs/gameobj/Player.cpp::InsertUnitReference assigns each singleton;
+ * combatevent.cpp::StartCombatEvent collects the cell. Current server combat.go::
+ * prepareArmyCombatTarget instead requires an existing attacker/defender pair.
+ * These client-specific diagnostic strings have no retail LDL/string counterpart:
+ * expose that contract gap, never describe the city as inherently illegal or
+ * invent a defender/formation dialog to make a partial battle look supported.
+ */
+/// Explains missing server support without offering a non-retail workaround.
+#[must_use]
+pub fn unavailable_reason(state: &GameState, unit: UnitId, point: MapPoint) -> &'static str {
+    let Some(viewer) = state.viewer.as_ref() else { return "No current server attack for this cell"; };
+    let Some(source) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return "No current server attack for this cell"; };
+    if source.facts["army_id"].as_str().is_none_or(str::is_empty) { return "Cannot attack: server has not assigned this unit an army"; }
+    if let Some(tile) = viewer.tiles.iter().find(|tile| tile.x == point.x && tile.y == point.y && !tile.stale) {
+        if cell_army(viewer, &source.owner_id, &tile.id).is_none() {
+            return "Cannot attack: server whole-cell combat support is required for this stack";
+        }
+    }
+    "No current server attack for this cell"
 }
 
 /// Missing diplomatic knowledge is never permission to skip approval.

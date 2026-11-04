@@ -195,8 +195,7 @@ pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<Gam
              * source slot/art; army-level combatActions supply exact targets.
              */
             1 if !settler => {
-                let quoted = !candidate_orders(state, "combat").is_empty();
-                ("Attack", if quoted { ControlIntent::SelectedOrder("combat") } else { ControlIntent::ActivateAttack }, quoted || can_pick_attack_target(state))
+                ("Attack", ControlIntent::ActivateAttack, can_pick_attack_target(state))
             },
             2 if !settler => (
                 "Fortify",
@@ -282,25 +281,15 @@ fn candidate_orders<'state>(state: &'state GameState, route: &str) -> Vec<&'stat
  * slot1/upsi27). Installed controlpanel.ldl::ControlPanelWindow.UnitTab.TabPanel.
  * UnitOrderButtonGrid.Order1 retains its original geometry and art.
  * A combat quote authorizes EXECUTION, not entering target selection. Use only
- * received own attack capability + army + current advertised movement intent
- * for the picker. A legacy independent unit can instead enter explicit received
- * army-create preparation (Player.cpp::InsertUnitReference normally creates its
- * army in retail). Never infer stats from names or create a local target/army/
- * war. The existing quote chooser remains available when populated.
+ * received own attack capability + army + current advertised movement intent,
+ * or an exact current army quote, for the picker. Both origins select a map
+ * cell, NEVER a defender or army-setup dialog. Player.cpp::InsertUnitReference
+ * assigns retail singletons; missing legacy server assignment remains explicit
+ * instead of introducing a non-retail Attack wizard.
  */
 /// A capable own unit with current army authority/preparation can pick a target.
 fn can_pick_attack_target(state: &GameState) -> bool {
-    if state.network != crate::gameplay::model::NetworkStatus::Ready { return false; }
-    let Some(unit)=state.selected_unit().filter(|unit| unit.alive && unit.owner == crate::gameplay::model::PlayerId::Human) else { return false; };
-    let Some(viewer)=state.viewer.as_ref() else { return false; };
-    let Some(source)=viewer.units.iter().find(|source| crate::gameplay::model::UnitId::from_server_id(&source.id)==unit.id) else { return false; };
-    source.facts["attack"].as_i64().is_some_and(|attack| attack>0_i64)
-        && source.facts["transport_id"].as_str().is_none_or(str::is_empty)
-        && (crate::gameplay::ui_model::combat::formation(state, unit.id).is_some()
-            || (source.facts["army_id"].as_str().is_some_and(|army| !army.is_empty())
-                && viewer.interface.action_intents.iter().chain(&viewer.interface.legal_actions).any(|action| {
-                    matches!(action.route.as_str(), "move"|"set-movement-order") && action.entity_id==source.id && action.http_supported()
-                })))
+    state.selected_unit().is_some_and(|unit| crate::gameplay::ui_model::combat::can_target(state, unit.id))
 }
 
 /// Resolves a semantic interaction by accessible label, with no coordinate clicking.
@@ -357,14 +346,9 @@ pub(super) fn apply_intent(
                 movement.cancel_drag();
             }
         }
-        ControlIntent::ActivateAttack => {
-            if can_pick_attack_target(state) {
-                if let Some(position)=state.selected_unit().map(|unit|unit.position) {
-                    super::begin_or_activate_unit_drag(state,movement,position);
-                    movement.cancel_drag();
-                    movement.target_attack();
-                    "Choose a visible adjacent enemy army; combat requires a server-advertised target".clone_into(&mut ui.status_text);
-                }
+        ControlIntent::ActivateAttack | ControlIntent::SelectedOrder("combat") => {
+            if let Some(unit) = state.selected_unit().map(|selected| selected.id) {
+                super::combat::begin_targeting(state, ui, movement, unit);
             }
         }
         ControlIntent::NextUnit => {
