@@ -77,7 +77,9 @@ fn draw_map_info(
             .tile(*point)
             .is_some_and(|tile| tile.fog != FogState::Hidden)
     }) {
-        let rect = Rect::new(127, 213, 546, 173);
+        let offset=crate::gameplay::display::centered(crate::gameplay::ui_model::MenuRect {x:0_i32,y:0_i32,width:0_u32,height:0_u32});
+        let (dx,dy)=(offset.x,offset.y);
+        let rect = Rect::new(127_i32.saturating_add(dx), 213_i32.saturating_add(dy), 546, 173);
         draw_gold_frame(canvas, textures, rect)?;
         let source = state.viewer.as_ref().and_then(|viewer| {
             viewer
@@ -97,7 +99,7 @@ fn draw_map_info(
             canvas,
             font,
             &title,
-            Rect::new(147, 233, 506, 20),
+            Rect::new(147_i32.saturating_add(dx), 233_i32.saturating_add(dy), 506, 20),
             Color::RGB(90, 70, 60),
             false,
         )?;
@@ -107,18 +109,18 @@ fn draw_map_info(
             ("Movement Cost:", "cost", 152_i32, 323_i32),
             ("Commerce:", "gold", 497_i32, 283_i32),
         ] {
-            draw_text(canvas, font, label, x, y, Color::RGB(50, 50, 50))?;
+            draw_text(canvas, font, label, x.saturating_add(dx), y.saturating_add(dy), Color::RGB(50, 50, 50))?;
             let value = crate::gameplay::ui_model::observed::tile_value(source, field);
             draw_text(
                 canvas,
                 font,
                 &value,
-                x.saturating_add(if x < 400 { 105 } else { 80 }),
-                y,
+                x.saturating_add(if x < 400 { 105 } else { 80 }).saturating_add(dx),
+                y.saturating_add(dy),
                 Color::RGB(50, 50, 50),
             )?;
         }
-        draw_text(canvas, font, "Goods:", 497, 303, Color::RGB(50, 50, 50))?;
+        draw_text(canvas, font, "Goods:", 497_i32.saturating_add(dx), 303_i32.saturating_add(dy), Color::RGB(50, 50, 50))?;
         let goods = state
             .tile(point)
             .and_then(|tile| tile.good_id.as_deref())
@@ -127,17 +129,17 @@ fn draw_map_info(
             canvas,
             font,
             ui.management.book.label(goods),
-            567,
-            303,
+            567_i32.saturating_add(dx),
+            303_i32.saturating_add(dy),
             Color::RGB(50, 50, 50),
         )?;
         canvas.set_draw_color(Color::RGB(0, 0, 0));
         canvas
-            .fill_rect(Rect::new(318, 273, 159, 80))
+            .fill_rect(Rect::new(318_i32.saturating_add(dx), 273_i32.saturating_add(dy), 159, 80))
             .map_err(runtime_error)?;
         if let Some(texture) = textures.terrain_texture(state, point)? {
             canvas
-                .copy(texture, None, Rect::new(350, 277, 94, 72))
+                .copy(texture, None, Rect::new(350_i32.saturating_add(dx), 277_i32.saturating_add(dy), 94, 72))
                 .map_err(runtime_error)?;
         }
         let close = map_info_close_rect();

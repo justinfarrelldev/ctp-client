@@ -86,16 +86,17 @@ pub(super) fn track_pointer(
 /// Returns the original edge cursor, with vertical edges taking corner priority.
 pub(super) fn edge_direction(pointer: Option<(i32, i32)>) -> Option<CursorKind> {
     let (x, y) = pointer?;
-    if !(0_i32..800_i32).contains(&x) || !(0_i32..600_i32).contains(&y) {
+    let (width,height)=crate::gameplay::display::signed();
+    if !(0_i32..width).contains(&x) || !(0_i32..height).contains(&y) {
         return None;
     }
     if y <= 2 {
         Some(CursorKind::ScrollUp)
-    } else if y >= 598 {
+    } else if y >= height.saturating_sub(2_i32) {
         Some(CursorKind::ScrollDown)
     } else if x < 4 {
         Some(CursorKind::ScrollLeft)
-    } else if x > 796 {
+    } else if x > width.saturating_sub(4_i32) {
         Some(CursorKind::ScrollRight)
     } else {
         None

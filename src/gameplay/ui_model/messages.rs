@@ -92,15 +92,15 @@ impl MessageLog {
             .saturating_add_signed(isize::try_from(delta).unwrap_or(0))
             .min(self.items.len().saturating_sub(5));
     }
+    /* Released ControlPanelWindow::AdjustToScreen moves the complete
+     * controlpanel.ldl::ControlTabPanel.MessageTab and its MessagePanelListItem
+     * children. Preserve current native row sizes and translate list/hit rows
+     * with that parent, never stretch text or change notification identities.
+     */
     /// Source lower-panel list at native `ControlTabPanel` coordinates.
     #[must_use]
-    pub const fn list() -> MenuRect {
-        MenuRect {
-            x: 397,
-            y: 466,
-            width: 318,
-            height: 107,
-        }
+    pub fn list() -> MenuRect {
+        crate::gameplay::display::anchored(MenuRect { x:397, y:466, width:318, height:107 })
     }
     /// Exactly five complete 20-pixel rows, with no coordinate-dependent semantics.
     #[must_use]
@@ -109,7 +109,7 @@ impl MessageLog {
         if index < self.start || index >= self.start.saturating_add(5) {
             return None;
         }
-        Some(MenuRect {
+        Some(crate::gameplay::display::anchored(MenuRect {
             x: 399,
             y: 467_i32.saturating_add(
                 i32::try_from(index.saturating_sub(self.start))
@@ -118,8 +118,16 @@ impl MessageLog {
             ),
             width: 310,
             height: 20,
-        })
+        }))
     }
+    /* Released ui/interface/messagewindow.cpp::ShowWindow places ordinary
+     * StandardMessageWindow at x0 below the menu; messagemodal.cpp::
+     * messagemodal_CreateModalMessage uses fancy.ldl::ModalWindow (including
+     * its separate high-resolution placement). The existing client/reference
+     * ruin window380x185/top80/right55 is retained as the user's requested
+     * responsive adaptation, NOT claimed to be that retail high-res Move(0,228).
+     * Its close/eye controls derive from this same moved rectangle.
+     */
     /// Source `StandardMessageWindow` is 530x188; ruin modal follows the reference.
     #[must_use]
     pub fn window(&self) -> MenuRect {
@@ -128,7 +136,7 @@ impl MessageLog {
             .is_some_and(|notice| notice.kind == "ruin.explored")
         {
             MenuRect {
-                x: 365,
+                x: crate::gameplay::display::signed().0.saturating_sub(435_i32),
                 y: 80,
                 width: 380,
                 height: 185,

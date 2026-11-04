@@ -105,46 +105,33 @@ impl OperationDialog {
         self.confirmation.iter().find(|widget|widget.node.name=="TextField").map_or_else(Self::field,|widget|widget.rect)
     }
 
+    /* Released ctp2_Window::DoneInstantiatingThis and the original LDL
+     * NameTheCityPopup/MessageBoxDialog center native-sized popup controls.
+     * This existing generic server-authoritative form is a client extension;
+     * translate its complete reference geometry with the screen center, using
+     * the SAME rectangles for paint, keyboard, caret and accessible input.
+     * Source confirmations retain their separately cached original LDL widgets.
+     */
     /// Original `NameTheCityPopup` uses a 400-wide popup and a 200x20 text field.
     /// The footer extends that source geometry for explicit accessible confirmation.
     #[must_use]
-    pub const fn rect() -> MenuRect {
-        MenuRect {
-            x: 200,
-            y: 180,
-            width: 400,
-            height: 270,
-        }
+    pub fn rect() -> MenuRect {
+        crate::gameplay::display::centered(MenuRect {x:200,y:180,width:400,height:270})
     }
     /// Original 200x20 input, offset x100/y80 within the popup.
     #[must_use]
-    pub const fn field() -> MenuRect {
-        MenuRect {
-            x: 300,
-            y: 260,
-            width: 200,
-            height: 20,
-        }
+    pub fn field() -> MenuRect {
+        crate::gameplay::display::centered(MenuRect {x:300,y:260,width:200,height:20})
     }
     /// Source-sized explicit confirmation control.
     #[must_use]
-    pub const fn accept() -> MenuRect {
-        MenuRect {
-            x: 430,
-            y: 410,
-            width: 70,
-            height: 24,
-        }
+    pub fn accept() -> MenuRect {
+        crate::gameplay::display::centered(MenuRect {x:430,y:410,width:70,height:24})
     }
     /// Source-sized explicit cancellation control.
     #[must_use]
-    pub const fn cancel() -> MenuRect {
-        MenuRect {
-            x: 510,
-            y: 410,
-            width: 70,
-            height: 24,
-        }
+    pub fn cancel() -> MenuRect {
+        crate::gameplay::display::centered(MenuRect {x:510,y:410,width:70,height:24})
     }
     /// Creates a form only when its exact city currently has the matching route.
     #[must_use]
@@ -378,7 +365,7 @@ impl OperationDialog {
             return None;
         }
         self.choices.get(index)?;
-        Some(MenuRect {
+        Some(crate::gameplay::display::centered(MenuRect {
             x: 220,
             y: 225_i32.saturating_add(
                 i32::try_from(index.saturating_sub(self.start))
@@ -387,7 +374,7 @@ impl OperationDialog {
             ),
             width: 360,
             height: 20,
-        })
+        }))
     }
     /// Initializes presentation without reading any installation or live service.
     fn blank(title: &str, revision: i64) -> Self {

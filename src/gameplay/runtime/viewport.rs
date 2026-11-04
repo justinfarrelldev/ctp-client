@@ -1,4 +1,4 @@
-//! One integer transform for native-frame presentation and window mouse input.
+//! One full-window transform for native-sized gameplay and window mouse input.
 //!
 //! SDL's floating logical-event filter can truncate exact positions (450 became
 //! 449 at 1.2x). Keep SDL in physical coordinates and round once, explicitly.
@@ -6,11 +6,13 @@
 use crate::gameplay::{GameplayError, runtime_error};
 use sdl2::{event::Event, rect::Rect, render::Canvas, video::Window};
 
-/// Uniform native-frame rectangle; pillar/letterboxing never changes game layout.
+/// Full-window gameplay transform; high DPI does not enlarge logical UI controls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Viewport {
-    /// Drawable-pixel destination of the 800x600 frame.
+    /// Entire drawable output, with no gameplay pillar/letterboxing.
     destination: Rect,
+    /// Logical window extent, expanded uniformly only below the native minimum.
+    logical: (u32,u32),
     /// Window-coordinate dimensions, which may differ on high-DPI displays.
     window: (u32, u32),
     /// Renderer drawable-pixel dimensions.
@@ -18,44 +20,27 @@ struct Viewport {
 }
 
 impl Viewport {
-    /// Bounded integer 4:3 fit, with the same rectangle used in both directions.
+    /// Native window-point layout; small windows use a uniform minimum-size fallback.
     fn new(window: (u32, u32), output: (u32, u32)) -> Option<Self> {
         if window.0 == 0_u32 || window.1 == 0_u32 || output.0 == 0_u32 || output.1 == 0_u32 {
             return None;
         }
-        let (width, height) = if u64::from(output.0).saturating_mul(600_u64)
-            <= u64::from(output.1).saturating_mul(800_u64)
-        {
-            (
-                output.0,
-                u32::try_from(
-                    u64::from(output.0)
-                        .saturating_mul(600_u64)
-                        .div_euclid(800_u64),
-                )
-                .ok()?,
-            )
+        /* Released ctp2_MenuBar::InitCommon/ControlPanelWindow::AdjustToScreen
+         * use the actual screen extent, not a fitted 4:3 game image. This
+         * user-authorized gameplay-only change preserves native LDL dimensions;
+         * the menu's independent presentation fit is intentionally untouched.
+         * Below800x600, expand the logical surface proportionally so controls
+         * still fit, then map the WHOLE surface to the whole drawable output.
+         */
+        let logical = if window.0 >= 800_u32 && window.1 >= 600_u32 { window }
+        else if 800_u64.saturating_mul(u64::from(window.1)) >= 600_u64.saturating_mul(u64::from(window.0)) {
+            (800_u32,u32::try_from(u64::from(window.1).saturating_mul(800_u64).div_ceil(u64::from(window.0))).ok()?)
         } else {
-            (
-                u32::try_from(
-                    u64::from(output.1)
-                        .saturating_mul(800_u64)
-                        .div_euclid(600_u64),
-                )
-                .ok()?,
-                output.1,
-            )
+            (u32::try_from(u64::from(window.0).saturating_mul(600_u64).div_ceil(u64::from(window.1))).ok()?,600_u32)
         };
-        if width == 0_u32 || height == 0_u32 {
-            return None;
-        }
         Some(Self {
-            destination: Rect::new(
-                i32::try_from(output.0.saturating_sub(width).div_euclid(2_u32)).ok()?,
-                i32::try_from(output.1.saturating_sub(height).div_euclid(2_u32)).ok()?,
-                width,
-                height,
-            ),
+            destination: Rect::new(0_i32,0_i32,output.0,output.1),
+            logical,
             window,
             output,
         })
@@ -88,7 +73,7 @@ impl Viewport {
                 self.output.0,
                 self.destination.x(),
                 self.destination.width(),
-                800_i128,
+                i128::from(self.logical.0),
             )?,
             axis(
                 y,
@@ -96,7 +81,7 @@ impl Viewport {
                 self.output.1,
                 self.destination.y(),
                 self.destination.height(),
-                600_i128,
+                i128::from(self.logical.1),
             )?,
         ))
     }
@@ -110,6 +95,9 @@ fn current(canvas: &Canvas<Window>) -> Result<Viewport, GameplayError> {
     )
     .ok_or_else(|| runtime_error("gameplay viewport has no drawable area".to_owned()))
 }
+
+/// Logical extent shared by the SDL target, source controls and accessible input.
+pub(super) fn logical_size(canvas: &Canvas<Window>) -> Result<(u32,u32),GameplayError> { Ok(current(canvas)?.logical) }
 
 /// Destination shared with mouse translation; no screenshot-crop compensation.
 pub(super) fn destination(canvas: &Canvas<Window>) -> Result<Rect, GameplayError> {
@@ -184,13 +172,19 @@ pub(super) fn map_event(
 mod tests {
     use super::Viewport;
     #[test]
-    fn logical_pointer_fit_is_exact_for_letterboxing_native_and_high_dpi_outputs() {
+    fn gameplay_widescreen_fills_output_and_keeps_native_window_points_without_side_bars() {
+        let view = Viewport::new((1920_u32,1080_u32),(1920_u32,1080_u32)).expect("wide game");
+        assert_eq!(view.destination,sdl2::rect::Rect::new(0_i32,0_i32,1920_u32,1080_u32),"gameplay occupies entire window, unlike unchanged menu fit");
+        assert_eq!(view.point(1919_i32,1079_i32),Some((1919_i32,1079_i32)),"bottom-right UI and accessible geometry share real window coordinates");
+    }
+    #[test]
+    fn logical_pointer_fit_is_exact_for_full_window_native_and_high_dpi_outputs() {
         for (window, output, point, expected) in [
             (
                 (1280_u32, 720_u32),
                 (1280_u32, 720_u32),
                 (700_i32, 420_i32),
-                (450_i32, 350_i32),
+                (700_i32, 420_i32),
             ),
             (
                 (800_u32, 600_u32),
@@ -208,7 +202,7 @@ mod tests {
                 (800_u32, 1000_u32),
                 (800_u32, 1000_u32),
                 (400_i32, 500_i32),
-                (400_i32, 300_i32),
+                (400_i32, 500_i32),
             ),
         ] {
             let view = Viewport::new(window, output).expect("valid viewport");
@@ -220,14 +214,14 @@ mod tests {
         }
         let view = Viewport::new((1280_u32, 720_u32), (1280_u32, 720_u32)).expect("widescreen");
         assert_eq!(
-            view.point(159_i32, 300_i32),
-            None,
-            "left border does not order a unit"
+            view.point(0_i32, 300_i32),
+            Some((0_i32,300_i32)),
+            "left window edge is no longer an invented border"
         );
         assert_eq!(
-            view.point(1120_i32, 300_i32),
+            view.point(1280_i32, 300_i32),
             None,
-            "right border does not activate UI"
+            "outside actual window cannot activate UI"
         );
         assert!(
             Viewport::new((0_u32, 0_u32), (1280_u32, 720_u32)).is_none(),

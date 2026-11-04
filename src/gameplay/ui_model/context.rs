@@ -114,11 +114,11 @@ impl ContextView {
             rect: MenuRect {
                 x: x.clamp(
                     0,
-                    800_i32.saturating_sub(i32::try_from(width).unwrap_or(800)),
+                    crate::gameplay::display::signed().0.saturating_sub(i32::try_from(width).unwrap_or(800)),
                 ),
                 y: y.clamp(
                     24,
-                    600_i32
+                    crate::gameplay::display::signed().1
                         .saturating_sub(i32::try_from(height).unwrap_or(600))
                         .max(24),
                 ),

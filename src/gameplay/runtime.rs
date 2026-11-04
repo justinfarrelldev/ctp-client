@@ -236,6 +236,10 @@ fn prepare_pointer_event(event: &Event, state: &GameState, ui: &mut InGameUiMode
 mod sound_input;
 /// Bounded server-authoritative production append intent sequencing.
 mod production_input;
+/// Full-window gameplay resize/input geometry; main menu remains independent.
+mod responsive;
+#[cfg(test)]
+mod responsive_tests;
 use sound_input::handle_event;
 
 /// Handles one SDL event after capturing presentation sound context.

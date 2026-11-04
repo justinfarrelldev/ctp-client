@@ -16,6 +16,8 @@ use crate::config::GameInstallation;
 
 /// Original-asset loading and sprite parsing helpers.
 pub mod assets;
+/// Gameplay-only native extent; independent of the unchanged main-menu viewport.
+pub(in crate::gameplay) mod display;
 /// Gameplay sound-effect manifest and runtime identifiers.
 pub mod audio;
 /// Testable single-player game-state model.

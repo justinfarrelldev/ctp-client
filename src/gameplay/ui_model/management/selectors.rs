@@ -364,7 +364,7 @@ pub(super) fn popup(
         format!("{path}.window"),
         MenuRect {
             x: owner.rect.x,
-            y: y.min(600_i32.saturating_sub(i32::try_from(height).ok()?))
+            y: y.min(crate::gameplay::display::signed().1.saturating_sub(i32::try_from(height).ok()?))
                 .max(0_i32),
             width,
             height,

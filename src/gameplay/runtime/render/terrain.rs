@@ -12,7 +12,7 @@ use crate::gameplay::assets::tile::{TILE_PIXEL_HEADROOM, TILE_PIXEL_HEIGHT, TILE
 use crate::gameplay::model::{FogState, GameState, TerrainKind};
 use crate::gameplay::runtime::textures::GameplayTextures;
 use crate::gameplay::runtime::{
-    Camera, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, MovementInputState,
+    Camera, MovementInputState,
 };
 use crate::gameplay::{GameplayError, runtime_error};
 
@@ -48,8 +48,8 @@ pub(super) fn draw_map(
             camera.tile_width(),
             camera.tile_height(),
         );
-        if target.x() >= i32::try_from(DEFAULT_WINDOW_WIDTH).map_or(800_i32, |value| value)
-            || target.y() >= i32::try_from(DEFAULT_WINDOW_HEIGHT).map_or(600_i32, |value| value)
+        if target.x() >= crate::gameplay::display::signed().0
+            || target.y() >= crate::gameplay::display::signed().1
             || target.right() <= 0_i32
             || target.bottom() <= 0_i32
         {

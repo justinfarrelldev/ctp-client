@@ -1,11 +1,10 @@
 //! Shared original-game geometry for drawing and accessible hit testing.
 //!
-//! The reference is an 800×600 frame resized to 640×480. UI art remains at
-//! native LDL size; SDL scales the *whole* frame, not individual UI panels.
+//! UI art remains at native LDL size; source anchors follow the gameplay extent.
 
 use sdl2::rect::Rect;
 
-use super::{DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH};
+use crate::gameplay::display;
 use crate::gameplay::ui_model::{
     CONTROL_PANEL_HEIGHT, CONTROL_PANEL_WIDTH, END_TURN_BUTTON_HEIGHT, END_TURN_BUTTON_WIDTH,
     END_TURN_BUTTON_X, END_TURN_BUTTON_Y, InGameAction, InGameUiModel, MENU_BAR_HEIGHT, MenuRect,
@@ -21,9 +20,9 @@ pub(super) const RADAR_TOOLBAR_HEIGHT: u32 = 54;
 /// Original `ControlPanelWindow::AdjustToScreen` bottom-right anchoring.
 pub(super) fn panel_origin() -> (i32, i32) {
     (
-        i32::try_from(DEFAULT_WINDOW_WIDTH.saturating_sub(CONTROL_PANEL_WIDTH))
+        i32::try_from(display::size().0.saturating_sub(CONTROL_PANEL_WIDTH))
             .map_or(0_i32, |v| v),
-        i32::try_from(DEFAULT_WINDOW_HEIGHT.saturating_sub(CONTROL_PANEL_HEIGHT))
+        i32::try_from(display::size().1.saturating_sub(CONTROL_PANEL_HEIGHT))
             .map_or(0_i32, |v| v),
     )
 }
@@ -59,7 +58,7 @@ pub(super) fn end_turn_button_rect() -> MenuRect {
 pub(super) fn radar_rect() -> Rect {
     Rect::new(
         0_i32,
-        i32::try_from(DEFAULT_WINDOW_HEIGHT.saturating_sub(RADAR_HEIGHT)).map_or(0_i32, |v| v),
+        i32::try_from(display::size().1.saturating_sub(RADAR_HEIGHT)).map_or(0_i32, |v| v),
         RADAR_WIDTH,
         RADAR_HEIGHT,
     )

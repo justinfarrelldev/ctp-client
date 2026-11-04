@@ -55,10 +55,10 @@ pub(super) fn controls(
         .integer("heightpix")
         .and_then(|height| u32::try_from(height).ok())?;
     let bounds = MenuRect {
-        x: 800_i32
+        x: crate::gameplay::display::signed().0
             .saturating_sub(i32::try_from(width).ok()?)
             .div_euclid(2),
-        y: 600_i32
+        y: crate::gameplay::display::signed().1
             .saturating_sub(i32::try_from(height).ok()?)
             .div_euclid(2),
         width,

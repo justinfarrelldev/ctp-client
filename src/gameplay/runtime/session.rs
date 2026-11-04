@@ -19,7 +19,7 @@ use super::fonts::{ManagementFonts, RenderFonts};
 use super::management_input::editor_input::{NativeClipboard, flush_clipboard};
 use super::textures::GameplayTextures;
 use super::{
-    Camera, DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, FRAME_DELAY, MovementInputState,
+    Camera, FRAME_DELAY, MovementInputState,
     configure_gameplay_canvas, frame, handle_event, load_gameplay_font, snapshot,
 };
 use crate::gameplay::model::GameState;
@@ -223,15 +223,14 @@ pub(super) fn run_sdl_game_on_canvas(
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
 ) -> Result<GameplayOutcome, GameplayError> {
     configure_gameplay_canvas(canvas)?;
+    let mut screen = crate::gameplay::display::Scope::new(super::viewport::logical_size(canvas)?);
     let texture_creator = canvas.texture_creator();
     let mut textures = GameplayTextures::load(
         &config.installation_root,
         &texture_creator,
         config.server.required,
     )?;
-    let mut frame_texture = texture_creator
-        .create_texture_target(None, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
-        .map_err(|error| runtime_error(error.to_string()))?;
+    let mut frame_texture = frame::new_target(&texture_creator)?;
     let ttf_context = sdl2::ttf::init().ok();
     let font = ttf_context
         .as_ref()
@@ -239,6 +238,7 @@ pub(super) fn run_sdl_game_on_canvas(
     let (mut authority, mut state) = bootstrap(config)?;
     let mut ui = interface(config, font.as_ref(), audio.as_deref())?;
     let management_fonts = load_management_fonts(ttf_context.as_ref(), &mut ui)?;
+    let fonts=RenderFonts {body:font.as_ref(),management:management_fonts.as_ref()};
     let mut movement = configured_movement(config);
     let mut camera = Camera::centered_on_selected(&state);
     let cursor_guard = SoftwareCursorGuard::new()?;
@@ -251,7 +251,9 @@ pub(super) fn run_sdl_game_on_canvas(
     while outcome.is_none() {
         let frame_started = Instant::now();
         let mut capture_requested = false;
+        super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
         for window_event in event_pump.poll_iter() {
+            super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
             let Some(event) = super::viewport::map_event(canvas, &window_event)? else {
                 ui.pointer = None;
                 ui.hovered_tile = None;
@@ -262,7 +264,7 @@ pub(super) fn run_sdl_game_on_canvas(
                 capture_requested = true;
                 continue;
             }
-            measure_inputs(&mut ui,RenderFonts {body:font.as_ref(),management:management_fonts.as_ref()});
+            measure_inputs(&mut ui,fonts);
             if let Some(next) = handle_event(
                 &event,
                 &mut state,
@@ -282,9 +284,7 @@ pub(super) fn run_sdl_game_on_canvas(
         super::management_input::open_pending_build(&mut state, &mut ui);
         super::saved_queues::service(&mut ui);
         super::saved_queues::service_effects(&mut ui);
-        movement
-            .actors
-            .begin_frame(u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX));
+        movement.actors.begin_frame(u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX));
         let before_pan = camera;
         /* ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::MouseLGrabInside
          * owns radar navigation; civ3_main.cpp::ui_CheckForScroll owns edge pan.
@@ -301,7 +301,9 @@ pub(super) fn run_sdl_game_on_canvas(
         if camera != before_pan {
             super::cursor::refresh_map_pointer(&state, &mut ui, &camera, &mut movement);
         }
-        measure_operation(&mut ui, RenderFonts {body:font.as_ref(),management:management_fonts.as_ref()});
+        super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
+        frame::refresh_target(&texture_creator,&mut frame_texture)?;
+        measure_operation(&mut ui, fonts);
         frame::draw_scaled_frame(
             canvas,
             &mut frame_texture,
@@ -310,10 +312,7 @@ pub(super) fn run_sdl_game_on_canvas(
             &ui,
             &camera,
             &movement,
-            RenderFonts {
-                body: font.as_ref(),
-                management: management_fonts.as_ref(),
-            },
+            fonts,
         )?;
         if capture_requested {
             save_capture(canvas);

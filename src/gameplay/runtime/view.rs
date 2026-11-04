@@ -13,10 +13,17 @@ pub(super) const TILE_HEIGHT: i32 = 72;
 pub(super) const TILE_STEP_X: i32 = 47;
 /// Vertical step between adjacent isometric tiles.
 pub(super) const TILE_STEP_Y: i32 = 24;
-/// Default viewport center X.
-const VIEW_CENTER_X: i32 = 400;
-/// Default viewport center Y.
-const VIEW_CENTER_Y: i32 = 288;
+/* Released gfx/tilesys/tiledmap.cpp::TiledMap::{CalculateMetrics,
+ * RecalculateViewRect,CalculateZoomViewRectangle} uses the current
+ * map view, independent of native controlpanel.ldl overlay sizes. Preserve
+ * existing zoom/Cartesian projection and source24px top-menu exclusion while
+ * allowing the map/camera to occupy the user-requested full gameplay surface.
+ */
+/// Current viewport center, retaining the original reference-frame convention.
+fn view_center() -> (i32,i32) {
+    let (width,height)=crate::gameplay::display::signed();
+    (width.div_euclid(2_i32),height.saturating_sub(i32::try_from(MENU_BAR_HEIGHT).unwrap_or(24_i32)).div_euclid(2_i32))
+}
 
 /// Iterates each map cell once in back-to-front isometric screen-depth order.
 pub(super) fn painter_order(width: u16, height: u16) -> impl Iterator<Item = MapPoint> {
@@ -115,10 +122,10 @@ impl Camera {
             .saturating_mul(TILE_STEP_Y.saturating_mul(zoom));
         let menu_height = i32::try_from(MENU_BAR_HEIGHT).map_or(24_i32, |value| value);
         Self {
-            offset_x: VIEW_CENTER_X
+            offset_x: view_center().0
                 .saturating_sub(base_x)
                 .saturating_sub(47_i32.saturating_mul(zoom)),
-            offset_y: VIEW_CENTER_Y
+            offset_y: view_center().1
                 .saturating_sub(menu_height)
                 .saturating_sub(base_y)
                 .saturating_sub(36_i32.saturating_mul(zoom)),
@@ -131,8 +138,8 @@ impl Camera {
     pub(super) fn center_on(&mut self, point: MapPoint) {
         let (x, y) = self.tile_click_center_to_screen(point);
         self.pan_pixels(
-            x.saturating_sub(VIEW_CENTER_X),
-            y.saturating_sub(VIEW_CENTER_Y),
+            x.saturating_sub(view_center().0),
+            y.saturating_sub(view_center().1),
         );
     }
 

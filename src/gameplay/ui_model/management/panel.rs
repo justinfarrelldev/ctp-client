@@ -13,6 +13,12 @@ use crate::gameplay::server::ServerCityProjection;
 use crate::gameplay::ui_model::{ControlPanelTab, InGameUiModel, MenuRect, TileCategory};
 use alloc::collections::BTreeMap;
 
+/* Released ControlPanelWindow::AdjustToScreen translates the whole
+ * controlpanel.ldl::ControlTabPanel/CONTROL_PANEL_TAB_BACKGROUND, including
+ * DomesticTab/CityTab/MessageTab/TilesTab. BODY is its native800x600 reference
+ * rectangle; shared display::anchored translates descriptors and native paint
+ * together without resizing source controls or changing callback identities.
+ */
 /// Panel coordinates are from `ControlTabPanel`/`CONTROL_PANEL_TAB_BACKGROUND`.
 const BODY: MenuRect = MenuRect {
     x: 388_i32,
@@ -51,7 +57,7 @@ pub(super) fn widgets(
         widgets: Vec::new(),
     };
     for child in body.children.iter().rev() {
-        painter.walk(child, &child.name, BODY);
+        painter.walk(child, &child.name, crate::gameplay::display::anchored(BODY));
     }
     if ui.active_tab == ControlPanelTab::TileImprovements {
         if let Some(source) = body.child("TerraformLandButton") {
@@ -61,7 +67,7 @@ pub(super) fn widgets(
             ocean
                 .fields
                 .insert("text".to_owned(), "Terraform Ocean".to_owned());
-            painter.walk(&ocean, &ocean.name, BODY);
+            painter.walk(&ocean, &ocean.name, crate::gameplay::display::anchored(BODY));
         }
     }
     painter.widgets

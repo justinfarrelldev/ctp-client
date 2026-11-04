@@ -169,6 +169,7 @@ pub fn render_preview_scene(
         .build()
         .map_err(|error| runtime_error(error.to_string()))?;
     configure_gameplay_canvas(&mut canvas)?;
+    let _screen=crate::gameplay::display::Scope::new(super::viewport::logical_size(&canvas)?);
     let creator = canvas.texture_creator();
     let mut textures = GameplayTextures::load(root, &creator, true)?;
     let ttf = sdl2::ttf::init().map_err(|error| runtime_error(error.to_string()))?;
@@ -188,13 +189,7 @@ pub fn render_preview_scene(
     let source_fonts = ManagementFonts::load(&ttf, &ui.management)?;
     source_fonts.measure(&mut ui.management);
     let (camera, input) = scene::preview_presentation(scene, &mut state, &textures, &mut ui);
-    let mut frame_texture = creator
-        .create_texture_target(
-            None,
-            super::DEFAULT_WINDOW_WIDTH,
-            super::DEFAULT_WINDOW_HEIGHT,
-        )
-        .map_err(|error| runtime_error(error.to_string()))?;
+    let mut frame_texture = frame::new_target(&creator)?;
     frame::draw_scaled_frame(
         &mut canvas,
         &mut frame_texture,

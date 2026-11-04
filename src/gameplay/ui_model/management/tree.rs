@@ -686,21 +686,22 @@ fn hidden(view: &ManagerView, path: &str) -> bool {
 
 /// Original main-window centering differs from centered C3 popup positioning.
 fn root_rect(node: &LayoutNode) -> MenuRect {
+    let (screen_width,screen_height)=crate::gameplay::display::signed();
     let (x, y, width, height) = if node
         .field("centeredwindow")
         .is_some_and(|value| value.eq_ignore_ascii_case("true"))
     {
-        node.centered_rect(800, 600)
+        node.centered_rect(screen_width, screen_height)
     } else {
         let width = node.integer("widthpix").unwrap_or(0);
         let height = node.integer("heightpix").unwrap_or(0);
         let x = if node.field("xanchor") == Some("center") {
-            800_i32.saturating_sub(width).div_euclid(2)
+            screen_width.saturating_sub(width).div_euclid(2)
         } else {
             node.integer("xpix").unwrap_or(0)
         };
         let y = if node.field("yanchor") == Some("center") {
-            600_i32.saturating_sub(height).div_euclid(2)
+            screen_height.saturating_sub(height).div_euclid(2)
         } else {
             node.integer("ypix").unwrap_or(0)
         };

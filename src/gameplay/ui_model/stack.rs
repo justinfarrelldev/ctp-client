@@ -14,6 +14,11 @@ pub struct StackEntry {
     pub rect: MenuRect,
 }
 
+/* Released UnitControlPanel.cpp's multiple-selection controls inherit the
+ * ControlPanelWindow::AdjustToScreen move; controlpanel.ldl MULTIPLE_SELECTION
+ * supplies the unchanged32x24 portrait grid. Translate its reference screen
+ * rectangles with the panel for painting AND semantic/native activation.
+ */
 /// Builds at most twelve source-order entries, deduplicating actual army IDs.
 #[must_use]
 pub fn entries(state: &GameState) -> Vec<StackEntry> {
@@ -46,12 +51,12 @@ pub fn entries(state: &GameState) -> Vec<StackEntry> {
         }
         let columns = [18_i32, 53_i32, 88_i32, 122_i32];
         let row = i32::try_from(index.div_euclid(4)).unwrap_or(0_i32);
-        let rect = MenuRect {
+        let rect = crate::gameplay::display::anchored(MenuRect {
             x: 388_i32.saturating_add(columns[index.rem_euclid(4)]),
             y: 494_i32.saturating_add(row.saturating_mul(27)),
             width: 32,
             height: 24,
-        };
+        });
         result.push(StackEntry {
             unit: unit.id,
             label: source.map_or_else(

@@ -33,11 +33,11 @@ pub(super) fn draw(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>
     let font=fonts.body;
     let bounds=OperationDialog::rect();
     draw_gold_frame(canvas,textures,rect(bounds))?;
-    draw_text(canvas,font,&dialog.title,220,200,Color::RGB(50,50,50))?;
+    draw_text(canvas,font,&dialog.title,bounds.x.saturating_add(20_i32),bounds.y.saturating_add(20_i32),Color::RGB(50,50,50))?;
     if dialog.input.is_some() {
         let field=OperationDialog::field();
         let prompt=if dialog.input == Some(InputKind::Rename) {"City name:"} else {"Content IDs separated by commas; @ID retains an entry."};
-        draw_text(canvas,font,prompt,220,237,Color::RGB(50,50,50))?;
+        draw_text(canvas,font,prompt,bounds.x.saturating_add(20_i32),bounds.y.saturating_add(57_i32),Color::RGB(50,50,50))?;
         draw_input(canvas,font,dialog,field)?;
         button(canvas,textures,font,"OK",OperationDialog::accept(),dialog.command(state).is_some())?;
     } else {
@@ -51,7 +51,7 @@ pub(super) fn draw(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>
         }
         let page=dialog.start.div_euclid(8).saturating_add(1);
         let pages=dialog.choices.len().saturating_add(7).div_euclid(8);
-        draw_text(canvas,font,&format!("{page}/{pages} — arrows / mouse wheel"),220,390,Color::RGB(50,50,50))?;
+        draw_text(canvas,font,&format!("{page}/{pages} — arrows / mouse wheel"),bounds.x.saturating_add(20_i32),bounds.y.saturating_add(210_i32),Color::RGB(50,50,50))?;
     }
     button(canvas,textures,font,"Cancel",OperationDialog::cancel(),true)
 }

@@ -4,7 +4,7 @@ use super::chrome::{draw_art, draw_dropdown_chrome, tile_texture};
 use super::text::{draw_centered_text, draw_text};
 use super::{DROPDOWN_DISABLED_TEXT_COLOR, DROPDOWN_ENABLED_TEXT_COLOR, TOP_MENU_TEXT_COLOR};
 use crate::gameplay::model::GameState;
-use crate::gameplay::runtime::DEFAULT_WINDOW_WIDTH;
+use crate::gameplay::display;
 use crate::gameplay::runtime::textures::GameplayTextures;
 use crate::gameplay::ui_model::{InGameUiModel, MENU_BAR_HEIGHT};
 use crate::gameplay::{GameplayError, runtime_error};
@@ -14,6 +14,14 @@ use sdl2::render::Canvas;
 use sdl2::ttf::Font;
 use sdl2::video::Window;
 
+/* Released ui/aui_ctp2/ctp2_menubar.cpp::{InitCommon,AddChild,DrawThis}
+ * spans g_ScreenWidth, packs menu buttons from x0 and non-menu counters from
+ * the right. Installed controlpanel.ldl::MainMenu uses UPTB00.TGA for the grey
+ * uncovered gap, MENU_BUTTON for Civ/City/Units/Diplomacy/Stats/Options and
+ * PollutionBar/HappinessBar/PWStatic/GoldStatic with upic36/35/33/34 icons.
+ * Preserve native widths/fonts/art and draw the original background across
+ * the newly exposed gap; no stretching individual controls or menu changes.
+ */
 /// Draws source menu art at native size; no stretched font or pale bitmap fallback.
 pub(super) fn draw_top_menu(
     canvas: &mut Canvas<Window>,
@@ -23,7 +31,7 @@ pub(super) fn draw_top_menu(
     font: Option<&Font<'_, '_>>,
 ) -> Result<(), GameplayError> {
     if let Some(texture) = textures.ui_texture("uptb00.rim") {
-        tile_texture(canvas, texture, 0, 0, DEFAULT_WINDOW_WIDTH, MENU_BAR_HEIGHT)?;
+        tile_texture(canvas, texture, 0, 0, display::size().0, MENU_BAR_HEIGHT)?;
     }
     for button in &ui.menu_buttons {
         let rect = Rect::new(button.x, 0, button.width, MENU_BAR_HEIGHT);
@@ -95,7 +103,7 @@ fn draw_resources(
     state: &GameState,
     font: Option<&Font<'_, '_>>,
 ) -> Result<(), GameplayError> {
-    let mut right = i32::try_from(DEFAULT_WINDOW_WIDTH).map_or(800_i32, |v| v);
+    let mut right = display::signed().0;
     for (icon, width, label, meter) in [
         ("upic36.rim", 36_u32, None, Some(Color::RGB(0, 0, 0))),
         ("upic35.rim", 36_u32, None, Some(Color::RGB(255, 255, 0))),

@@ -31,8 +31,8 @@ pub(in crate::gameplay) fn dialog(
         MenuRect {
             x: 0,
             y: 0,
-            width: 800,
-            height: 600,
+            width: crate::gameplay::display::size().0,
+            height: crate::gameplay::display::size().1,
         },
     );
     let message = message(ui, state, &command)?;

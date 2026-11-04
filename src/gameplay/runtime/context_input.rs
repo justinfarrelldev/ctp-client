@@ -145,13 +145,13 @@ pub(super) fn handle_key(
 }
 
 /// Original centered terrain-information geometry in logical coordinates.
-pub(super) const fn map_info_close_rect() -> crate::gameplay::ui_model::MenuRect {
-    crate::gameplay::ui_model::MenuRect {
+pub(super) fn map_info_close_rect() -> crate::gameplay::ui_model::MenuRect {
+    crate::gameplay::display::centered(crate::gameplay::ui_model::MenuRect {
         x: 587,
         y: 347,
         width: 64,
         height: 20,
-    }
+    })
 }
 
 /// Retains the camera argument type in event handlers without changing map state.

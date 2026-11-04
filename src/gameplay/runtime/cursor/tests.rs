@@ -231,15 +231,14 @@ fn cursor_guard_reasserts_hidden_native_cursor_after_focus_or_external_visibilit
 }
 
 #[test]
-fn scaled_window_mouse_events_stay_aligned_after_native_frame_composition() {
+fn full_window_mouse_events_stay_aligned_after_native_frame_composition() {
     let result =
         crate::gameplay::runtime::test_support::with_canvas((1280_u32, 720_u32), |canvas| {
             let sdl = sdl2::init()?;
             let mut events = sdl.event_pump()?;
+            let _screen=crate::gameplay::display::Scope::new((1280_u32,720_u32));
             let creator = canvas.texture_creator();
-            let mut frame = creator
-                .create_texture_target(None, 800_u32, 600_u32)
-                .map_err(|error| error.to_string())?;
+            let mut frame = crate::gameplay::runtime::frame::new_target(&creator).map_err(|error|error.to_string())?;
             let mut textures =
                 crate::gameplay::runtime::textures::GameplayTextures::without_assets_for_test();
             let state = GameState::new(24_u16, 18_u16, 1_u8, 42_u64);
@@ -280,19 +279,19 @@ fn scaled_window_mouse_events_stay_aligned_after_native_frame_composition() {
                 if !matches!(
                     event,
                     sdl2::event::Event::MouseMotion {
-                        x: 450_i32,
-                        y: 350_i32,
+                        x: 700_i32,
+                        y: 420_i32,
                         ..
                     }
                 ) {
                     return Err(format!(
-                        "expected logical hand (450,350) at window (700,420), got {event:?}"
+                        "expected native logical hand (700,420) at window (700,420), got {event:?}"
                     ));
                 }
             }
             Ok(())
         });
-    assert!(result.is_ok(), "scaled cursor/input alignment: {result:?}");
+    assert!(result.is_ok(), "full-window cursor/input alignment: {result:?}");
 }
 
 #[test]

@@ -1,8 +1,9 @@
-//! Render once at native LDL resolution, then scale the complete framebuffer.
+//! Render a full-window gameplay surface with native-sized LDL controls.
 //!
 //! Scaling each SDL draw independently drops thin glyph strokes and causes
-//! one-pixel gaps at fractional output sizes. A reusable native render target
-//! keeps terrain, text, reticles, chrome and hit-test coordinates in agreement.
+//! one-pixel gaps at fractional high-DPI output sizes. A reusable logical-window
+//! target keeps terrain, text, reticles, chrome and hit coordinates in agreement;
+//! it is no longer a fixed800x600 image enlarged on widescreen displays.
 
 use super::{
     Camera, MovementInputState, configure_gameplay_canvas, render, textures::GameplayTextures,
@@ -11,10 +12,22 @@ use crate::gameplay::model::GameState;
 use crate::gameplay::ui_model::InGameUiModel;
 use crate::gameplay::{GameplayError, runtime_error};
 use sdl2::pixels::Color;
-use sdl2::render::{Canvas, Texture};
-use sdl2::video::Window;
+use sdl2::render::{Canvas, Texture, TextureCreator};
+use sdl2::video::{Window, WindowContext};
 
-/// Composes and uniformly scales one frame without presenting or writing files.
+/// Creates a native logical-window target rather than an enlarged800x600 image.
+pub(super) fn new_target(creator:&TextureCreator<WindowContext>) -> Result<Texture<'_>,GameplayError> {
+    let extent=crate::gameplay::display::size();
+    creator.create_texture_target(None,extent.0,extent.1).map_err(|error|runtime_error(error.to_string()))
+}
+/// Reallocates only after actual logical-window resize; unchanged frames reuse it.
+pub(super) fn refresh_target<'texture>(creator:&'texture TextureCreator<WindowContext>,frame:&mut Texture<'texture>) -> Result<(),GameplayError> {
+    let extent=crate::gameplay::display::size(); let current=frame.query();
+    if (current.width,current.height)!=extent { *frame=new_target(creator)?; }
+    Ok(())
+}
+
+/// Composes one full-window frame and uploads it without presenting or file writes.
 #[expect(
     clippy::too_many_arguments,
     reason = "Borrowed SDL resources and immutable scene state have independent owners"

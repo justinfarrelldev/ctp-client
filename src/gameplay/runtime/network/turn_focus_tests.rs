@@ -90,6 +90,20 @@ fn gameplay_end_turn_sound_uses_accepted_enqueue_once_not_pending_repeated_input
     }
 }
 
+#[test]
+fn responsive_native_end_turn_uses_reanchored_semantic_bounds_and_same_immutable_request() {
+    let _screen=crate::gameplay::display::Scope::new((1920_u32,1080_u32));
+    let mut harness=fixture();
+    let before=harness.state.viewer.clone();
+    let rect=crate::gameplay::runtime::layout::end_turn_button_rect();
+    let event=Event::MouseButtonDown {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:sdl2::mouse::MouseButton::Left,clicks:1_u8,x:rect.x.saturating_add(10_i32),y:rect.y.saturating_add(10_i32)};
+    assert!(handle_event(&event,&mut harness.state,&mut harness.ui,&mut harness.camera,&mut harness.movement,Some(&mut harness.authority)).is_none(),"actual moved button stays in game");
+    let command=harness.jobs.try_recv().expect("one authoritative pass, not a map click");
+    assert_eq!(command.path,"/game/44/pass","same exact advertised closeout");
+    assert_eq!(command.body["expected_revision"],7_i64,"current immutable revision");
+    assert_eq!(harness.state.viewer,before,"reanchoring never executes a turn locally");
+}
+
 /// Production frame drains an injected result without worker or service activity.
 fn frame(harness: &mut Harness) {
     sync::frame(Some(&mut harness.authority),&mut harness.state,&mut harness.ui,&mut harness.camera,&mut harness.movement);

@@ -1,7 +1,7 @@
 //! Periodic display instances of canonical viewer facts, never duplicated game state.
 use super::{
     Camera, GameState, MENU_BAR_HEIGHT, MapPoint, TILE_HEIGHT, TILE_STEP_X, TILE_STEP_Y,
-    VIEW_CENTER_X, VIEW_CENTER_Y, painter_order,
+    view_center, painter_order,
 };
 
 /* Released ctp2_source/ctp2_code/gfx/tilesys/tiledmap.cpp::{ScrollMap,
@@ -19,7 +19,7 @@ pub(super) fn constrain(camera: &mut Camera, state: &GameState) {
     let Some(topology) = camera.topology else {
         return;
     };
-    let (x, y) = signed_at(*camera, VIEW_CENTER_X, VIEW_CENTER_Y);
+    let (x, y) = signed_at(*camera, view_center().0, view_center().1);
     let minimum = topology.minimum();
     let maximum = topology.maximum();
     let (width, height) = topology.size();
@@ -104,11 +104,12 @@ fn signed_at(camera: Camera, x: i32, y: i32) -> (i32, i32) {
 }
 /// Conservative visible range; 256px retains overhanging actor domains.
 fn visible_bounds(camera: Camera) -> (i32, i32, i32, i32) {
+    let (width,height)=crate::gameplay::display::signed();
     let corners = [
         signed_at(camera, -256_i32, -256_i32),
-        signed_at(camera, 1056_i32, -256_i32),
-        signed_at(camera, -256_i32, 856_i32),
-        signed_at(camera, 1056_i32, 856_i32),
+        signed_at(camera, width.saturating_add(256_i32), -256_i32),
+        signed_at(camera, -256_i32, height.saturating_add(256_i32)),
+        signed_at(camera, width.saturating_add(256_i32), height.saturating_add(256_i32)),
     ];
     corners.into_iter().fold(
         (i32::MAX, i32::MIN, i32::MAX, i32::MIN),
@@ -192,8 +193,8 @@ pub(super) fn visible_tiles(camera: Camera, state: &GameState) -> Vec<(MapPoint,
                 continue;
             };
             let (screen_x, screen_y) = signed_to_screen(camera, x, y);
-            if screen_x >= 800_i32
-                || screen_y >= 600_i32
+            if screen_x >= crate::gameplay::display::signed().0
+                || screen_y >= crate::gameplay::display::signed().1
                 || screen_x.saturating_add(i32::try_from(camera.tile_width()).unwrap_or(0_i32))
                     <= 0_i32
                 || screen_y.saturating_add(i32::try_from(camera.tile_height()).unwrap_or(0_i32))

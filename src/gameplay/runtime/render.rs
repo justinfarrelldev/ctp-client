@@ -115,16 +115,17 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     messages::draw(canvas, textures, state, ui, font)?;
     operations::draw(canvas, textures, state, ui, fonts)?;
     if state.network != crate::gameplay::model::NetworkStatus::Ready {
+        let center_x=crate::gameplay::display::signed().0.saturating_sub(340_i32).div_euclid(2_i32);
         canvas.set_draw_color(Color::RGB(0, 0, 0));
         canvas
-            .fill_rect(Rect::new(230, 28, 340, 24))
+            .fill_rect(Rect::new(center_x, 28, 340, 24))
             .map_err(runtime_error)?;
         let message = if state.network == crate::gameplay::model::NetworkStatus::Pending {
             "Waiting for server…"
         } else {
             "Resynchronizing…"
         };
-        draw_text(canvas, font, message, 240, 31, Color::RGB(255, 230, 140))?;
+        draw_text(canvas, font, message, center_x.saturating_add(10_i32), 31, Color::RGB(255, 230, 140))?;
     }
     draw_cursor(canvas, textures, state, ui, input)
 }
@@ -218,17 +219,18 @@ fn draw_popups(
     let Some(popup) = state.popups.first() else {
         return Ok(());
     };
+    let bounds=crate::gameplay::display::centered(crate::gameplay::ui_model::MenuRect {x:150_i32,y:150_i32,width:500_u32,height:170_u32});
     canvas.set_draw_color(Color::RGB(200, 192, 174));
     canvas
-        .fill_rect(Rect::new(150, 150, 500, 170))
+        .fill_rect(Rect::new(bounds.x, bounds.y, 500, 170))
         .map_err(runtime_error)?;
-    chrome::draw_dropdown_chrome(canvas, textures, 150, 150, 500, 170)?;
+    chrome::draw_dropdown_chrome(canvas, textures, bounds.x, bounds.y, 500, 170)?;
     for (text, y) in [
         (popup.title.as_str(), 170_i32),
         (popup.body.as_str(), 204_i32),
         ("Click or Esc to continue", 280_i32),
     ] {
-        draw_text(canvas, font, text, 170, y, DROPDOWN_ENABLED_TEXT_COLOR)?;
+        draw_text(canvas, font, text, bounds.x.saturating_add(20_i32), bounds.y.saturating_add(y.saturating_sub(150_i32)), DROPDOWN_ENABLED_TEXT_COLOR)?;
     }
     Ok(())
 }
