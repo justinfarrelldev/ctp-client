@@ -7,7 +7,7 @@ use crate::gameplay::{model::GameState,ui_model::{InGameUiModel,management::{Man
  * that original art, not a server operation. Freeze the overlay while dragging:
  * update only the thumb/caption preview, then commit on release. Otherwise the
  * slider would resize/move under its own pointer and become impossible to use.
- * Focused arrows/Home/End and semantic Select share the same25..400 bounds.
+ * Focused arrows/Home/End and semantic Select share the same eight25..200 quarter-step stops.
  */
 /// Owns only the new source-derived Graphics slider, including while Pending.
 pub(super) fn consume(event:&Event,ui:&mut InGameUiModel,state:&GameState)->bool {
@@ -33,7 +33,7 @@ pub(super) fn consume(event:&Event,ui:&mut InGameUiModel,state:&GameState)->bool
         },
         Event::KeyDown {keycode:Some(code),..} if ui.management.focused.as_deref()==Some(scale::SLIDER)=>{
             let current=i32::from(ui.management.ui_scale.percent());
-            let value=match code {Keycode::LEFT|Keycode::DOWN=>current.saturating_sub(1_i32),Keycode::RIGHT|Keycode::UP=>current.saturating_add(1_i32),Keycode::HOME=>25_i32,Keycode::END=>400_i32,_=>return false}.clamp(25_i32,400_i32);
+            let value=match code {Keycode::LEFT|Keycode::DOWN=>current.saturating_sub(25_i32),Keycode::RIGHT|Keycode::UP=>current.saturating_add(25_i32),Keycode::HOME=>25_i32,Keycode::END=>200_i32,_=>return false}.clamp(25_i32,200_i32);
             ui.management.apply_local(ManagerIntent::Select("ui-scale".to_owned(),value.to_string()));true
         },
         _=>false,
@@ -44,6 +44,7 @@ fn seek(ui:&mut InGameUiModel,state:&GameState,x:i32) {
     let Some(rect)=ui.management.widgets(state).iter().find(|widget|widget.id==scale::SLIDER).map(|widget|widget.rect) else{return;};
     let travel=i32::try_from(rect.width.saturating_sub(9_u32)).unwrap_or(1_i32).max(1_i32);
     let offset=x.saturating_sub(rect.x).saturating_sub(4_i32).clamp(0_i32,travel);
-    let value=25_i32.saturating_add(offset.saturating_mul(375_i32).saturating_add(travel.div_euclid(2_i32)).div_euclid(travel));
+    let stop=offset.saturating_mul(7_i32).saturating_add(travel.div_euclid(2_i32)).div_euclid(travel);
+    let value=25_i32.saturating_add(stop.saturating_mul(25_i32));
     ui.management.scroll_drag=Some(("ui-scale".to_owned(),value));
 }

@@ -12,7 +12,7 @@ use std::path::Path;
 /// Captures the real renderer at a requested size and optional accessible menu title.
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args: Vec<String> = std::env::args().skip(1_usize).collect();
-    let scale=args.iter().find_map(|arg|arg.strip_prefix("--ui-scale=")).map(|value|->Result<UiScale,Box<dyn Error>> {UiScale::from_percent(value.parse::<u16>()?).ok_or_else(||"UI scale must be25..400 percent".into())}).transpose()?.unwrap_or_default();
+    let scale=args.iter().find_map(|arg|arg.strip_prefix("--ui-scale=")).map(|value|->Result<UiScale,Box<dyn Error>> {UiScale::from_percent(value.parse::<u16>()?).ok_or_else(||"UI scale must be 25..200 percent in quarter steps".into())}).transpose()?.unwrap_or_default();
     args.retain(|arg|!arg.starts_with("--ui-scale="));
     let root = args.first().map_or("ctp2", String::as_str);
     let output = args

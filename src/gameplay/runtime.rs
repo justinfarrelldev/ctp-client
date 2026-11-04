@@ -242,6 +242,8 @@ mod production_input;
 mod responsive;
 /// UI-only pointer mapping; original map coordinates are retained exactly.
 mod ui_scale;
+/// Native UI rasterization before the single fractional-scale composite.
+mod ui_layer;
 #[cfg(test)]
 mod responsive_tests;
 use sound_input::handle_event;

@@ -34,7 +34,7 @@ fn signed_pair(pair:(u32,u32))->(i32,i32) {(i32::try_from(pair.0).unwrap_or(i32:
 pub(in crate::gameplay) fn signed()->(i32,i32) {signed_pair(size())}
 /// Landscape-space signed extent, deliberately independent of UI scale.
 pub(in crate::gameplay) fn map_signed()->(i32,i32) {signed_pair(map_size())}
-/// Computes overlay space without allocating a giant render texture at0.25x.
+/// Computes virtual overlay space independently of the landscape extent.
 fn ui_extent(extent:(u32,u32),scale:UiScale)->(u32,u32) {
     let axis=|value:u32|u32::try_from(u64::from(value).saturating_mul(100_u64).div_ceil(u64::from(scale.percent()))).unwrap_or(u32::MAX);
     (axis(extent.0),axis(extent.1))
@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn ui_scale_changes_only_overlay_extent_and_preserves_exact_map_pointer() {
         let mut scope=Scope::new((1920_u32,1080_u32));
-        for percent in [25_u16,100_u16,175_u16,400_u16] {
+        for percent in [25_u16,100_u16,175_u16,200_u16] {
             scope.set_ui_scale(UiScale::from_percent(percent).expect("range"));
             assert_eq!(map_size(),(1920_u32,1080_u32),"terrain framebuffer never shrinks/grows with HUD");
             let point=ui_point(957_i32,513_i32);assert_eq!(map_point(point.0,point.1),(957_i32,513_i32),"large HUD must not quantize a map pick");

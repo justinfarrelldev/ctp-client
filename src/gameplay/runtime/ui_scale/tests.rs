@@ -14,13 +14,27 @@ fn key(code:Keycode)->Event {Event::KeyDown {timestamp:0_u32,window_id:0_u32,key
 fn ui_scale_graphics_semantics_validate_range_and_native_keys_work_while_pending() {
     let (mut state,mut ui)=fixture();state.network=NetworkStatus::Pending;let before=state.clone();
     assert!(ui.management.activate_id("UiScaleSlider",&state).is_some(),"real source-derived slider is enabled");
-    for value in ["24","401","NaN","1.5"] {assert!(!ui.management.apply_local(ManagerIntent::Select("ui-scale".to_owned(),value.to_owned())),"invalid scale cannot escape bounds");}
+    for value in ["24","26","137","201","400","NaN","1.5"] {assert!(!ui.management.apply_local(ManagerIntent::Select("ui-scale".to_owned(),value.to_owned())),"invalid scale cannot escape bounds");}
     ui.management.focused=Some("UiScaleSlider".to_owned());
-    for (code,expected) in [(Keycode::HOME,25_u16),(Keycode::END,400_u16),(Keycode::LEFT,399_u16)] {
+    for (code,expected) in [(Keycode::HOME,25_u16),(Keycode::END,200_u16),(Keycode::LEFT,175_u16)] {
         assert!(management_input::consume(&key(code),&mut state,&mut ui,&mut MovementInputState::default(),None),"native local slider input");
         assert_eq!(ui.management.ui_scale.percent(),expected,"bounded local percentage");
     }
     assert_eq!(state,before,"UI scale cannot move units, execute orders or acknowledge Pending");
+}
+#[test]
+fn ui_scale_pointer_snaps_to_each_of_eight_visible_stops() {
+    let _screen=display::Scope::new((1920_u32,1080_u32));let (mut state,mut ui)=fixture();
+    let widgets=ui.management.widgets(&state);let rect=widgets.iter().find(|widget|widget.id=="UiScaleSlider").expect("slider").rect;
+    let track=widgets.iter().find(|widget|widget.id=="UiScaleSlider/track").expect("track");assert_eq!(track.node.integer("ticks"),Some(1_i32),"original-style visible tick marks");assert_eq!(track.node.integer("maxxval"),Some(7_i32),"eight discrete stops");
+    let travel=i32::try_from(rect.width.saturating_sub(9_u32)).expect("travel");
+    for stop in 0_i32..8_i32 {
+        let x=rect.x.saturating_add(4_i32).saturating_add(travel.saturating_mul(stop).saturating_add(3_i32).div_euclid(7_i32));
+        let down=Event::MouseButtonDown {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:MouseButton::Left,clicks:1_u8,x,y:rect.y};
+        let up=Event::MouseButtonUp {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:MouseButton::Left,clicks:1_u8,x,y:rect.y};
+        management_input::consume(&down,&mut state,&mut ui,&mut MovementInputState::default(),None);management_input::consume(&up,&mut state,&mut ui,&mut MovementInputState::default(),None);
+        assert_eq!(i32::from(ui.management.ui_scale.percent()),stop.saturating_add(1_i32).saturating_mul(25_i32),"pointer snaps to this stop");
+    }
 }
 #[test]
 fn ui_scale_drag_preview_does_not_move_its_own_geometry_and_commits_on_release() {
@@ -33,18 +47,18 @@ fn ui_scale_drag_preview_does_not_move_its_own_geometry_and_commits_on_release()
     }
     let release=Event::MouseButtonUp {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:MouseButton::Left,clicks:1_u8,x:rect.x.saturating_add(i32::try_from(rect.width).expect("width")),y:rect.y};
     management_input::consume(&release,&mut state,&mut ui,&mut movement,None);
-    assert_eq!(ui.management.ui_scale.percent(),400_u16,"release applies4x");
+    assert_eq!(ui.management.ui_scale.percent(),200_u16,"release applies maximum2x");
     responsive::reflow(&mut scope,(1920_u32,1080_u32),&state,&mut ui,&mut camera,&mut movement);
     assert_eq!(camera,stable,"UI scale must not zoom/recenter the landscape");
     let recovery=ui.management.widgets(&state).iter().find(|widget|widget.id=="UiScaleSlider").expect("recoverable scale slider").rect;
-    assert!(recovery.x>=0_i32&&recovery.x.saturating_add(i32::try_from(recovery.width).expect("width"))<=display::signed().0,"4x control remains horizontally reachable");
+    assert!(recovery.x>=0_i32&&recovery.x.saturating_add(i32::try_from(recovery.width).expect("width"))<=display::signed().0,"2x control remains horizontally reachable");
     management_input::consume(&key(Keycode::HOME),&mut state,&mut ui,&mut movement,None);
     assert_eq!(ui.management.ui_scale.percent(),25_u16,"focused Home can always recover minimum scale");
 }
 #[test]
 fn ui_scale_reflow_preserves_exact_pointer_and_never_pans_the_landscape() {
     let mut scope=display::Scope::new((1920_u32,1080_u32));let (state,mut ui)=fixture();let mut camera=Camera::centered_on_selected(&state);let original=camera;
-    ui.pointer=Some(display::ui_point(1001_i32,201_i32));ui.management.ui_scale=UiScale::from_percent(400_u16).expect("scale");
+    ui.pointer=Some(display::ui_point(1001_i32,201_i32));ui.management.ui_scale=UiScale::from_percent(200_u16).expect("scale");
     for _ in 0_u8..2_u8 {
         crate::gameplay::runtime::responsive::reflow(&mut scope,(1920_u32,1080_u32),&state,&mut ui,&mut camera,&mut MovementInputState::default());
         assert_eq!(camera,original,"scale-only reflow leaves camera/zoom unchanged");
@@ -66,7 +80,7 @@ fn ui_scale_cancelled_drag_never_changes_saved_preference() {
 #[test]
 fn ui_scale_minimap_navigation_uses_scaled_plot_without_changing_landscape_zoom() {
     let mut scope=display::Scope::new((1920_u32,1080_u32));let (mut state,mut ui)=fixture();ui.management.view=None;let before=state.clone();
-    for percent in [25_u16,100_u16,175_u16,400_u16] {
+    for percent in [25_u16,100_u16,175_u16,200_u16] {
         ui.management.ui_scale=UiScale::from_percent(percent).expect("scale");scope.set_ui_scale(ui.management.ui_scale);
         let plot=crate::gameplay::runtime::layout::radar_map_rect();
         let physical=|value:i32|i32::try_from(i64::from(value).saturating_mul(i64::from(percent)).div_euclid(100_i64)).expect("scaled radar point");
@@ -85,11 +99,11 @@ fn ui_scale_native_map_hover_keeps_exact_landscape_coordinates_at_every_multipli
     let mut scope=display::Scope::new((1920_u32,1080_u32));let (mut state,mut ui)=fixture();ui.management.view=None;
     let mut camera=Camera::for_test_identity();camera.center_on(MapPoint::new(50_u16,50_u16));let stable=camera;
     let expected=camera.screen_to_tile(1001_i32,201_i32).expect("known map point");let before=state.clone();
-    for percent in [25_u16,100_u16,175_u16,400_u16] {
+    for percent in [25_u16,100_u16,175_u16,200_u16] {
         ui.management.ui_scale=UiScale::from_percent(percent).expect("scale");scope.set_ui_scale(ui.management.ui_scale);
         let event=Event::MouseMotion {timestamp:0_u32,window_id:0_u32,which:0_u32,mousestate:MouseState::from_sdl_state(0_u32),x:1001_i32,y:201_i32,xrel:0_i32,yrel:0_i32};
         assert!(sound_input::handle_event(&event,&mut state,&mut ui,&mut camera,&mut MovementInputState::default(),None).is_none(),"native pointer stays in game");
-        assert_eq!(ui.hovered_tile,Some(expected),"UI scale cannot shift a native map pick, even at4x rounding boundaries");assert_eq!(camera,stable,"camera zoom/offset unchanged");
+        assert_eq!(ui.hovered_tile,Some(expected),"UI scale cannot shift a native map pick, even at fractional rounding boundaries");assert_eq!(camera,stable,"camera zoom/offset unchanged");
     }
     assert_eq!(state,before,"hover never executes gameplay");
 }

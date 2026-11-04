@@ -93,7 +93,7 @@ fn gameplay_end_turn_sound_uses_accepted_enqueue_once_not_pending_repeated_input
 #[test]
 fn responsive_native_end_turn_uses_reanchored_semantic_bounds_and_same_immutable_request() {
     let mut screen=crate::gameplay::display::Scope::new((1920_u32,1080_u32));
-    for percent in [25_u16,100_u16,175_u16,400_u16] {
+    for percent in [25_u16,100_u16,175_u16,200_u16] {
     let mut harness=fixture();
     harness.ui.management.ui_scale=crate::config::ctp2_options::ui_scale::UiScale::from_percent(percent).expect("scale");screen.set_ui_scale(harness.ui.management.ui_scale);
     let before=harness.state.viewer.clone();

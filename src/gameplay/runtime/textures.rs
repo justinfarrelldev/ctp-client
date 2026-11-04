@@ -29,6 +29,8 @@ mod observed;
 mod rivers;
 /// Cached original localized/default loose-picture lookup and archive decoding.
 mod pictures;
+/// Reusable native-resolution UI overlay target, independent of map textures.
+mod ui_layer;
 #[cfg(test)]
 mod tests;
 /// Directional action/frame uploads and sequence sampling.
@@ -82,6 +84,8 @@ pub(super) struct GameplayTextures<'texture> {
     terrain: BTreeMap<TerrainTextureKey, Texture<'texture>>,
     /// UI chrome keyed by original asset name.
     ui: Vec<(&'static str, Texture<'texture>)>,
+    /// Single reusable virtual-UI surface; never changes the landscape target.
+    ui_layer: Option<Texture<'texture>>,
     /// Source map icons, including brackets, flags and numbered heralds.
     icons: BTreeMap<u16, RgbaImage>,
     /// Uploaded map icons keyed by index and replacement color.
@@ -128,6 +132,7 @@ impl<'texture> GameplayTextures<'texture> {
             palette:None,
             terrain: BTreeMap::new(),
             ui: Vec::new(),
+            ui_layer:None,
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
             units: units::UnitTextures::default(),
@@ -173,6 +178,7 @@ impl<'texture> GameplayTextures<'texture> {
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
             units: units::UnitTextures::default(),
+            ui_layer:None,
             city_catalog: match crate::gameplay::assets::cities::CityArtCatalog::load(root) {
                 Ok(catalog) => catalog,
                 Err(error) if strict => return Err(error),

@@ -112,9 +112,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
      * at unchanged landscape coordinates; only source UI/control art below
      * uses the multiplier. Restore SDL state even when an overlay draw fails.
      */
-    let previous=canvas.scale();let factor=ui.management.ui_scale.factor();
-    canvas.set_scale(factor,factor).map_err(runtime_error)?;
-    let result=(|| {
+    super::ui_layer::draw(canvas,textures,|canvas,textures| {
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
         radar::draw_radar(canvas, textures, state, camera)?;
@@ -140,9 +138,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         draw_text(canvas, font, message, center_x.saturating_add(10_i32), 31, Color::RGB(255, 230, 140))?;
     }
     Ok(())
-    })();
-    let restored=canvas.set_scale(previous.0,previous.1).map_err(runtime_error);
-    result.and(restored)?;
+    })?;
     draw_cursor(canvas, textures, state, ui, input)
 }
 
@@ -161,7 +157,7 @@ pub(super) fn actor_hit_targets(
  * and hotspots, retained by runtime/cursor.rs.
  * The new UI multiplier scales that art, but draw AFTER restoring SDL's overlay
  * transform: use the exact retained native mouse point rather than a rounded
- * UI coordinate, which otherwise loses up to2pixels of movement at4x.
+ * UI coordinate, which otherwise loses native-pixel motion at enlarged scales.
  */
 /// Draws the retail pointer last, so captures include the same visible cursor.
 fn draw_cursor(
