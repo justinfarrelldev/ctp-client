@@ -24,6 +24,8 @@ mod stack_tests;
 mod selection_tests;
 /// Prepared viewer-permitted poses keep motion and hidden members out of false stacks.
 mod stacks;
+/// Authoritative map-health samples and original herald-bar painting.
+pub(super) mod health;
 
 /// Current sampled source masks and exact group IDs, never canonical-cell guesses.
 pub(super) fn hit_targets(
@@ -150,7 +152,7 @@ pub(super) fn draw_units(
          * This change restores identity/color only, without changing geometry.
          */
         let color=textures.player_color(state,&unit.owner,false);
-        draw_stack_shield(canvas,textures,stack,shield_x,shield_y,color,true)?;
+        draw_stack_shield(canvas,textures,stack,shield_x,shield_y,color,presented.health)?;
         draw_flag(canvas,textures,color,shield_x,shield_y)?;
         if Some(unit.id) == input.active_unit() || Some(unit.id) == state.selected_unit {
             draw_selection(
@@ -251,7 +253,7 @@ pub(super) fn draw_stack_shield(
     x: i32,
     y: i32,
     color: Color,
-    health_bar: bool,
+    health: Option<health::Sample>,
 ) -> Result<(), GameplayError> {
     let index = if count <= 1_usize {
         6_u16
@@ -263,21 +265,7 @@ pub(super) fn draw_stack_shield(
         canvas
             .copy(icon, None, Rect::new(x, y, size.width, size.height))
             .map_err(runtime_error)?;
-        if health_bar {
-            canvas.set_draw_color(Color::RGB(0, 0, 0));
-            canvas
-                .fill_rect(Rect::new(x, y.saturating_sub(4_i32), size.width, 3))
-                .map_err(runtime_error)?;
-            canvas.set_draw_color(Color::RGB(0, 255, 0));
-            canvas
-                .fill_rect(Rect::new(
-                    x.saturating_add(1_i32),
-                    y.saturating_sub(3_i32),
-                    size.width.saturating_sub(2_u32),
-                    1,
-                ))
-                .map_err(runtime_error)?;
-        }
+        if let Some(sample)=health {sample.draw(canvas,x,y,size.width)?;}
     }
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! Original MULTIPLE_SELECTION portrait-grid geometry and stable semantic selection.
 
 /// Separate native/legacy exact HP display authority, never compatibility ceilings.
-mod health;
+pub(in crate::gameplay) mod health;
 use super::{ControlPanelTab, InGameUiModel, MenuRect};
 use crate::gameplay::model::{GameState, PlayerId, UnitId};
 

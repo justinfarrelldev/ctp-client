@@ -283,7 +283,7 @@ fn draw_unit_panel(
             shield.x(),
             shield.y(),
             color,
-            false,
+            None,
         )?;
     }
     draw_orders(canvas, textures, state)

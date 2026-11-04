@@ -17,6 +17,8 @@ pub(super) struct Presented<'state> {
     pub pose: ActorPose,
     /// Number of permitted members in this actual presented group.
     pub count: usize,
+    /// Projected health of this exact presented cohort, absent if any member is unknown.
+    pub health: Option<super::health::Sample>,
 }
 /// A moving army is identified only by received owner/army ID and matching
 /// pose/destination; coincident independent units cannot invent membership.
@@ -81,6 +83,7 @@ pub(super) fn prepare<'state>(
             duration,
             pose,
             count: 1_usize,
+            health:super::health::Sample::new(sources.get(&unit.id).copied()),
         });
     }
     Ok(group(state, candidates))
@@ -130,10 +133,12 @@ pub(super) fn group<'state>(
             Entry::Occupied(mut slot) => {
                 let current = slot.get_mut();
                 let count = current.count.saturating_add(actor.count);
+                let health=current.health.and_then(|left|actor.health.and_then(|right|left.merge(right)));
                 if state.selected_unit == Some(actor.unit.id) {
                     *current = actor;
                 }
                 current.count = count;
+                current.health=health;
             }
         }
     }

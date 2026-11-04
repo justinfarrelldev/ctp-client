@@ -24,8 +24,22 @@ fn posed(unit: &crate::gameplay::model::Unit, moving: bool, position: (i32, i32)
             elapsed: 0_u64,
         },
         count: 1_usize,
+        health:None,
     }
 }
+#[test]
+fn map_health_grouping_preserves_mean_across_selected_replacement_and_rejects_unknown_members() {
+    for selected in ["a","b"] {
+        let mut state=fixture();state.selected_unit=Some(UnitId::from_server_id(selected));
+        let full=crate::gameplay::server::ServerUnitProjection {facts:json!({"health":10_u8,"max_health":10_u8}),..crate::gameplay::server::ServerUnitProjection::default()};
+        let empty=crate::gameplay::server::ServerUnitProjection {facts:json!({"max_health":100_u8}),..crate::gameplay::server::ServerUnitProjection::default()};
+        let mut first=posed(&state.units[0_usize],false,(100_i32,100_i32));let mut second=posed(&state.units[1_usize],false,(100_i32,100_i32));first.health=super::health::Sample::new(Some(&full));second.health=super::health::Sample::new(Some(&empty));
+        let grouped=group(&state,vec![first,second]);assert_eq!(grouped[0_usize].health.expect("known cohort").ratio().to_bits(),0.5_f64.to_bits(),"unweighted member mean survives selected representative changes");
+        let mut known=posed(&state.units[0_usize],false,(100_i32,100_i32));known.health=super::health::Sample::new(Some(&full));let unknown=posed(&state.units[1_usize],false,(100_i32,100_i32));
+        assert!(group(&state,vec![known,unknown])[0_usize].health.is_none(),"missing/private member HP cannot silently become full health");
+    }
+}
+
 #[test]
 fn sprite_only_lookup_preserves_unknown_authoritative_type_and_explicit_settler_fallback_without_cloning_art_strings()
  {

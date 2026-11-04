@@ -11,21 +11,37 @@ use serde_json::Value;
  * mirror. Read the sole versioned current value, never repair/merge children,
  * substitute a mirror for malformed authority, or infer foreign private HP.
  */
-/// Validates an explicitly projected child and renders its fractional ratio.
-#[expect(clippy::float_arithmetic,reason="The server publishes finite fractional HP; original source bars use a double ratio, never the integer ceiling")]
-pub(super) fn bar(facts:&Value,width:u32)->Option<(u32,(u8,u8,u8))> {
+/// Validated projected ratio, shared by map cohorts and individual HUD bars.
+#[expect(clippy::float_arithmetic,reason="Finite server HP ratios preserve source double semantics; no mirror substitutes for an exact child")]
+pub(in crate::gameplay) fn ratio(facts:&Value)->Option<f64> {
     let legacy=facts.get("exact_health");let native=facts.get("native_health");
+    if legacy.is_none()&&native.is_none() {
+        facts["max_health"].as_u64().filter(|maximum|*maximum>0_u64)?;
+        let maximum=facts["max_health"].as_f64()?;
+        let current=match facts.get("health") {None=>0.0_f64,Some(value)=>{value.as_u64()?;value.as_f64()?}};
+        return Some(current.min(maximum)/maximum);
+    }
     let (child,version)=match (legacy,native) {(Some(child),None)=>(child,"ctp2-legacy-cell-exact-health-v1"),(None,Some(child))=>(child,"ctp2-source-unit-health-v1"),_=>return None};
     if child["version"].as_str()!=Some(version) {return None;}
     let current=child["current"].as_f64()?;let maximum=u32::try_from(facts["max_health"].as_u64()?).ok()?;
     if maximum==0_u32||maximum>0x7FFF_FFFF_u32||!current.is_finite()||current<0.0_f64||current>f64::from(maximum) {return None;}
     let mirror=match facts.get("health") {None=>0_u32,Some(value)=>u32::try_from(value.as_u64()?).ok()?};
     if current.ceil().partial_cmp(&f64::from(mirror))!=Some(Ordering::Equal) {return None;}
-    let fraction=current/f64::from(maximum);let target=fraction*f64::from(width);let mut low=0_u32;let mut high=width;
+    Some(current/f64::from(maximum))
+}
+/// Source truncation of a validated ratio, without lossy floating-point casts.
+#[expect(clippy::float_arithmetic,reason="A finite validated ratio scales the source pixel width")]
+pub(in crate::gameplay) fn filled(fraction:f64,width:u32)->u32 {
+    let target=fraction*f64::from(width);let mut low=0_u32;let mut high=width;
     // Bounded binary search gives floor(width*fraction) without lossy float casts.
     while low<high {let distance=high.saturating_sub(low);let mid=low.saturating_add(distance.div_euclid(2_u32)).saturating_add(distance.rem_euclid(2_u32));if f64::from(mid)<=target {low=mid;}else{high=mid.saturating_sub(1_u32);}}
+    low
+}
+/// Individual HUD bars use source thirds, unlike the map's quarter thresholds.
+pub(super) fn bar(facts:&Value,width:u32)->Option<(u32,(u8,u8,u8))> {
+    let fraction=ratio(facts)?;
     let color=if fraction>0.666_f64 {(0_u8,255_u8,0_u8)}else if fraction>0.333_f64 {(255_u8,255_u8,0_u8)}else{(255_u8,0_u8,0_u8)};
-    Some((low,color))
+    Some((filled(fraction,width),color))
 }
 
 #[cfg(test)]
