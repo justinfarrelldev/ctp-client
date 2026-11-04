@@ -48,7 +48,7 @@ pub mod operations;
 /// Stable source-aligned expanded unit/army grid.
 pub mod stack;
 /// Local source tooltip ownership and native/semantic footer agreement.
-mod status;
+pub(in crate::gameplay) mod status;
 /// Source footer descriptions use semantic identities and preserve authority status.
 #[cfg(test)]
 mod status_tests;

@@ -9,6 +9,14 @@
 3. Keep the explicitly lower-priority October22 live-play follow-ups below, including the repeated local resync investigation. Only a demonstrated blocking dependency should displace the UI wave. Reports do not substitute for implementations.
 4. Then finish every remaining main/detail checklist and final platform/end-to-end validation. A component commit, successful launch, crash-free turns, or favorable screenshot region is not whole-game completion.
 
+## Current user request: gameplay sounds, map footer, turn color and rapid Build Add
+
+Existing detail: [source interaction ledger](plans/reference-interaction-fidelity.md). Acceptance boundaries: (1) original tile footer/committed actor color, (2) installed per-unit voices and confirmed gameplay effects through the shared mixer/preferences, (3) serialized repeated Add intents without local queue execution or stale whole-queue replacement. Audit released source and reference images read-only; preserve scaling. Server remains read-only; unavailable live scheduler progress must remain explicit.
+
+- [x] Tile footer and committed actor color: two causal REDs -> six footer regressions GREEN; source InfoBar/background/TurnYearStatus and reference terrain screenshot inspected. Exact positive F/P/C, terrain/river/city/observed units and CIV_SINGULAR, missing cells Unexplored. No coordinate-only source buffer-clear bug. Exact current actor palette/own black; foreign fill is explicit adaptation because server lacks alive-slot/live fraction, not identical partial-width/timed animation certification. Required lint-fix/strict lint and fresh all-feature library LLVM88.12% pass; unchanged normal hooks supply full suite/native build. Full improvement/status text and full-frame parity remain unaccepted.
+- [ ] Shared gameplay sound playback: selection/acknowledgement, settlement/end-turn/movement and supported received effects; no fake settler sounds for other units.
+- [ ] Rapid repeated Add: fourteen captured appends, fresh authorization at dispatch, rejection/lifecycle safety and exact mocked receipts.
+
 ## Current integration batch: non-breaking receipt efficiency
 
 The server AI-parity/performance request authorizes this bounded client batch ahead of resuming the retained UI wave. Acceptance: identical already-admitted own receipts acknowledge Pending without rebuilding the render model; changed same-revision data, missing display authority and explicit recovery still use complete replacement. Receipt identity, queued-versus-executed facts, stale-result protection, source UI/scaling and server implementation remain unchanged. Existing detail: [local resync investigation](plans/local-game-resync-investigation.md).

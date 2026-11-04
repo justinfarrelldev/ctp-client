@@ -26,6 +26,32 @@ fn fixture(kind: ManagerKind) -> (InGameUiModel, GameState) {
     ui.management.open(kind, &state, None);
     (ui, state)
 }
+#[test]
+fn map_footer_shows_original_positive_yields_and_never_guesses_unknown_tiles() {
+    let (mut ui, _) = fixture(ManagerKind::Unit);
+    ui.management.view = None;
+    let viewer: ServerProjection = serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,"tiles":[{"id":"a","x":1_u16,"y":1_u16,"terrain":"TERRAIN_MOUNTAIN","river":false,"yields":{"food":0_i64,"production":15_i64,"gold":10_i64}}]})).expect("observed tile");
+    let mut state = GameState::from_server_projection(&viewer, 1, 1);
+    state.popups.clear();
+    ui.pointer = Some((100_i32, 100_i32));
+    ui.hovered_tile = Some(crate::gameplay::model::MapPoint::new(1_u16, 1_u16));
+    ui.status_text = "Order queued. End Turn to close planning.".to_owned();
+    assert_eq!(ui.footer_status(&state), "Mountain     ( P:15 C:10)", "reference terrain footer omits zero yields and uses commerce C");
+    ui.hovered_tile = Some(crate::gameplay::model::MapPoint::new(0_u16, 0_u16));
+    assert_eq!(ui.footer_status(&state), "Unexplored", "no inferred terrain under fog");
+    ui.hovered_tile = None;
+    assert_eq!(ui.footer_status(&state), ui.status_text, "map leave restores receipt notice");
+}
+
+#[test]
+fn committed_turn_color_requires_current_actor_and_exact_public_roster() {
+    let viewer: ServerProjection = serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,"viewer_player_id":"me","players":[{"id":"me","nation_id":"ROME","color_index":0_u8},{"id":"other","nation_id":"GREEK","color_index":1_u8}],"contract":{"version":2_u32,"features":{"turn_context":true}},"turn_context":{"version":"committed-turn-context-v1","revision":7_i64,"turn":1_u32,"mode":"sequential","status":"acting","active_player_id":"other","live_progress":false}})).expect("committed actor");
+    let mut state = GameState::from_server_projection(&viewer, 1, 1);
+    assert_eq!(super::status::turn_actor(&state), Some("other"), "exact received actor");
+    state.viewer.as_mut().expect("viewer").interface.turn_context.as_mut().expect("context").revision = 6_i64;
+    assert_eq!(super::status::turn_actor(&state), None, "no stale actor color");
+}
+
 /// Pointer is derived from an exact accessible identity, never a hardcoded click.
 fn hover(ui: &mut InGameUiModel, state: &GameState, id: &str) {
     let rect = ui

@@ -57,14 +57,20 @@ pub(super) fn draw_panel<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     /* Released ui/interface/TurnYearStatus.cpp::{constructor,Update,
      * DrawDougsProgress} paints black before native player color/progress;
      * controlpanel.ldl::ControlPanel.DougsProgressBar is (61,106,66,5).
-     * The server supplies committed actor IDs, NOT original alive-slot order,
-     * nation colors or live progress. Preserve the source black base; explicitly
-     * describe waiting/actor/unavailable in the shared semantic footer instead
-     * of hashing an ID to a color or fabricating an AI progress fraction.
-     * No scaling or claim of full original colored-progress parity.
+     * Received turn_context now joins exact public player color_index through
+     * the same installed Colors00 palette as flags/territory. Change color only
+     * on a committed actor change, not a fabricated timed spinner. Source leaves
+     * the viewer's own turn black. Server still lacks alive-slot progress: the
+     * user-requested actor color fills the bar for a foreign actor, an explicit
+     * integration difference, NOT a claim of original partial-width progress.
+     * No scaling changes; unavailable/nonsequential actors remain black.
      */
     if state.viewer.as_ref().is_some_and(|viewer|viewer.interface.supports("turn_context")) {
-        canvas.set_draw_color(Color::RGB(0,0,0));canvas.fill_rect(panel_rect(61,106,66,5)).map_err(runtime_error)?;
+        let actor = crate::gameplay::ui_model::status::turn_actor(state)
+            .filter(|actor| state.roster.viewer() != Some(*actor));
+        let color = actor.map_or(Color::RGB(0, 0, 0), |actor| textures.observed_owner_color(state, actor));
+        canvas.set_draw_color(color);
+        canvas.fill_rect(panel_rect(61,106,66,5)).map_err(runtime_error)?;
     }
     draw_tabs(canvas, textures, ui, font)?;
     match ui.active_tab {

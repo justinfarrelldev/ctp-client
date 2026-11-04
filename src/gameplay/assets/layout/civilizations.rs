@@ -24,11 +24,16 @@ pub(super) fn load(
 /// Pure shared text-record scan, ignoring comments and unknown localization keys.
 fn insert(text: &str, labels: &mut BTreeMap<String, String>) {
     for (id, words) in super::super::database::records(text) {
-        if let Some(value) = super::super::database::field(&words, "CIV_PLURAL")
-            .and_then(|key| labels.get(key))
-            .cloned()
-        {
-            labels.insert(format!("civilization/{id}/plural"), value);
+        /* Released gs/gameobj/Civilisation.cpp::GetSingularCivName and
+         * ui/aui_ctp2/InfoBar.cpp::SetTextFromMap use CIV_SINGULAR for tile
+         * ownership, unlike SLIC's plural. civilisation.txt/civ_str.txt own
+         * both forms; never derive a singular by trimming a plural suffix.
+         */
+        for (field, suffix) in [("CIV_PLURAL", "plural"), ("CIV_SINGULAR", "singular")] {
+            if let Some(value) = super::super::database::field(&words, field)
+                .and_then(|key| labels.get(key)).cloned() {
+                labels.insert(format!("civilization/{id}/{suffix}"), value);
+            }
         }
     }
 }

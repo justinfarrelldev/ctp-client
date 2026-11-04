@@ -442,3 +442,8 @@ Bounded explicit user extension, not retail/Apolyton behavior or a global scalin
 External-player capability limits are explicit: FFmpeg5.1.7 `fftools/ffplay.c::video_open` uses SDL desktop fullscreen for `-fs`; it cannot request game-style exclusive fullscreen. Both fullscreen choices therefore use desktop fullscreen for movies, with Borderless also disabling decorations. FFplay defaults to centered Windowed placement; neither ffplay nor VLC's portable command line offers maximization, so Windowed movies retain the saved size rather than silently becoming fullscreen or claiming true maximization. The game window's existing maximize behavior is unchanged. Documentation: [FFplay options](https://ffmpeg.org/ffplay.html), released FFmpeg5.1.7 source/installed help and VLC3 installed `--longhelp --advanced`. No external player was launched in tests/research.
 
 No tests write config/files or call live services. No asset copies/server/rules/hooks/restricted edits, new scaling/resampling or live-compositor/Windows/full-frame certification. Other unfinished Graphics/gameplay options remain unchecked above.
+
+### Requested tile footer and turn indicator
+
+- [x] Released InfoBar::SetTextFromMap/background mouse forwarding and TurnYearStatus::DrawDougsProgress traced; reference right-click terrain image read. Positive F/P/C labels, original localized terrain/city/river and exact civilization singular restored without local economy. Two RED regressions, six footer tests GREEN, LLVM88.12% and strict lint pass.
+- [ ] Original alive-player partial-width progress/live actor animation needs a server contract; received public actor colors now fill the existing bar (own/unknown black). Full improvement/status text and complete frame parity are not certified.
