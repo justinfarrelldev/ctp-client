@@ -51,7 +51,7 @@ pub enum SoundRequest {
 impl SoundRequest {
     /// Selects the voice-volume channel independently of the effects slider.
     #[must_use]
-    pub const fn voice(&self) -> bool { matches!(*self, Self::Unit(_, cue) if cue.voice()) }
+    pub const fn voice(&self) -> bool { match *self { Self::Unit(_, cue) => cue.voice(), Self::Game(GameplaySound::ProductionStarted) => true, Self::Game(_) | Self::SliderUp | Self::SliderDown => false } }
 }
 /// Cached symbolic assignments from the installed Units.txt, not hardcoded unit families.
 #[derive(Debug, Default)]

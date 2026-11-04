@@ -46,14 +46,15 @@ pub(super) fn submit(
 
 /// Updates network results and semantic notices without ever applying local rewards.
 pub(super) fn frame(
-    authority: Option<&mut RuntimeAuthority>,
+    mut authority: Option<&mut RuntimeAuthority>,
     state: &mut GameState,
     ui: &mut InGameUiModel,
     camera: &mut super::Camera,
     movement: &mut MovementInputState,
 ) {
     let previous_turn = state.turn;
-    poll(authority, state, ui, movement);
+    poll(authority.as_deref_mut(), state, ui, movement);
+    super::production_input::service(authority, state, ui);
     super::selection::turn_started(state, ui, camera, movement, previous_turn);
     super::message_input::refresh(state, ui, movement);
 }

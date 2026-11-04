@@ -88,6 +88,8 @@ mod policy;
 mod policy_tests;
 /// Stable-entry atomic queue requests and content resolution.
 mod queue;
+/// Bounded explicit production append intentions, separate from received queues.
+pub(in crate::gameplay) mod appends;
 #[cfg(test)]
 mod queue_tests;
 /// Identity-preserving selection handoff after complete receipts/resyncs.
@@ -273,6 +275,8 @@ pub enum ManagerIntent {
     LibraryBack,
     /// Restore an article after Back.
     LibraryForward,
+    /// Explicit append choice, serialized after prior successful receipts.
+    Append(ManagerCommand),
     /// Submit one exact command through the authoritative runtime.
     Submit(ManagerCommand),
 }
@@ -281,7 +285,7 @@ impl ManagerIntent {
     /// Extracts a command for mock transport/receipt tests without a server call.
     #[must_use]
     pub fn into_command(self) -> Option<ManagerCommand> {
-        if let Self::Submit(command) = self {
+        if let Self::Submit(command) | Self::Append(command) = self {
             Some(command)
         } else {
             None
@@ -337,6 +341,8 @@ pub struct ManagerValueDrag {
 /// Source layouts and local management-window state; no game simulation/storage.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ManagementUi {
+    /// Bounded unsent Add clicks; never rendered as canonical production entries.
+    pub production_appends: appends::PendingAppends,
     /// Installed localized source data, absent only in explicit asset-free tests.
     pub book: LayoutBook,
     /// Requested same-window presentation, retained across authoritative receipts.
@@ -418,6 +424,7 @@ impl ManagementUi {
         let row_templates = rows::templates(&book)?;
         let advisor_layouts = advisors::templates(&book)?;
         Ok(Self {
+            production_appends: appends::PendingAppends::default(),
             advisor_layouts,
             audio: crate::gameplay::audio::options::AudioOptions::default(),
             audio_track: None,
@@ -775,6 +782,7 @@ impl ManagementUi {
             | ManagerIntent::ForCity(..)
             | ManagerIntent::ContactDetails(_)
             | ManagerIntent::Dialog(_)
+            | ManagerIntent::Append(_)
             | ManagerIntent::Submit(_)
             | ManagerIntent::Article(_)
             | ManagerIntent::ChartArticle(_)

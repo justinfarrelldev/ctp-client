@@ -234,6 +234,8 @@ fn prepare_pointer_event(event: &Event, state: &GameState, ui: &mut InGameUiMode
 
 /// Sound capture wraps the native dispatcher without changing modal ownership.
 mod sound_input;
+/// Bounded server-authoritative production append intent sequencing.
+mod production_input;
 use sound_input::handle_event;
 
 /// Handles one SDL event after capturing presentation sound context.

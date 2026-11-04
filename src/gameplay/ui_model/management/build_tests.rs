@@ -255,7 +255,13 @@ fn build_queue_edit_unknown_funding_only_blocks_head_changes_not_exact_future_en
         select(&mut ui,&state,"c2:duplicate");
         for path in ["QueueGroup.RemoveButton","QueueGroup.DownButton","ItemsBox.InsertButton","ItemsBox.AddButton"] {
             let command=ui.activate_id(path,&state).and_then(ManagerIntent::into_command).expect("future-only current edit stays authorized");
-            assert_eq!(command.payload["entries"][0_usize],json!({"entry_id":"c2:head"}),"exact funded/unknown head untouched for {path}");
+            if path == "ItemsBox.AddButton" {
+                assert_eq!(command.route,"queue-production","received true append cannot replace a protected head");
+                assert_eq!(command.payload["item"],json!({"id":"UNIT_SETTLER","kind":"unit","cost":330_i64}),"exact advertised append item");
+                assert!(command.payload.get("entries").is_none(),"no stale head replacement");
+            } else {
+                assert_eq!(command.payload["entries"][0_usize],json!({"entry_id":"c2:head"}),"exact funded/unknown head untouched for {path}");
+            }
             assert_eq!(command.payload["city_id"],"c2","non-first selected city");
         }
         select(&mut ui,&state,"c2:granary");

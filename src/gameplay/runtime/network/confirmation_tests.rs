@@ -253,9 +253,10 @@ fn build_double_click_left_nonfirst_unit_appends_exact_item_once_and_queued_rece
     let event=row_event(&harness,"ItemsBox.UnitsList/UNIT_SETTLER",2_u8,true);
     manager_event(&mut harness,&event);
     let command=harness.jobs.as_ref().expect("jobs").try_recv().expect("original ListCallback double-click adds exact clicked unit");
-    assert_eq!(command.path,"/game/44/edit-production","same atomic current Add control");
+    assert_eq!(command.path,"/game/44/queue-production","same current Add control uses true advertised append");
     assert_eq!(command.body["city_id"],"c2","non-first selected city");
-    assert_eq!(command.body["entries"],json!([{"entry_id":"c2:head"},{"entry_id":"c2:future"},{"item_id":"UNIT_SETTLER"}]),"append clicked non-first buildable, not old Warrior or selected queue entry");
+    assert_eq!(command.body["item"],json!({"id":"UNIT_SETTLER","kind":"unit","cost":50_i64}),"exact received legacy append payload, not old Warrior, catalog price or queue entry");
+    assert!(command.body.get("entries").is_none(),"true append cannot replace retained entry identities");
     assert_eq!(command.body["expected_revision"],7_i64,"immutable current source revision");
     let view=harness.ui.management.view.as_ref().expect("Build stays visible");
     assert_eq!(view.kind,ManagerKind::Build,"do not close the manager after Add");
@@ -457,13 +458,13 @@ fn build_navigation_native_pointer_focus_arrows_wrap_exact_left_list_and_space_s
     assert_eq!(harness.ui.management.view.as_ref().and_then(|view|view.selections.get("queue")).map(String::as_str),Some("c2:0"),"independent queue selection remains");
     manager_event(&mut harness,&key(Keycode::SPACE));
     let command=harness.jobs.as_ref().expect("jobs").try_recv().expect("source Space dispatches same Add control");
-    assert_eq!(command.path,"/game/44/edit-production","atomic editor");
-    let entries=command.body["entries"].as_array().expect("complete captured order");
-    assert_eq!(entries.len(),25_usize,"one appended item");assert_eq!(entries.last(),Some(&json!({"item_id":"UNIT_SETTLER"})),"never old/first unit or selected queue content");
+    assert_eq!(command.path,"/game/44/queue-production","current advertised append, not a stale full replacement");
+    assert_eq!(command.body["item"],json!({"id":"UNIT_SETTLER","kind":"unit","cost":50_i64}),"exact received legacy item, never old/first unit or catalog price");
+    assert!(command.body.get("entries").is_none(),"existing24 entries cannot be overwritten by stale input");
     assert_eq!(command.body["city_id"],"c2","exact non-first city");assert_eq!(command.body["expected_revision"],7_i64,"current immutable revision");
     assert_eq!(harness.state.viewer,before,"keyboard navigation/submission is not canonical execution");
     manager_event(&mut harness,&key(Keycode::SPACE));
-    assert_eq!(harness.jobs.as_ref().expect("jobs").try_recv(),Err(TryRecvError::Empty),"Pending Space cannot duplicate or act on map");
+    assert_eq!(harness.jobs.as_ref().expect("jobs").try_recv(),Err(TryRecvError::Empty),"Pending Space cannot send a parallel stale command or act on map");
 }
 
 #[test]

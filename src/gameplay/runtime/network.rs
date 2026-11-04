@@ -10,6 +10,10 @@ use std::thread;
 use workers::Delivery;
 /// Command and background transports have independent receiving loops.
 mod workers;
+/// Rapid production appends use only inert worker channels and injected receipts.
+#[cfg(test)]
+#[path = "production_input/tests.rs"]
+mod production_append_tests;
 
 /// Original queue-clear questions use inert source-shaped command channels only.
 #[cfg(test)]

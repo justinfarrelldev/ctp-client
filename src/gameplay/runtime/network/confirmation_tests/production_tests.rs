@@ -11,6 +11,9 @@ fn options() -> Harness {
     let viewer=harness.state.viewer.as_mut().expect("viewer");
     viewer.interface.contract.as_mut().expect("v2").features.insert("production_options".to_owned(),true);
     viewer.interface.rules.as_mut().expect("pin")["content_hash"]=json!("pin-7");
+    for action in &mut viewer.interface.legal_actions {
+        if action.route == "queue-production" && action.entity_id == "c2" && action.target_id == "UNIT_SETTLER" { action.payload["item"]["cost"] = json!(330_i64); }
+    }
     let city=viewer.cities.iter_mut().find(|city|city.id=="c2").expect("city");
     city.facts["production_options"]=json!({"revision":7_i64,"city_id":"c2","content_hash":"pin-7","operation":"append","status":"complete","items":[{"id":"UNIT_SETTLER","kind":"unit","cost":330_i64}]});
     harness.authority.session.projection=harness.state.viewer.clone();harness
@@ -32,7 +35,9 @@ fn repaired_production_nonempty_queue_add_uses_exact_option_and_keeps_received_q
     begin_row_press(&mut harness,"ItemsBox.UnitsList/UNIT_SETTLER");
     harness.ui.management.focused=Some("ItemsBox.AddButton".to_owned());manager_event(&mut harness,&key(Keycode::RETURN));
     let command=harness.jobs.as_ref().expect("jobs").try_recv().expect("one Add");
-    assert_eq!(command.body["entries"],json!([{"entry_id":"c2:head"},{"entry_id":"c2:future"},{"item_id":"UNIT_SETTLER"}]),"one advertised append retains exact ordered identities");
+    assert_eq!(command.path,"/game/44/queue-production","exact current advertised append");
+    assert_eq!(command.body["item"],json!({"id":"UNIT_SETTLER","kind":"unit","cost":330_i64}),"append action agrees with complete received city option");
+    assert!(command.body.get("entries").is_none(),"true append cannot overwrite the retained ordered identities");
     assert_eq!(command.body["expected_revision"],7_i64,"exact displayed revision");
     assert_eq!(harness.state.viewer,received,"enqueue isn't execution");assert_eq!(harness.state.network,NetworkStatus::Pending,"pending");
     assert_eq!(harness.jobs.as_ref().expect("jobs").try_recv(),Err(TryRecvError::Empty),"single immutable operation");

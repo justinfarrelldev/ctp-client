@@ -17,6 +17,10 @@ fn gameplay_original_installed_unit_tables_resolve_distinct_settler_warrior_arch
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
     let units = UnitSoundCatalog::load(&root).expect("read-only released unit table");
     let manifest = SoundManifest::load_from_installation(&root).expect("read-only released sound table");
+    let production = SoundRequest::Game(GameplaySound::ProductionStarted);
+    assert_eq!(units.entry(&manifest, &production), Some("GUSV00-1A.WAV"), "original production-started voice asset");
+    assert!(production.voice(), "production uses original voice volume, not SFX");
+    assert!(!SoundRequest::Game(GameplaySound::UiClick).voice(), "UI clicks retain effects volume");
     for (id, cue, expected) in [("UNIT_SETTLER", UnitSound::Select2, "GUV282.WAV"), ("UNIT_WARRIOR", UnitSound::Select1, "GUV241.WAV"), ("UNIT_ARCHER", UnitSound::Select1, "GUV195.WAV"), ("UNIT_WARRIOR", UnitSound::Move, "WGOOSTEP1.WAV"), ("UNIT_ARCHER", UnitSound::Attack, "AARROWS1.WAV")] {
         assert_eq!(units.entry(&manifest, &SoundRequest::Unit(id.to_owned(), cue)), Some(expected), "released {id}/{cue:?}");
     }

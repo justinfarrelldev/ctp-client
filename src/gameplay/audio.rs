@@ -35,6 +35,8 @@ pub enum GameplaySound {
     UnitMove,
     /// Settler founds a city.
     Settle,
+    /// First actual item enters an empty owned-city production queue.
+    ProductionStarted,
     /// Unit combat impact.
     Combat,
     /// Unit death effect.
@@ -65,6 +67,7 @@ impl GameplaySound {
             Self::UnitAcknowledge => "SOUND_ACKNOWLEDGE_SETTLER",
             Self::UnitMove => "SOUND_MOVE_SETTLER",
             Self::Settle => "SOUND_ID_SETTLE_CITY",
+            Self::ProductionStarted => "SOUND_ID_BUILDING_STARTED",
             Self::Combat => "SOUND_ATTACK_SETTLER",
             Self::UnitDeath => "SOUND_DEATH_SETTLER",
             Self::Ruin | Self::Popup => "SOUND_ID_POPUP",
@@ -81,6 +84,7 @@ impl GameplaySound {
             Self::UnitAcknowledge => "GUV045.WAV",
             Self::UnitMove => "GUMX02.WAV",
             Self::Settle => "GTFX04.WAV",
+            Self::ProductionStarted => "GUSV00-1A.WAV",
             Self::Combat => "GUAX01.WAV",
             Self::UnitDeath => "GUDX01.WAV",
         }
@@ -143,6 +147,7 @@ impl SoundManifest {
             GameplaySound::UnitAcknowledge,
             GameplaySound::UnitMove,
             GameplaySound::Settle,
+            GameplaySound::ProductionStarted,
             GameplaySound::Combat,
             GameplaySound::UnitDeath,
             GameplaySound::Ruin,

@@ -327,6 +327,7 @@ pub(super) fn apply(
             else { "This local template choice is no longer current; nothing was changed".clone_into(&mut ui.status_text); }
         }
         ManagerIntent::Dialog(dialog) => ui.operation = Some(*dialog),
+        ManagerIntent::Append(command) => super::production_input::enqueue(command, state, ui, authority),
         ManagerIntent::Submit(command) => {
             if command.valid_for(state) && super::combat::confirm(state, ui, &command) { return; }
             if !command.valid_for(state) {

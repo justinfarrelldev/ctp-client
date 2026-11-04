@@ -71,6 +71,9 @@ pub(super) fn binding(ui: &ManagementUi, state: &GameState, view: &ManagerView, 
     if matches!(path,"ItemsBox.AddButton"|"ItemsBox.InsertButton") && !super::saved::custom::active(view) {
         let eligible=state.viewer.as_ref().zip(data::city(state,view)).zip(view.selections.get("buildable")).is_some_and(|((viewer,city),id)|crate::gameplay::server::production::permits(viewer,city,id));
         if !eligible { return Some(disabled("Select a currently advertised city production choice; a complete-empty or unavailable query does not unlock catalog items")); }
+        if path == "ItemsBox.AddButton" {
+            if let Some(binding) = super::appends::binding(ui, state, view) { return Some(binding); }
+        }
     }
     if let Some(reason) = editing_reason(state, view, path) { return Some((None, Some(reason))); }
     if path == "QueueGroup.ClearButton" {
