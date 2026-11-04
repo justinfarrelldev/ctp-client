@@ -1,6 +1,7 @@
 //! Authoritative UI-thread reconciliation. Workers never own model or SDL state.
 use super::network::Outcome;
-use super::{MovementInputState, RuntimeAuthority, replace_state_from_projection};
+use super::{MovementInputState, RuntimeAuthority};
+use super::authority::replace_and_take_previous;
 use crate::gameplay::model::{GameState, NetworkStatus};
 use crate::gameplay::server::envelope::PreparedCommand;
 use crate::gameplay::ui_model::InGameUiModel;
@@ -96,8 +97,7 @@ pub(super) fn apply(
                 return;
             }
             let recovering = state.network == NetworkStatus::Resynchronizing;
-            let before = state.clone();
-            replace_state_from_projection(authority, state, &snapshot);
+            let before = replace_for_reconciliation(authority, state, &snapshot);
             authority.session.apply_projection(*snapshot);
             movement.actors.reconcile(&before, state);
             ui.management.reconcile(state);
@@ -119,8 +119,7 @@ pub(super) fn apply(
             if snapshot.revision >= authority.session.revision()
                 && !receipt_already_displayed(authority, state, &snapshot)
             {
-                let before = state.clone();
-                replace_state_from_projection(authority, state, &snapshot);
+                let before = replace_for_reconciliation(authority, state, &snapshot);
                 authority.session.apply_projection(*snapshot);
                 movement.actors.reconcile(&before, state);
                 ui.management.reconcile(state);
@@ -159,6 +158,17 @@ pub(super) fn apply(
         }
     }
     log::debug!("Gameplay UI reconciliation client_reconcile_ms={} revision={}",started.elapsed().as_millis(),authority.session.revision());
+}
+
+/// Owns the old display without cloning except when monotonic admission refused replacement.
+fn replace_for_reconciliation(
+    authority: &RuntimeAuthority,
+    state: &mut GameState,
+    snapshot: &crate::gameplay::server::ServerProjection,
+) -> GameState {
+    // A display ahead of its session still needs the former SAME-state observer
+    // callbacks (including provisional/request rollback), not a silent no-op.
+    replace_and_take_previous(authority, state, snapshot).unwrap_or_else(|| state.clone())
 }
 
 /// An exact own acknowledgement is delivery, not a second world transition.

@@ -92,6 +92,9 @@ pub mod snapshot;
 mod sync;
 #[cfg(test)]
 mod sync_tests;
+/// Model ownership handoff and frozen publication semantics, with inert outcomes.
+#[cfg(test)]
+mod sync_ownership_tests;
 /// Original CTP2 texture loading.
 mod textures;
 /// Camera and screen/tile coordinate conversion.

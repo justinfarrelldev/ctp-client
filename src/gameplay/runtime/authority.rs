@@ -42,12 +42,21 @@ pub(super) fn replace_state_from_projection(
     state: &mut GameState,
     projection: &ServerProjection,
 ) {
+    drop(replace_and_take_previous(authority, state, projection));
+}
+
+/// Builds independently owned next state, moving the actual prior model to its reader.
+pub(super) fn replace_and_take_previous(
+    authority: &RuntimeAuthority,
+    state: &mut GameState,
+    projection: &ServerProjection,
+) -> Option<GameState> {
     if state
         .viewer
         .as_ref()
         .is_some_and(|current| current.revision > projection.revision)
     {
-        return;
+        return None;
     }
     let filters = state.filters;
     let selected = state.selected_unit;
@@ -76,7 +85,14 @@ pub(super) fn replace_state_from_projection(
         .map(|city| city.id);
     next.filters = filters;
     next.popups.clear();
-    *state = next;
+    /* The UI owns this model exclusively during publication. Its old tiles,
+     * viewer and roster can move to the read-only actor/research observers rather
+     * than be cloned and then dropped. The existing SelItem selection policy
+     * above is unchanged; no source control/LDL/style or authority decision moves
+     * into this ownership operation. Independently build next BEFORE swapping;
+     * the complete old model remains owned until synchronous observers finish.
+     */
+    Some(core::mem::replace(state, next))
 }
 
 /// Returns the exact server identity, including for units sharing one tile.
