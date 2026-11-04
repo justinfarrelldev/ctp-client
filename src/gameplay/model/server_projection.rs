@@ -116,17 +116,13 @@ pub(in crate::gameplay::model) fn game_state_from_server_projection(
     let (width, height) = projection.interface.world.as_ref().and_then(super::super::server::v2::World::dimensions).unwrap_or((width, height));
     let tiles = viewer_tiles(projection, width, height);
     let contacts = generated_contacts(empire_count);
-    let tile_lookup = projection
-        .tiles
-        .iter()
-        .map(|tile| (tile.id.clone(), MapPoint::new(tile.x, tile.y)))
-        .collect::<BTreeMap<_, _>>();
+    let tile_lookup = tile_positions(projection);
     let roster=super::super::server::roster::PlayerRoster::from_projection(&projection.interface).unwrap_or_default();
     let units = projection
         .units
         .iter()
         .filter_map(|unit| {
-            let position = *tile_lookup.get(&unit.tile_id)?;
+            let position = *tile_lookup.get(unit.tile_id.as_str())?;
             let mut converted = new_unit(
                 UnitId::from_server_id(&unit.id),
                 unit_kind_from_server_unit(unit),
@@ -148,7 +144,7 @@ pub(in crate::gameplay::model) fn game_state_from_server_projection(
             Some(City {
                 id: CityId(stable_id_from_text(&city.id)),
                 owner: player_id_from_server_owner(&city.owner_id,&roster),
-                position: *tile_lookup.get(&city.tile_id)?,
+                position: *tile_lookup.get(city.tile_id.as_str())?,
                 name: city.facts["name"]
                     .as_str()
                     .filter(|name| !name.is_empty())
@@ -194,6 +190,11 @@ pub(in crate::gameplay::model) fn game_state_from_server_projection(
         viewer: Some(projection.clone()),
         roster,
     }
+}
+
+/// Borrows immutable viewer IDs for this conversion only; duplicate values stay LAST.
+fn tile_positions(projection: &ServerProjection) -> BTreeMap<&str, MapPoint> {
+    projection.tiles.iter().map(|tile| (tile.id.as_str(), MapPoint::new(tile.x, tile.y))).collect()
 }
 
 /// Fills only viewer-exposed facts; the remaining cells are opaque unknowns,
@@ -257,4 +258,30 @@ pub(super) fn stable_id_from_text(text: &str) -> u32 {
         hash = hash.wrapping_mul(16_777_619_u32);
     }
     hash.max(1)
+}
+
+/// Preparation retains borrowed exact IDs and the existing LAST duplicate value.
+#[cfg(test)]
+mod preparation_tests {
+    use super::tile_positions;
+    use crate::gameplay::model::MapPoint;
+    use crate::gameplay::server::{ServerProjection, ServerTileProjection};
+
+    #[test]
+    fn tile_preparation_borrows_ids_and_preserves_last_duplicate_position() {
+        let projection = ServerProjection {
+            tiles: vec![
+                ServerTileProjection { id: "repeated".to_owned(), x: 1, y: 2, ..ServerTileProjection::default() },
+                ServerTileProjection { id: "other".to_owned(), x: 3, y: 4, ..ServerTileProjection::default() },
+                ServerTileProjection { id: "repeated".to_owned(), x: 5, y: 6, ..ServerTileProjection::default() },
+            ],
+            ..ServerProjection::default()
+        };
+        let positions = tile_positions(&projection);
+        let (key, point) = positions.get_key_value("repeated").expect("duplicate tile handle");
+        assert_eq!(*point, MapPoint::new(5, 6), "LAST projected duplicate determines position");
+        assert!(projection.tiles.iter().any(|tile| tile.id == "repeated" && key.as_ptr() == tile.id.as_ptr()), "index borrows an admitted duplicate ID, never allocates a second string");
+        assert_eq!(positions.get("other"), Some(&MapPoint::new(3, 4)), "unrelated IDs remain exact");
+        assert_eq!(positions.len(), 2, "duplicate keys do not create duplicate authority");
+    }
 }

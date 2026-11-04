@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -64,12 +65,13 @@ pub(super) fn replace_state_from_projection(
     if next.turn == state.turn {
         if let Some(before) = state.selected_unit() { super::super::model::selection::select_after_movement(&mut next,before); }
     }
+    let previous_cities: BTreeSet<_> = state.cities.iter().map(|city| city.id).collect();
     next.city_build_menu = next
         .cities
         .iter()
         .find(|city| {
             city.owner == PlayerId::Human
-                && !state.cities.iter().any(|previous| previous.id == city.id)
+                && !previous_cities.contains(&city.id)
         })
         .map(|city| city.id);
     next.filters = filters;
@@ -117,21 +119,21 @@ fn apply_authority_owner_mapping(
     projection: &ServerProjection,
 ) {
     let human_owner_id=state.roster.viewer().unwrap_or_default().to_owned();
+    // FIRST eligible local handle, then sequential projected overwrites: retain
+    // legacy duplicate/hash-alias behavior without rescanning the display cohort.
+    let units = first_indices(state.units.iter().enumerate().filter(|&(_, unit)| unit.alive).map(|(index, unit)| (unit.id, index)));
+    let cities = first_indices(state.cities.iter().enumerate().map(|(index, city)| (city.id, index)));
     for server_unit in &projection.units {
         let id = UnitId::from_server_id(&server_unit.id);
         let owner = player_id_from_authority_owner(&server_unit.owner_id, &human_owner_id);
-        if let Some(unit) = state
-            .units
-            .iter_mut()
-            .find(|unit| unit.id == id && unit.alive)
-        {
+        if let Some(unit) = units.get(&id).and_then(|index| state.units.get_mut(*index)) {
             unit.owner = owner;
         }
     }
     for server_city in &projection.cities {
         let owner = player_id_from_authority_owner(&server_city.owner_id, &human_owner_id);
         let id=super::super::model::CityId::from_server_id(&server_city.id);
-        if let Some(city) = state.cities.iter_mut().find(|city| city.id == id) {
+        if let Some(city) = cities.get(&id).and_then(|index| state.cities.get_mut(*index)) {
             city.owner = owner;
         }
     }
@@ -140,6 +142,15 @@ fn apply_authority_owner_mapping(
         .iter()
         .find(|unit| unit.owner == PlayerId::Human && unit.alive)
         .map(|unit| unit.id);
+}
+
+/// Prepares FIRST eligible display handles without owning or relabelling any rows.
+fn first_indices<Id: Ord>(cohort: impl Iterator<Item = (Id, usize)>) -> BTreeMap<Id, usize> {
+    let mut indices = BTreeMap::new();
+    for (id, index) in cohort {
+        indices.entry(id).or_insert(index);
+    }
+    indices
 }
 
 /// Converts a server owner id into the local owner id for the authenticated account.

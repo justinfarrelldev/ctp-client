@@ -3,6 +3,96 @@ use super::{RuntimeAuthority,state_from_authority_projection,replace_state_from_
 use crate::gameplay::{model::{CityId,PlayerId},server::{ServerClient,ServerConfig,ServerGameplaySession,ServerProjection,roster::PlayerRoster}};
 use serde_json::json;
 
+/// Preparing an ordered cohort visits every eligible handle once, retaining FIRST.
+#[test]
+fn owner_preparation_keeps_first_eligible_handle_in_one_pass() {
+    let visits = core::cell::Cell::new(0_usize);
+    let indices = super::first_indices([(7_u32, 1_usize), (8_u32, 2_usize), (7_u32, 3_usize)].into_iter().inspect(|_| visits.set(visits.get().saturating_add(1))));
+    assert_eq!(visits.get(), 3, "each eligible handle is prepared once");
+    assert_eq!(indices.get(&7), Some(&1), "duplicate identity retains FIRST eligible local row");
+    assert_eq!(indices.get(&8), Some(&2), "other identities remain independent");
+    assert_eq!(indices.len(), 2, "no duplicate authority entries");
+}
+
+/// Independent former scan oracle retains sequential aliases and FIRST live rows.
+#[test]
+fn indexed_owner_mapping_matches_previous_scans_for_dense_and_aliased_cohorts() {
+    for count in [0_usize, 1, 64, 512] {
+        let (authority, mut viewer) = fixture();
+        let template = viewer.units[0].clone();
+        viewer.units = (0..count).map(|index| {
+            let mut unit = template.clone();
+            unit.id = format!("unit-{index}");
+            unit.owner_id = if index & 1 == 0 { "account-7" } else { "account-42" }.to_owned();
+            unit
+        }).collect();
+        let mut actual = state_from_authority_projection(&authority, &viewer);
+        if let Some(first) = actual.units.first().cloned() {
+            let mut dead = first.clone();
+            dead.alive = false;
+            actual.units.insert(0, dead);
+            actual.units.push(first);
+            let mut alias = viewer.units[0].clone();
+            "account-43".clone_into(&mut alias.owner_id);
+            viewer.units.push(alias);
+        }
+        let first_city = actual.cities[0].clone();
+        actual.cities.push(first_city);
+        let mut alias_city = viewer.cities[0].clone();
+        "account-43".clone_into(&mut alias_city.owner_id);
+        viewer.cities.push(alias_city);
+        let mut unrendered = template;
+        "not-in-render".clone_into(&mut unrendered.id);
+        viewer.units.push(unrendered);
+        let mut unrendered_city = viewer.cities[0].clone();
+        "not-in-render".clone_into(&mut unrendered_city.id);
+        viewer.cities.push(unrendered_city);
+        let mut expected = actual.clone();
+        let human = expected.roster.viewer().unwrap_or_default().to_owned();
+        for source in &viewer.units {
+            let id = crate::gameplay::model::UnitId::from_server_id(&source.id);
+            if let Some(unit) = expected.units.iter_mut().find(|unit| unit.id == id && unit.alive) {
+                unit.owner = PlayerId::authenticated(&source.owner_id, &human);
+            }
+        }
+        for source in &viewer.cities {
+            let id = CityId::from_server_id(&source.id);
+            if let Some(city) = expected.cities.iter_mut().find(|city| city.id == id) {
+                city.owner = PlayerId::authenticated(&source.owner_id, &human);
+            }
+        }
+        expected.selected_unit = expected.units.iter().find(|unit| unit.owner == PlayerId::Human && unit.alive).map(|unit| unit.id);
+        super::apply_authority_owner_mapping(&mut actual, &viewer);
+        assert_eq!(actual, expected, "cohort size {count} preserves exact owner/selection/alias semantics");
+    }
+}
+
+/// Membership remains identity-based, never position/owner/order-based.
+#[test]
+fn indexed_previous_city_membership_preserves_first_new_owned_city() {
+    let (authority, initial) = fixture();
+    let before = state_from_authority_projection(&authority, &initial);
+    let mut received = initial;
+    received.revision = 8;
+    received.cities.reverse();
+    let mut new_city = received.cities[0].clone();
+    "new-foreign".clone_into(&mut new_city.id);
+    received.cities.push(new_city.clone());
+    "new-own".clone_into(&mut new_city.id);
+    "account-7".clone_into(&mut new_city.owner_id);
+    received.cities.push(new_city.clone());
+    "later-own".clone_into(&mut new_city.id);
+    received.cities.push(new_city);
+    "account-7".clone_into(&mut received.cities[0].owner_id);
+    let mut state = before;
+    replace_state_from_projection(&authority, &mut state, &received);
+    assert_eq!(state.city_build_menu, Some(CityId::from_server_id("new-own")), "ignore captured existing and new foreign cities; first genuine own identity opens Build");
+    assert!(state.cities.iter().all(|city| city.position == state.cities[0].position), "co-located cities remain separate identities");
+    received.revision = 9;
+    replace_state_from_projection(&authority, &mut state, &received);
+    assert_eq!(state.city_build_menu, None, "a later complete projection does not reopen existing Build");
+}
+
 #[test]
 fn nation_borders_receipts_keep_persisted_colors_and_filters_after_last_unit_and_reject_stale_identity() {
     let (mut authority,mut viewer)=fixture();
