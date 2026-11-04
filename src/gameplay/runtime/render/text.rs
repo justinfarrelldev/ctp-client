@@ -4,6 +4,7 @@ use sdl2::pixels::Color;
 use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use sdl2::ttf::Font;
+use sdl2::surface::SurfaceRef;
 use sdl2::video::Window;
 
 use crate::gameplay::{GameplayError, runtime_error};
@@ -48,19 +49,66 @@ pub(super) fn draw_text(
         return Ok(());
     }
     if let Some(font) = font {
-        let surface = font
-            .render(text)
-            .blended(color)
-            .map_err(|error| runtime_error(error.to_string()))?;
-        let texture_creator = canvas.texture_creator();
-        let texture = texture_creator
-            .create_texture_from_surface(&surface)
-            .map_err(|error| runtime_error(error.to_string()))?;
-        let target = Rect::new(x, y, surface.width(), surface.height());
-        return canvas.copy(&texture, None, target).map_err(runtime_error);
+        let clip = native_text_clip(canvas);
+        let measured = measure_text_bounds(clip, x, y, || font.size_of(text).ok());
+        return draw_unless_clipped(clip, measured, || {
+            let surface = font.render(text).blended(color).map_err(|error| runtime_error(error.to_string()))?;
+            copy_text_surface(canvas, &surface, x, y)
+        });
     }
     draw_bitmap_text(canvas, text, x, y, color)
 }
+
+/// Explicit clipping is comparable in native pixel coordinates only at unit scale.
+fn native_text_clip(canvas: &Canvas<Window>) -> Option<Rect> {
+    let (scale_x, scale_y) = canvas.scale();
+    (scale_x.to_bits() == 1.0_f32.to_bits() && scale_y.to_bits() == 1.0_f32.to_bits()).then(|| canvas.clip_rect()).flatten()
+}
+
+/// Measures only when explicit clipping can potentially eliminate native work.
+fn measure_text_bounds(clip: Option<Rect>, x: i32, y: i32, measure: impl FnOnce() -> Option<(u32, u32)>) -> Option<Rect> {
+    // A positive native surface anchored inside the clip necessarily intersects.
+    // Leave its ordinary raster/error path alone instead of measuring it twice.
+    clip.filter(|clip| !clip.contains_point((x, y))).and_then(|_| measure()).and_then(|size| positive_text_bounds(x, y, size))
+}
+
+/// Unknown/error/zero-size metrics retain the ordinary raster path and its errors.
+fn positive_text_bounds(x: i32, y: i32, (width, height): (u32, u32)) -> Option<Rect> {
+    (width > 0 && height > 0).then(|| Rect::new(x, y, width, height))
+}
+
+/// Injectable work seam: no raster or texture is needed for provably clipped ink.
+fn draw_unless_clipped(
+    clip: Option<Rect>,
+    bounds: Option<Rect>,
+    draw: impl FnOnce() -> Result<(), GameplayError>,
+) -> Result<(), GameplayError> {
+    /* Released ui/aui_common/aui_bitmapfont.cpp::aui_BitmapFont::DrawString
+     * returns before glyph work when bound and clip do not intersect. SDL_ttf
+     * uses current font metrics for unwrapped ink; wrapped ink uses its actual
+     * surface, never an estimated line count. Keep fonts/colors/LDL/scaling and
+     * bitmap fallback unchanged. Unknown metrics/non-unit scales take the full
+     * path; no stale global font-pointer cache can suppress current text.
+     */
+    if clip.zip(bounds).is_some_and(|(clip, bounds)| !clip.has_intersection(bounds)) {
+        return Ok(());
+    }
+    draw()
+}
+
+/// Uses exact native surface dimensions for wrapped text, never guessed line heights.
+fn copy_text_surface(canvas: &mut Canvas<Window>, surface: &SurfaceRef, x: i32, y: i32) -> Result<(), GameplayError> {
+    let clip = native_text_clip(canvas);
+    let bounds = positive_text_bounds(x, y, (surface.width(), surface.height()));
+    draw_unless_clipped(clip, bounds, || {
+        let creator = canvas.texture_creator();
+        let texture = creator.create_texture_from_surface(surface).map_err(|error| runtime_error(error.to_string()))?;
+        canvas.copy(&texture, None, Rect::new(x, y, surface.width(), surface.height())).map_err(runtime_error)
+    })
+}
+
+#[cfg(test)]
+mod clipping_tests;
 
 /// Honors source word-wrapping at the control width, preserving paragraph breaks.
 /// The native font supplies real glyph/kerning metrics; asset-free bitmap tests
@@ -80,17 +128,7 @@ pub(super) fn draw_wrapped_text(
             .render(text)
             .blended_wrapped(color, bounds.width())
             .map_err(|error| runtime_error(error.to_string()))?;
-        let creator = canvas.texture_creator();
-        let texture = creator
-            .create_texture_from_surface(&surface)
-            .map_err(|error| runtime_error(error.to_string()))?;
-        return canvas
-            .copy(
-                &texture,
-                None,
-                Rect::new(bounds.x(), bounds.y(), surface.width(), surface.height()),
-            )
-            .map_err(runtime_error);
+        return copy_text_surface(canvas, &surface, bounds.x(), bounds.y());
     }
     let mut y = bounds.y();
     for paragraph in text.split('\n') {
