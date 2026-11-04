@@ -9,6 +9,9 @@ use sdl2::video::Window;
 
 use crate::gameplay::{GameplayError, runtime_error};
 
+/// Bounded owned native pixels within typed immutable frame-font lifetimes only.
+pub(super) mod raster_memo;
+
 /// Width of one fallback glyph in pixels.
 const GLYPH_WIDTH: i32 = 5;
 /// Space between fallback glyphs in pixels.
@@ -52,8 +55,9 @@ pub(super) fn draw_text(
         let clip = native_text_clip(canvas);
         let measured = measure_text_bounds(clip, x, y, || font.size_of(text).ok());
         return draw_unless_clipped(clip, measured, || {
-            let surface = font.render(text).blended(color).map_err(|error| runtime_error(error.to_string()))?;
-            copy_text_surface(canvas, &surface, x, y)
+            raster_memo::with_surface(font, text, color, None,
+                || font.render(text).blended(color).map_err(|error| runtime_error(error.to_string())),
+                |surface| copy_text_surface(canvas, surface, x, y))
         });
     }
     draw_bitmap_text(canvas, text, x, y, color)
@@ -124,11 +128,9 @@ pub(super) fn draw_wrapped_text(
         return Ok(());
     }
     if let Some(font) = font {
-        let surface = font
-            .render(text)
-            .blended_wrapped(color, bounds.width())
-            .map_err(|error| runtime_error(error.to_string()))?;
-        return copy_text_surface(canvas, &surface, bounds.x(), bounds.y());
+        return raster_memo::with_surface(font, text, color, Some(bounds.width()),
+            || font.render(text).blended_wrapped(color, bounds.width()).map_err(|error| runtime_error(error.to_string())),
+            |surface| copy_text_surface(canvas, surface, bounds.x(), bounds.y()));
     }
     let mut y = bounds.y();
     for paragraph in text.split('\n') {

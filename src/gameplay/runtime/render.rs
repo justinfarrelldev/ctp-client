@@ -76,6 +76,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     font_source: impl Into<super::fonts::RenderFonts<'draw, 'ttf, 'rwops>>,
 ) -> Result<(), GameplayError> {
     let fonts = font_source.into();
+    let _raster_scope = text::raster_memo::RasterScope::new(fonts);
     let font = fonts.body;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.clear();

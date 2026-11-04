@@ -126,6 +126,18 @@ impl<'draw, 'ttf, 'rwops> From<Option<&'draw Font<'ttf, 'rwops>>>
     }
 }
 impl<'draw, 'ttf, 'rwops> RenderFonts<'draw, 'ttf, 'rwops> {
+    /// Identities of live immutable roots held by the typed raster-frame scope.
+    pub(super) fn raster_font_keys(self) -> Vec<usize> {
+        let mut keys = Vec::new();
+        if let Some(font) = self.body { keys.push(core::ptr::from_ref(font).addr()); }
+        if let Some(fonts) = self.management {
+            keys.extend(fonts.faces.values().map(|font| core::ptr::from_ref(font).addr()));
+        }
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+
     /// Original `TiledMap` label font, separate from the generic UI body face.
     pub(super) fn map(self) -> Option<&'draw Font<'ttf, 'rwops>> {
         self.management
