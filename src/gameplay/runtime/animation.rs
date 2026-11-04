@@ -8,10 +8,61 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::cell::OnceCell;
 
 use super::Camera;
 use crate::gameplay::assets::sprite::SpriteAnimation;
-use crate::gameplay::model::{GameState, MapPoint, Unit, UnitId};
+use crate::gameplay::model::{GameState, MapPoint, PlayerId, Unit, UnitId};
+
+/// Borrowed lookup facts for one immutable received display cohort, never authority.
+struct AnimationCohort<'cohort> {
+    /// Reconciliation's FIRST matching row, including dead aliases.
+    first: BTreeMap<(UnitId, &'cohort PlayerId), &'cohort Unit>,
+    /// Confirmation's FIRST matching live row, not necessarily the same alias.
+    live: BTreeMap<(UnitId, &'cohort PlayerId), &'cohort Unit>,
+    /// Any live owner retains an existing motion, exactly like the former scan.
+    alive_ids: BTreeSet<UnitId>,
+}
+
+impl<'cohort> AnimationCohort<'cohort> {
+    /// Preserves original row precedence without cloning units or owner strings.
+    fn new(units: &'cohort [Unit]) -> Self {
+        let mut cohort = Self { first: BTreeMap::new(), live: BTreeMap::new(), alive_ids: BTreeSet::new() };
+        for unit in units {
+            cohort.first.entry((unit.id, &unit.owner)).or_insert(unit);
+            if unit.alive {
+                cohort.live.entry((unit.id, &unit.owner)).or_insert(unit);
+                cohort.alive_ids.insert(unit.id);
+            }
+        }
+        cohort
+    }
+
+    /// FIRST same-ID/same-owner row; deliberately does not require liveness.
+    fn first_owned(&self, unit: &Unit) -> Option<&'cohort Unit> {
+        self.first.get(&(unit.id, &unit.owner)).copied()
+    }
+
+    /// FIRST live same-ID/same-owner row; never substitutes a different owner.
+    fn first_live_owned(&self, unit: &Unit) -> Option<&'cohort Unit> {
+        self.live.get(&(unit.id, &unit.owner)).copied()
+    }
+
+    /// Liveness membership does not imply same-owner movement confirmation.
+    fn contains_alive(&self, id: UnitId) -> bool {
+        self.alive_ids.contains(&id)
+    }
+}
+
+/// Positive retained-order members from received projections only; no guessed orders.
+fn retained_order_units(before: &GameState, after: &GameState) -> BTreeSet<UnitId> {
+    let mut members = BTreeSet::new();
+    for order in before.viewer.iter().chain(after.viewer.iter()).flat_map(|viewer| &viewer.interface.movement_orders) {
+        members.insert(UnitId::from_server_id(&order.unit_id));
+        members.extend(order.unit_ids.iter().map(|id| UnitId::from_server_id(id)));
+    }
+    members
+}
 
 /// Original clockwise facing, north=0, southeast/default=3.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,36 +252,24 @@ impl ActorAnimations {
     pub(super) fn reconcile(&mut self, before: &GameState, after: &GameState) {
         let mut requested = core::mem::take(&mut self.requested);
         self.rollback();
-        self.motions
-            .retain(|id, _motion| after.units.iter().any(|unit| unit.id == *id && unit.alive));
+        let cohort = AnimationCohort::new(&after.units);
+        let retained_members = OnceCell::new();
+        self.motions.retain(|id, _motion| cohort.contains_alive(*id));
         for unit in before
             .units
             .iter()
             .filter(|unit| unit.owner == crate::gameplay::model::PlayerId::Human)
         {
-            if let Some(next) = after
-                .units
-                .iter()
-                .find(|next| next.id == unit.id && next.owner == unit.owner)
-            {
+            if let Some(next) = cohort.first_owned(unit) {
                 if unit.position != next.position {
-                    let retained = before
-                        .viewer
-                        .iter()
-                        .chain(after.viewer.iter())
-                        .flat_map(|viewer| &viewer.interface.movement_orders)
-                        .any(|order| {
-                            UnitId::from_server_id(&order.unit_id) == unit.id
-                                || order
-                                    .unit_ids
-                                    .iter()
-                                    .any(|member| UnitId::from_server_id(member) == unit.id)
-                        });
+                    let retained = retained_members.get_or_init(|| retained_order_units(before, after)).contains(&unit.id);
                     let path = requested.remove(&unit.id).or_else(|| {
                         retained.then(|| super::journeys::world_line(after, unit.position, next.position))
                     });
                     if let Some(path) = path {
-                        self.confirm(core::slice::from_ref(unit), after, &path);
+                        if let Some(live) = cohort.first_live_owned(unit) {
+                            self.confirm_unit(unit, live, after, &path);
+                        }
                     } else {
                         self.motions.remove(&unit.id);
                     }
@@ -256,42 +295,40 @@ impl ActorAnimations {
     /// Captures only an accepted prefix of the exact submitted path. A failed
     /// request, teleport, removal or unrelated projection cannot invent travel.
     pub(super) fn confirm(&mut self, before: &[Unit], after: &GameState, path: &[MapPoint]) {
-        self.motions
-            .retain(|id, _| after.units.iter().any(|unit| unit.alive && unit.id == *id));
+        let cohort = AnimationCohort::new(&after.units);
+        self.motions.retain(|id, _| cohort.contains_alive(*id));
         for old in before.iter().filter(|unit| unit.alive) {
-            let Some(next) = after
-                .units
-                .iter()
-                .find(|unit| unit.alive && unit.id == old.id && unit.owner == old.owner)
-            else {
-                continue;
-            };
-            if old.position == next.position {
-                continue;
+            if let Some(next) = cohort.first_live_owned(old) {
+                self.confirm_unit(old, next, after, path);
             }
-            let Some(endpoint) = path.iter().position(|point| *point == next.position) else {
-                continue;
-            };
-            let mut points = vec![old.position];
-            for point in path.iter().take(endpoint.saturating_add(1)) {
-                if points
-                    .last()
-                    .is_some_and(|last| crate::gameplay::model::topology::Topology::from_state(after).is_none_or(|topology| topology.distance(*last, *point) != 1_u16))
-                {
-                    break;
-                }
-                points.push(*point);
+        }
+    }
+
+    /// Shared unchanged accepted-prefix body, using already matched immutable rows.
+    fn confirm_unit(&mut self, old: &Unit, next: &Unit, after: &GameState, path: &[MapPoint]) {
+        /* Released gfx/spritesys/director.cpp::Director::AddMove (DQITEM_MOVE) and
+         * UnitActor.cpp::PositionActor present actual movement; they do not grant
+         * orders from animation state. This server adaptation still requires a
+         * received same-owner endpoint on the exact requested/retained path.
+         * No LDL/control/scaling changes. Pruning once per immutable cohort is
+         * equivalent to pruning before each row: every inserted motion has a
+         * live received endpoint, and presentation never mutates that cohort.
+         */
+        if !old.alive || old.position == next.position {
+            return;
+        }
+        let Some(endpoint) = path.iter().position(|point| *point == next.position) else {
+            return;
+        };
+        let mut points = vec![old.position];
+        for point in path.iter().take(endpoint.saturating_add(1)) {
+            if points.last().is_some_and(|last| crate::gameplay::model::topology::Topology::from_state(after).is_none_or(|topology| topology.distance(*last, *point) != 1_u16)) {
+                break;
             }
-            if points.last().copied() == Some(next.position) {
-                self.motions.insert(
-                    old.id,
-                    ConfirmedMotion {
-                        points,
-                        started: self.now_ms,
-                        pending_start: true,
-                    },
-                );
-            }
+            points.push(*point);
+        }
+        if points.last().copied() == Some(next.position) {
+            self.motions.insert(old.id, ConfirmedMotion { points, started: self.now_ms, pending_start: true });
         }
     }
 
@@ -368,3 +405,5 @@ fn interpolate(start: i32, end: i32, phase: u64, duration: u64) -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod reconciliation_tests;
