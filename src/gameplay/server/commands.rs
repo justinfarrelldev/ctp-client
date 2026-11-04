@@ -23,6 +23,7 @@ pub fn valid(viewer: &ServerProjection, route: &str, payload: &Value) -> bool {
         .iter()
         .any(|action| action.route == route && action.payload == *payload);
     match route {
+        "combat"=>actions.iter().any(|action|action.route==route&&action.payload==*payload&&super::cell_combat::permitted(viewer,action)),
         "edit-production" => queue(viewer, payload),
         "rename-city" => {
             city_action(viewer, route, payload)

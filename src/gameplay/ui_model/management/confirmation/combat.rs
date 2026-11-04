@@ -90,17 +90,16 @@ pub(in crate::gameplay) fn dialog(
 /* Source SlicBuiltin.cpp::PlayerSymbol_CivNamePlural substitutes CIV_PLURAL,
  * not country/singular/opaque player ID. Use only the received public identity
  * and original localized record mapping. Missing identity has a labelled generic
- * fallback, never a guessed neighboring civilization. Server union is alliance;
+ * fallback, never a guessed neighboring civilization. Versioned cell quotes
+ * identify the tile, not an army: shared defending_owner reads public visible
+ * occupants only (server cell-combat-contract.md); no hidden roster enumeration.
+ * Server union is alliance;
  * neutral/unknown also asks by user request, even without a projected treaty.
  */
 /// Original alert wording with a viewer-known civilization substitution.
 fn message(ui: &ManagementUi, state: &GameState, command: &ManagerCommand) -> Option<String> {
     let viewer = state.viewer.as_ref()?;
-    let owner = viewer
-        .units
-        .iter()
-        .find(|unit| unit.facts["army_id"].as_str() == command.payload["defender_army_id"].as_str())
-        .map(|unit| unit.owner_id.as_str());
+    let owner = crate::gameplay::ui_model::combat::defending_owner(state,command);
     let civilization = viewer
         .interface
         .players

@@ -109,7 +109,7 @@ fn city_attack_independent_legacy_unit_never_adds_nonretail_formation_prompt() {
     let mut camera = Camera::centered_on_selected(&harness.state);
     click_city(&mut harness, &mut camera);
     assert!(harness.ui.operation.is_none(), "retail assigns armies automatically; no attack setup wizard");
-    assert!(harness.ui.status_text.contains("server") && harness.ui.status_text.contains("army"), "expose authoritative prerequisite");
+    assert_eq!(harness.ui.status_text,"No current server attack for this cell","missing admission/eligibility is not necessarily a missing army");
     assert!(harness.jobs.as_ref().expect("jobs").try_recv().is_err(), "no implicit or prompted army-create");
 }
 #[test]

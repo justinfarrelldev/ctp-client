@@ -1,4 +1,7 @@
 //! Immutable command envelope kept intact across transport retries.
+/// In-memory metadata checks and isolated HTTP combat rejection forwarding.
+#[cfg(test)]
+mod tests;
 use serde_json::{Value, json};
 use super::{ServerClient, ServerCommandResponse, ServerGameplaySession, unique_client_key};
 use crate::gameplay::{GameplayError, runtime_error};
@@ -31,12 +34,28 @@ impl PreparedCommand {
         Ok(Self { path:format!("/game/{}/{route}",session.game_id),body,captured_at:std::time::Instant::now() })
     }
 
+    /// Public game/revision context only; never log sessions, payloads or keys.
+    fn combat_context(&self)->Option<(i64,i64)> {
+        let game=self.path.strip_prefix("/game/")?.strip_suffix("/combat")?.parse::<i64>().ok()?;
+        let revision=self.body["expected_revision"].as_i64()?;
+        (game>0_i64&&revision>=0_i64).then_some((game,revision))
+    }
+
     /// Executes this exact envelope; caller retains it if the response is lost.
     ///
     /// # Errors
     /// Returns transport, server rejection or inconsistent receipt errors.
     pub fn execute(&self, client:&ServerClient)->Result<ServerCommandResponse,GameplayError> {
-        let value=client.post_json(&self.path,&self.body)?;
+        let context=self.combat_context();
+        if let Some((game,revision))=context {log::info!("Open CTP game #{game} combat submission: expected_revision {revision}");}
+        let value=match client.post_json(&self.path,&self.body) {
+            Ok(value)=>value,
+            Err(crate::gameplay::GameplayError::Rejected {rejection})=>{
+                if let Some((game,revision))=context {log::warn!("Open CTP game #{game} combat rejected: expected_revision {revision}, HTTP {}",rejection.status);}
+                return Err(crate::gameplay::GameplayError::Rejected {rejection});
+            },
+            Err(error)=>return Err(error),
+        };
         let response:ServerCommandResponse=serde_json::from_value(value).map_err(|error| runtime_error(format!("invalid command receipt: {error}")))?;
         if response.revision < 0 || !response.viewer_projection.as_ref().is_some_and(|projection| projection.revision == response.revision && projection.turn > 0) { return Err(runtime_error("command receipt is missing a consistent viewer snapshot".to_owned())); }
         Ok(response)

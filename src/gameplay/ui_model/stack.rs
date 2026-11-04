@@ -1,5 +1,7 @@
 //! Original MULTIPLE_SELECTION portrait-grid geometry and stable semantic selection.
 
+/// Separate native/legacy exact HP display authority, never compatibility ceilings.
+mod health;
 use super::{ControlPanelTab, InGameUiModel, MenuRect};
 use crate::gameplay::model::{GameState, PlayerId, UnitId};
 
@@ -80,6 +82,7 @@ pub fn health_bar(
     width: u32,
 ) -> Option<(u32, (u8, u8, u8))> {
     let facts = &source?.facts;
+    if facts.get("exact_health").is_some()||facts.get("native_health").is_some() {return health::bar(facts,width);}
     let maximum = u128::from(
         facts["max_health"]
             .as_u64()

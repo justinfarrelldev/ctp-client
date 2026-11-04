@@ -7,6 +7,17 @@ use sdl2::pixels::{Color, PixelFormatEnum};
 use sdl2::rect::Rect;
 
 #[test]
+fn cell_combat_fractional_hp_paints_source_width_and_threshold_pixels() {
+    let result=with_canvas((100_u32,10_u32),|canvas| {
+        for (field,version,current,mirror,width,color) in [("exact_health","ctp2-legacy-cell-exact-health-v1",3.25_f64,4_u8,31_usize,[255_u8,0_u8,0_u8]),("native_health","ctp2-source-unit-health-v1",6.5_f64,7_u8,62_usize,[255_u8,255_u8,0_u8])] {
+            let mut source=ServerUnitProjection {facts:serde_json::json!({"health":mirror,"max_health":10_u8}),..ServerUnitProjection::default()};source.facts[field]=serde_json::json!({"version":version,"current":current});
+            draw_health(canvas,Some(&source),Rect::new(0_i32,0_i32,96_u32,3_u32),false).map_err(|error|error.to_string())?;let pixels=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;
+            for x in 0_usize..96_usize {let offset=x.saturating_mul(4_usize);let expected=if x<width {color}else{[0_u8;3_usize]};if pixels[offset..offset.saturating_add(3_usize)]!=expected {return Err(format!("fractional HP {field} wrong at pixel{x}"));}}
+        }Ok(())
+    });assert!(result.is_ok(),"received fractional source HP pixels: {result:?}");
+}
+
+#[test]
 fn partial_dead_and_unknown_units_never_paint_a_full_green_bar() {
     let result = with_canvas((100_u32, 10_u32), |canvas| {
         for (health, width, expected) in [

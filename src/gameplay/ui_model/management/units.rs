@@ -94,11 +94,7 @@ fn tactical(ui: &ManagementUi, state: &GameState, id: &str, name: &str) -> Strin
     match name {
         "UnitName" => data::label(ui, &unit.type_id),
         "Health" => {
-            if unit.facts["health"].as_u64().is_some()
-                && unit.facts["max_health"]
-                    .as_u64()
-                    .is_some_and(|maximum| maximum > 0)
-            {
+            if crate::gameplay::ui_model::stack::health_bar(Some(unit),1_u32).is_some() {
                 String::new()
             } else {
                 "—".to_owned()
@@ -145,6 +141,11 @@ fn tactical(ui: &ManagementUi, state: &GameState, id: &str, name: &str) -> Strin
         _ => String::new(),
     }
 }
+/* Released ui/interface/unitmanager.cpp::UpdateTacticalList wires DrawHealthBar
+ * to unitmanager.ldl::Health. Share UnitControlPanel's ratio helper so received
+ * exact/native fractional HP, including known zero, is not a ceiling mirror or
+ * an unknown placeholder; no geometry, privacy boundary or command changes.
+ */
 /// Original black inset with fractional red/yellow/green health; unknown is not full.
 pub(super) fn health(
     state: &GameState,
@@ -153,7 +154,7 @@ pub(super) fn health(
     bounds: MenuRect,
     widgets: &mut Vec<ManagerWidget>,
 ) {
-    let source = actor(state, id).filter(|unit| unit.facts["health"].as_u64().is_some());
+    let source = actor(state, id);
     let Some((filled, color)) =
         crate::gameplay::ui_model::stack::health_bar(source, bounds.width.saturating_sub(6))
     else {

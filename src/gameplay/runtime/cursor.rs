@@ -150,11 +150,12 @@ pub(super) fn cursor_for_frame(
      * MoveIntoForeigner/VerifyAttack separates combat from ordinary movement.
      * Authoritative adaptation/bug fix: visible occupancy and a move preview
      * are not permission to attack. Share exact target validation with both
-     * click and drag before empty-cell path rejection. One authorized observed
-     * cell army permits Assault, not a player-selected defender. Released
-     * armyevent.cpp::BattleEvent/combatevent.cpp::StartCombatEvent collect the
-     * whole cell. Known multi-army cells require server cell combat support;
-     * unavailable/conflicting quotes retain NoMove. No art/scaling changes.
+     * click and drag before empty-cell path rejection. Server cell-combat-v1
+     * quotes authorize the tile, regardless of visible/hidden army count, for
+     * an own army or admitted independent. Released armyevent.cpp::BattleEvent/
+     * combatevent.cpp::StartCombatEvent likewise collect the whole cell.
+     * Old pair quotes retain their partial-cell guard; unavailable/conflicting
+     * quotes retain NoMove. No art/scaling changes.
      */
     if let Some(point) = ui.hovered_tile.filter(|point| super::combat::foreign_at(state, *point)) {
         return if input.active_unit().is_some_and(|unit| !crate::gameplay::ui_model::combat::actions(state, unit, point).is_empty()) {

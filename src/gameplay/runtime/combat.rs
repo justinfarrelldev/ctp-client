@@ -41,7 +41,8 @@ pub(super) fn confirm(state: &GameState, ui: &mut InGameUiModel, command: &Manag
 }
 
 /* Released ArmyData.cpp::VerifyAttack guards foreign-cell movement;
- * visibility.go::combatActions advertises exact adjacent army pairs. Combat
+ * visibility.go::combatActions now advertises exact versioned adjacent cells;
+ * old pair advertisements remain compatibility-only. Combat
  * does not require a legal move path into the occupied destination cell.
  */
 /// Recognizes only currently visible foreign occupants, never remembered actors.
@@ -95,7 +96,7 @@ pub(super) fn release(
      * AttackPosition/CanAttack; script.slc::110bCantAttackHaveTreaty and
      * english/uidata/layouts/messagebox.ldl::ModalWindow establish existing
      * Yes/No approval. Server-authoritative adaptation: only a received exact
-     * adjacent army quote can execute, never a movement order into the enemy.
+     * adjacent cell quote (or safe old pair) can execute, never a movement order into the enemy.
      * Cancel the gesture before approval so release cannot also issue movement.
      * Preserve existing modal/art geometry and scaling.
      */

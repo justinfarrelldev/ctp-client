@@ -10,6 +10,8 @@ mod attack_targeting_tests;
 mod city_attack_tests;
 /// Preparation failures, cancellation and absent authority never fabricate armies.
 mod city_attack_negative_tests;
+/// Versioned cell quotes through native targeting, treaty approval and receipts.
+mod cell_combat_tests;
 /// Completion, mandatory selection and Library-parent lifecycle through inert receipts.
 mod completion_tests;
 /// Map-city identity and actual-movement selection transitions through inert IO.

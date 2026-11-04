@@ -676,6 +676,8 @@ pub(crate) mod launch_tests;
 mod command_tests;
 /// Exact command input shapes and current viewer authorization.
 pub mod commands;
+/// Versioned cell-combat action metadata and exact physical-subject binding.
+pub(in crate::gameplay) mod cell_combat;
 /// Immutable retryable command envelopes.
 pub mod envelope;
 #[cfg(test)]

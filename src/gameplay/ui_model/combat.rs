@@ -1,5 +1,8 @@
-//! Exact received army targets and shared pre-war approval.
+//! Exact received cell targets and shared pre-war approval.
+#[cfg(test)]
+mod cell_tests;
 use super::management::ManagerCommand;
+use crate::gameplay::server::cell_combat;
 use crate::gameplay::server::interface::LegalAction;
 use crate::gameplay::model::{GameState, MapPoint, UnitId};
 
@@ -25,10 +28,10 @@ pub fn can_target(state: &GameState, unit: UnitId) -> bool {
     if !state.units.iter().any(|local| local.id == unit && local.alive && local.owner == crate::gameplay::model::PlayerId::Human) { return false; }
     let Some(viewer) = state.viewer.as_ref() else { return false; };
     let Some(source) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return false; };
-    let Some(army) = source.facts["army_id"].as_str().filter(|army| !army.is_empty()) else { return false; };
-    if source.facts["transport_id"].as_str().is_some_and(|transport| !transport.is_empty()) { return false; }
-    viewer.interface.legal_actions.iter().any(|action| action.route == "combat" && action.entity_id == army && command(state, action).is_some())
-        || (source.facts["attack"].as_i64().is_some_and(|attack| attack > 0_i64)
+    let army = source.facts["army_id"].as_str().filter(|army| !army.is_empty());
+    if source.facts["transport_id"].as_str().is_some_and(|transport| !transport.is_empty())||source.facts["in_space"].as_bool()==Some(true) { return false; }
+    viewer.interface.legal_actions.iter().any(|action| action.route == "combat" && cell_combat::subject(action,source) && (!cell_combat::versioned(action)||cell_combat::valid(viewer,action)) && command(state, action).is_some())
+        || (army.is_some()&&source.facts["attack"].as_i64().is_some_and(|attack| attack > 0_i64)
             && viewer.interface.action_intents.iter().chain(&viewer.interface.legal_actions).any(|action| {
                 matches!(action.route.as_str(), "move" | "set-movement-order") && action.entity_id == source.id && action.http_supported()
             }))
@@ -41,24 +44,32 @@ fn cell_army<'projection>(viewer: &'projection crate::gameplay::server::ServerPr
     (!defenders.any(|defender| defender.facts["army_id"].as_str() != Some(army))).then_some(army)
 }
 
-/* Released ctp2_source/ctp2_code/gs/gameobj/ArmyData.cpp::MoveIntoForeigner -> World::GetArmy collects the CELL
- * defenders; VerifyAttack owns treaty approval. Current server combatActions/
- * prepareArmyCombatTarget authorize individual army pairs, not a cell battle.
- * gs/gameobj/armyevent.cpp::BattleEvent -> ArmyData::Fight -> combatevent.cpp::
- * StartCombatEvent -> CTP2Combat.cpp::CTP2Combat fills/sorts the CELL defenders;
- * no player chooses a defender army. Until the server supports that contract,
- * reject known multi-army cells, even if only one pair quote is advertised.
- * Never infer hidden defenders, pick the first/strongest army, or chain battles.
- * One observed army can use the exact current pair quote; identical member
- * quotes coalesce. This visible-only guard is NOT full retail/hidden-cell parity.
+/* Released ctp2_source/ctp2_code/gs/gameobj/ArmyData.cpp::MoveIntoForeigner
+ * -> World::GetArmy, armyevent.cpp::BattleEvent -> ArmyData::Fight and
+ * combatevent.cpp::StartCombatEvent -> CTP2Combat.cpp::CTP2Combat collect the
+ * CELL defenders, not a player-selected army. VerifyAttack retains original
+ * script.slc::110/110b Yes/No (messagebox.ldl::ModalWindow), unchanged visuals.
+ * Server docs/cell-combat-contract.md / visibility.go::combatActions now quote
+ * one physical army OR explicitly admitted independent unit plus target TILE.
+ * Forward the whole body unchanged, including optional admission; never count
+ * hidden armies, repair HP/membership or chain duels. Identical member quotes
+ * coalesce. Unknown/malformed versioned quotes cannot downgrade to legacy.
+ * Only OLD two-army advertisements retain the visible-only partial-cell guard;
+ * their hidden-cell completeness remains the server's compatibility preflight.
  */
 /// At most one deduplicated battle for the selected observed cell, never choices.
 #[must_use]
 pub fn actions(state: &GameState, unit: UnitId, point: MapPoint) -> Vec<LegalAction> {
+    if !can_target(state,unit) {return Vec::new();}
     let Some(viewer) = state.viewer.as_ref() else { return Vec::new(); };
     let Some(attacker) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return Vec::new(); };
     let Some(tile) = viewer.tiles.iter().find(|tile| tile.x == point.x && tile.y == point.y && !tile.stale) else { return Vec::new(); };
     let target_tile_id = tile.id.as_str();
+    let versioned:Vec<_>=viewer.interface.legal_actions.iter().filter(|action|action.route=="combat"&&cell_combat::versioned(action)&&(action.entity_id==attacker.id||Some(action.entity_id.as_str())==attacker.facts["army_id"].as_str())&&(action.target_id==target_tile_id||action.payload["target_tile_id"].as_str()==Some(target_tile_id))).collect();
+    if let Some(first)=versioned.first() {
+        if versioned.iter().any(|action|!cell_combat::valid(viewer,action)||!cell_combat::subject(action,attacker)||command(state,action).is_none()||action.payload!=first.payload) {return Vec::new();}
+        return vec![(*first).clone()];
+    }
     let Some(defending) = cell_army(viewer, &attacker.owner_id, target_tile_id) else { return Vec::new(); };
     let Some(army) = attacker.facts["army_id"].as_str().filter(|army| !army.is_empty()) else { return Vec::new(); };
     let mut result: Vec<LegalAction> = Vec::new();
@@ -76,7 +87,7 @@ pub fn actions(state: &GameState, unit: UnitId, point: MapPoint) -> Vec<LegalAct
     result
 }
 
-/// Resolves an exact cell attack only; multiple armies require server cell combat.
+/// Resolves one exact advertised cell attack, never one request per defender.
 #[must_use]
 pub fn target(state: &GameState, unit: UnitId, point: MapPoint) -> Option<ManagerCommand> {
     let candidates = actions(state, unit, point);
@@ -84,25 +95,41 @@ pub fn target(state: &GameState, unit: UnitId, point: MapPoint) -> Option<Manage
     command(state, action)
 }
 
-/* Released gs/gameobj/Player.cpp::InsertUnitReference assigns each singleton;
- * combatevent.cpp::StartCombatEvent collects the cell. Current server combat.go::
- * prepareArmyCombatTarget instead requires an existing attacker/defender pair.
- * These client-specific diagnostic strings have no retail LDL/string counterpart:
- * expose that contract gap, never describe the city as inherently illegal or
- * invent a defender/formation dialog to make a partial battle look supported.
+/* Released Player.cpp::InsertUnitReference and StartCombatEvent do not ask
+ * for a formation wizard. New cell-combat admission is explicitly server-owned;
+ * a missing quote may mean unsupported history/eligibility, NOT necessarily a
+ * missing army. These local diagnostics have no retail LDL/string counterpart.
+ * The whole-cell support message applies only to old pair advertisements.
  */
 /// Explains missing server support without offering a non-retail workaround.
 #[must_use]
 pub fn unavailable_reason(state: &GameState, unit: UnitId, point: MapPoint) -> &'static str {
     let Some(viewer) = state.viewer.as_ref() else { return "No current server attack for this cell"; };
     let Some(source) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return "No current server attack for this cell"; };
-    if source.facts["army_id"].as_str().is_none_or(str::is_empty) { return "Cannot attack: server has not assigned this unit an army"; }
+    if source.facts["army_id"].as_str().is_none_or(str::is_empty) { return "No current server attack for this cell"; }
     if let Some(tile) = viewer.tiles.iter().find(|tile| tile.x == point.x && tile.y == point.y && !tile.stale) {
         if cell_army(viewer, &source.owner_id, &tile.id).is_none() {
             return "Cannot attack: server whole-cell combat support is required for this stack";
         }
     }
     "No current server attack for this cell"
+}
+
+/* Server prepareCellCombatTarget rejects mixed defending owners before quoting.
+ * Only visible, noncargo/nonspace occupants identify that public owner; never
+ * infer hidden membership/health from the tile payload. Missing/ambiguous owner
+ * stays unknown and therefore still requires treaty approval.
+ */
+/// Visible public owner for the original SLIC civilization/treaty warning.
+pub(in crate::gameplay) fn defending_owner<'state>(state:&'state GameState,command:&ManagerCommand)->Option<&'state str> {
+    let viewer=state.viewer.as_ref()?;
+    if let Some(tile)=command.payload["target_tile_id"].as_str() {
+        let own=viewer.interface.viewer_player_id.as_ref().and_then(serde_json::Value::as_str)?;
+        let mut occupants=viewer.units.iter().filter(|unit|unit.tile_id==tile&&unit.owner_id!=own&&unit.facts["transport_id"].as_str().is_none_or(str::is_empty)&&unit.facts["in_space"].as_bool()!=Some(true));
+        let owner=occupants.next()?.owner_id.as_str();return (!owner.is_empty()&&occupants.all(|unit|unit.owner_id==owner)).then_some(owner);
+    }
+    let army=command.payload["defender_army_id"].as_str().filter(|id|!id.is_empty())?;
+    viewer.units.iter().find(|unit|unit.facts["army_id"].as_str()==Some(army)).map(|unit|unit.owner_id.as_str())
 }
 
 /// Missing diplomatic knowledge is never permission to skip approval.
@@ -114,11 +141,7 @@ pub fn needs_confirmation(state: &GameState, command: &ManagerCommand) -> bool {
     let Some(viewer) = state.viewer.as_ref() else {
         return true;
     };
-    let owner = viewer
-        .units
-        .iter()
-        .find(|unit| unit.facts["army_id"].as_str() == command.payload["defender_army_id"].as_str())
-        .map(|unit| unit.owner_id.as_str());
+    let owner = defending_owner(state,command);
     !viewer
         .diplomacy
         .as_ref()
