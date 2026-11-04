@@ -98,6 +98,8 @@ fn self_event_revisions_and_idle_stream_do_not_refetch_current_or_enter_a_429_lo
         if let Some(outcome) = network.poll() {
             match outcome {
                 Outcome::Receipt(snapshot) => acknowledged = snapshot.revision == 6_i64,
+                Outcome::PreparedReceipt(packet) => acknowledged = packet.projection().revision == 6_i64,
+                Outcome::PreparedSnapshot(_) => failures.push("unnecessary prepared current-read response".to_owned()),
                 Outcome::Failure(error) | Outcome::Recovering(error) => failures.push(error),
                 Outcome::Rejected(rejection) => failures.push(rejection.label()),
                 Outcome::Snapshot(_) => {

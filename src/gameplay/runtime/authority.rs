@@ -30,9 +30,14 @@ pub(super) fn state_from_authority_projection(
 ) -> GameState {
     let mut state =
         GameState::from_server_projection(projection, authority.empire_count, authority.seed);
-    state.roster=if state.roster.uses_server_slots(){state.roster.for_account(authority.session.account_id)}else{authority.session.roster.for_account(authority.session.account_id)};
-    apply_authority_owner_mapping(&mut state, projection);
+    bind_current_owner(authority, &mut state, projection);
     state
+}
+
+/// Account and legacy roster are CURRENT UI-session facts, never worker startup guesses.
+fn bind_current_owner(authority: &RuntimeAuthority, state: &mut GameState, projection: &ServerProjection) {
+    state.roster=if state.roster.uses_server_slots(){state.roster.for_account(authority.session.account_id)}else{authority.session.roster.for_account(authority.session.account_id)};
+    apply_authority_owner_mapping(state, projection);
 }
 
 /// Replaces render state monotonically while preserving current owned selection,
@@ -51,6 +56,16 @@ pub(super) fn replace_and_take_previous(
     state: &mut GameState,
     projection: &ServerProjection,
 ) -> Option<GameState> {
+    replace_with_material(authority, state, projection, None)
+}
+
+/// Only sealed packet-derived material with exact current constructor context is eligible.
+pub(super) fn replace_with_material(
+    authority: &RuntimeAuthority,
+    state: &mut GameState,
+    projection: &ServerProjection,
+    material: Option<super::prepared_display::Material>,
+) -> Option<GameState> {
     if state
         .viewer
         .as_ref()
@@ -60,7 +75,10 @@ pub(super) fn replace_and_take_previous(
     }
     let filters = state.filters;
     let selected = state.selected_unit;
-    let mut next = state_from_authority_projection(authority, projection);
+    let context = super::prepared_display::DisplayContext { empire_count:authority.empire_count, seed:authority.seed };
+    let mut next = material.and_then(|material| material.into_state(context)).map_or_else(
+        || state_from_authority_projection(authority, projection),
+        |mut prepared| { bind_current_owner(authority, &mut prepared, projection); prepared });
     /* Released ui/aui_ctp2/SelItem.cpp::{SetSelectCity,Deselect,ClipCurrentItem}
      * preserves local selection type until invalidated. Projection defaults are
      * startup only; an unrelated server receipt must not restore a first unit.

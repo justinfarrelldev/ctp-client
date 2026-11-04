@@ -156,7 +156,7 @@ fn marker_matches(outcome: Option<Outcome>, rejected: bool) -> bool {
         Some(Outcome::Recovering(error)) => {
             !rejected && error.contains("inert command uncertainty")
         }
-        None | Some(Outcome::Snapshot(_) | Outcome::Receipt(_) | Outcome::Failure(_)) => false,
+        None | Some(Outcome::Snapshot(_) | Outcome::Receipt(_) | Outcome::PreparedSnapshot(_) | Outcome::PreparedReceipt(_) | Outcome::Failure(_)) => false,
     }
 }
 

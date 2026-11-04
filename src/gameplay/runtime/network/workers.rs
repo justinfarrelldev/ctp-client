@@ -14,7 +14,7 @@ struct Delivered {
     /// Failed current reads retry until actual complete data arrives.
     recovering: bool,
     /// Only the newest complete stream model needs a frame slot.
-    latest: Option<Box<ServerProjection>>,
+    latest: Option<Outcome>,
 }
 
 /// Ordered acknowledgements/faults plus a single coalesced stream model.
@@ -25,11 +25,29 @@ pub(super) struct Delivery {
     /// One tiny ledger serializes competing completion decisions. No decoding,
     /// admission wait, HTTP request or gameplay work occurs under this lock.
     state: Mutex<Delivered>,
+    /// Optional derived work never controls protocol progress or receipt retention.
+    preparer: Option<alloc::sync::Arc<crate::gameplay::runtime::prepared_display::Preparer>>,
 }
 impl Delivery {
     /// One bounded result channel and mailbox per gameplay lifetime.
     pub(super) const fn new(known: i64, results: SyncSender<Outcome>) -> Self {
-        Self { results, state:Mutex::new(Delivered { known, generation:0_u64, recovering:false, latest:None }) }
+        Self { results, state:Mutex::new(Delivered { known, generation:0_u64, recovering:false, latest:None }), preparer:None }
+    }
+    /// Adds only a coalesced derived lane; all original response ordering stays here.
+    pub(super) fn with_preparer(known: i64, results: SyncSender<Outcome>, preparer: Option<alloc::sync::Arc<crate::gameplay::runtime::prepared_display::Preparer>>) -> Self {
+        Self { preparer, ..Self::new(known, results) }
+    }
+    /// Shutdown wakes optional idle work without taking the delivery ledger or waiting.
+    pub(super) fn cancel_preparation(&self) {
+        if let Some(preparer) = self.preparer.as_ref() { preparer.cancel(); }
+    }
+    /// Enveloping is O(1); no display conversion/response cloning occurs under ledger.
+    fn prepare(&self, outcome: Outcome) -> Outcome {
+        match (self.preparer.as_ref(), outcome) {
+            (Some(preparer), Outcome::Snapshot(snapshot)) => Outcome::PreparedSnapshot(Box::new(preparer.submit(*snapshot))),
+            (Some(preparer), Outcome::Receipt(snapshot)) => Outcome::PreparedReceipt(Box::new(preparer.submit(*snapshot))),
+            (_, outcome) => outcome,
+        }
     }
     /// A panicked transport cannot poison the authoritative UI model: only this
     /// owned, already-decoded ledger is recovered, never partially executed data.
@@ -45,8 +63,8 @@ impl Delivery {
     /// IO lanes. SDL drains this channel before taking the stream ledger, so a
     /// full outcome queue never makes SDL wait behind a blocked producer here.
     fn publish(&self, state: &mut Delivered, outcome: Outcome) {
-        let outcome = complete(outcome, &mut state.known);
-        if matches!(outcome, Outcome::Receipt(_) | Outcome::Snapshot(_)) {
+        let outcome = self.prepare(complete(outcome, &mut state.known));
+        if matches!(outcome, Outcome::Receipt(_) | Outcome::Snapshot(_) | Outcome::PreparedReceipt(_) | Outcome::PreparedSnapshot(_)) {
             state.generation = state.generation.saturating_add(1_u64);
         }
         // Rejection/Recovering already trigger one inline command recovery read;
@@ -55,7 +73,7 @@ impl Delivery {
         let _delivery = self.results.send(outcome);
     }
     /// Deliver command results without allowing a stream to acknowledge them.
-    fn emit(&self, outcome: Outcome) { self.publish(&mut self.ledger(), outcome); }
+    pub(super) fn emit(&self, outcome: Outcome) { self.publish(&mut self.ledger(), outcome); }
     /// A concurrent receipt/stream can supersede an optional read in flight.
     /// Check and publish under the same lock: a stale failure cannot race behind
     /// an already-presented fresh model and reopen false recovery.
@@ -81,7 +99,7 @@ impl Delivery {
         if snapshot.revision < state.known { return; }
         state.known = snapshot.revision;
         state.generation = state.generation.saturating_add(1_u64);
-        state.latest = Some(snapshot);
+        state.latest = Some(self.prepare(Outcome::Snapshot(snapshot)));
         state.recovering = false;
     }
     /// SDL checks ordered outcomes first, retaining explicit recovery frames.
@@ -94,7 +112,7 @@ impl Delivery {
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => return None,
         };
-        state.latest.take().map(Outcome::Snapshot)
+        state.latest.take()
     }
 }
 
@@ -121,6 +139,8 @@ pub(super) fn command_loop(
                     }
                     Outcome::Snapshot(snapshot) => delivery.current_model(generation, Ok(snapshot)),
                     Outcome::Failure(error) => delivery.current_model(generation, Err(error)),
+                    Outcome::PreparedReceipt(packet) => { let (snapshot, _) = packet.into_parts(); delivery.emit(Outcome::Receipt(snapshot)); },
+                    Outcome::PreparedSnapshot(packet) => { let (snapshot, _) = packet.into_parts(); delivery.current_model(generation, Ok(snapshot)); },
                 });
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,

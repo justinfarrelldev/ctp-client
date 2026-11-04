@@ -13,7 +13,7 @@ fn negotiated_ai_turn_arrives_on_same_stream_without_current_read_or_receipt_con
     let port = listener.local_addr().expect("ephemeral port").port();
     let session = ServerGameplaySession {
         roster:crate::gameplay::server::roster::PlayerRoster::default(), game_id:44_i64, session_id:71_i64, account_id:7_i64,
-        projection:Some(serde_json::from_value::<ServerProjection>(json!({"revision":5_i64,"turn":1_u32,"contract":{"version":2_u32,"features":{"snapshot_stream":true}}})).expect("capability from real viewer schema")),
+        projection:Some(serde_json::from_value::<ServerProjection>(json!({"revision":5_i64,"turn":1_u32,"world":{"min_x":0_u16,"min_y":0_u16,"width":140_u16,"height":70_u16},"contract":{"version":2_u32,"features":{"snapshot_stream":true}}})).expect("capability from real viewer schema")),
     };
     let command = PreparedCommand::new(&session,"pass",json!({})).expect("one immutable end-turn");
     let expected = command.body.clone();
@@ -21,18 +21,21 @@ fn negotiated_ai_turn_arrives_on_same_stream_without_current_read_or_receipt_con
     let fake_stop = Arc::clone(&stop);
     let gateway = thread::spawn(move || serve(&listener,&fake_stop,&expected));
     let client = ServerClient::from_config(&ServerConfig { base_url:format!("http://127.0.0.1:{port}"), required:true }).expect("fake endpoint only");
-    let network = Network::start(client,session).expect("production workers");
+    let network = Network::start_prepared(client,session,crate::gameplay::runtime::prepared_display::DisplayContext { empire_count:1, seed:42 }).expect("production workers");
     network.submit(command).expect("nonblocking submit");
     let started = Instant::now();
     let mut receipt = false;
     let mut advanced = false;
     let mut failures = Vec::new();
+    let mut prepared = false;
     // A bounded hang guard, not a flaky CPU benchmark. Exact zero initial read
     // admission is checked independently with fake time in isolation_tests.
     while !(receipt && advanced) && started.elapsed() < Duration::from_secs(2_u64) {
         if let Some(outcome) = network.poll() {
             match outcome {
                 Outcome::Receipt(snapshot) => receipt = snapshot.revision == 6_i64,
+                Outcome::PreparedReceipt(packet) => { prepared = true; receipt = packet.projection().revision == 6_i64; },
+                Outcome::PreparedSnapshot(packet) => { prepared = true; advanced = advanced || (packet.projection().revision == 9_i64 && packet.projection().turn == 2_u32); },
                 Outcome::Snapshot(snapshot) => advanced = advanced || (snapshot.revision == 9_i64 && snapshot.turn == 2_u32),
                 Outcome::Failure(error) | Outcome::Recovering(error) => failures.push(error),
                 Outcome::Rejected(rejection) => failures.push(rejection.label()),
@@ -43,6 +46,7 @@ fn negotiated_ai_turn_arrives_on_same_stream_without_current_read_or_receipt_con
     drop(network);
     stop.store(true,Ordering::Relaxed);
     let counts = gateway.join().expect("bounded gateway thread").expect("accurate mock contract");
+    assert!(prepared, "production optional preparation entry is actually exercised, never just raw legacy API");
     assert!(receipt && advanced,"own receipt AND actual AI-completed next turn arrive, never one substituting for the other");
     assert!(failures.is_empty(),"healthy stream does not cause recovery: {failures:?}");
     assert_eq!(counts,(1_u32,1_u32),"one persistent subscription and one command; no secondary throttled current read");
@@ -69,7 +73,8 @@ fn request(stream: &mut TcpStream) -> Result<(String, Value), String> {
 
 /// Emit complete resyncs with independent canonical revision/durable sequence.
 fn snapshot(stream: &mut TcpStream, revision: i64, turn: u32, cursor: u64) -> Result<(),String> {
-    write!(stream,"id: {cursor}\nevent: resync\ndata: {{\"current_revision\":{revision},\"event_cursor\":{cursor},\"snapshot\":{{\"revision\":{revision},\"turn\":{turn}}}}}\n\n").map_err(|error| error.to_string())
+    let event = json!({"current_revision":revision,"event_cursor":cursor,"snapshot":{"revision":revision,"turn":turn,"world":{"min_x":0_u16,"min_y":0_u16,"width":140_u16,"height":70_u16}}});
+    write!(stream,"id: {cursor}\nevent: resync\ndata: {event}\n\n").map_err(|error| error.to_string())
 }
 
 /// The fake accepts either connection order and retains the subscription alive.
@@ -92,7 +97,7 @@ fn serve(listener: &TcpListener, stop: &AtomicBool, expected: &Value) -> Result<
                     held = Some(stream);
                 } else if headers.starts_with("POST /game/44/pass ") && body == *expected {
                     posts = posts.saturating_add(1_u32);
-                    let receipt = json!({"revision":6_i64,"viewer_projection":{"revision":6_i64,"turn":1_u32}}).to_string();
+                    let receipt = json!({"revision":6_i64,"viewer_projection":{"revision":6_i64,"turn":1_u32,"world":{"min_x":0_u16,"min_y":0_u16,"width":140_u16,"height":70_u16}}}).to_string();
                     write!(stream,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{receipt}",receipt.len()).map_err(|error| error.to_string())?;
                     if let Some(subscription) = held.as_mut() { snapshot(subscription,9_i64,2_u32,900_u64)?; }
                 } else { return Err("unexpected request; full snapshots must not cause another current read".to_owned()); }

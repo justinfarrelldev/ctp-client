@@ -40,6 +40,9 @@ mod snapshot_worker_tests;
 /// Inline recovery completion races use inert channels and no service/file IO.
 #[cfg(test)]
 mod inline_recovery_tests;
+/// Actual optional-prepared delivery and UI publication with inert data only.
+#[cfg(test)]
+mod prepared_tests;
 
 /// Worker messages contain complete viewer state, never canonical patches.
 #[derive(Debug)]
@@ -48,6 +51,10 @@ pub(super) enum Outcome {
     Snapshot(Box<ServerProjection>),
     /// Acknowledges the one submitted user operation, not a background read.
     Receipt(Box<ServerProjection>),
+    /// Same complete stream/current response with nonblocking optional display data.
+    PreparedSnapshot(Box<super::prepared_display::PreparedProjection>),
+    /// Same ordered own acknowledgement; derived work may be coalesced independently.
+    PreparedReceipt(Box<super::prepared_display::PreparedProjection>),
     /// A discrepancy requires explicit resynchronizing presentation.
     Recovering(String),
     /// Current read failed; input stays blocked until a later successful read.
@@ -133,6 +140,16 @@ fn complete(outcome: Outcome, known: &mut i64) -> Outcome {
             *known = (*known).max(snapshot.revision);
             Outcome::Receipt(snapshot)
         }
+        Outcome::PreparedSnapshot(packet) if packet.projection().revision < *known => Outcome::Failure(format!(
+            "Current snapshot revision {} is older than received revision {}", packet.projection().revision, *known)),
+        Outcome::PreparedSnapshot(packet) => {
+            *known = (*known).max(packet.projection().revision);
+            Outcome::PreparedSnapshot(packet)
+        }
+        Outcome::PreparedReceipt(packet) => {
+            *known = (*known).max(packet.projection().revision);
+            Outcome::PreparedReceipt(packet)
+        }
         Outcome::Recovering(error) => Outcome::Recovering(error),
         Outcome::Failure(error) => Outcome::Failure(error),
         Outcome::Rejected(rejection) => Outcome::Rejected(rejection),
@@ -167,12 +184,29 @@ impl Network {
         client: ServerClient,
         session: ServerGameplaySession,
     ) -> Result<Self, String> {
+        Self::start_impl(client, session, None)
+    }
+
+    /// Production display work is optional; raw protocol delivery remains unchanged.
+    pub(super) fn start_prepared(client: ServerClient, session: ServerGameplaySession, context: super::prepared_display::DisplayContext) -> Result<Self, String> {
+        if session.projection.as_ref().is_none_or(|projection| projection.interface.world.is_none()) {
+            return Self::start(client, session);
+        }
+        Self::start_impl(client, session, Some(context))
+    }
+
+    /// Shared lifecycle keeps raw/optional-prepared transport semantics identical.
+    fn start_impl(client: ServerClient, session: ServerGameplaySession, context: Option<super::prepared_display::DisplayContext>) -> Result<Self, String> {
         let (jobs, requests) = mpsc::sync_channel::<PreparedCommand>(1);
         let (result_sink, results) = mpsc::sync_channel::<Outcome>(8);
         let (invalid_sink, invalidations) = mpsc::sync_channel::<()>(1);
         let stop = Arc::new(AtomicBool::new(false));
         let gate = Arc::new(ReadGate::new());
-        let delivery = Arc::new(Delivery::new(session.revision(), result_sink));
+        let preparer = context.and_then(|context| match super::prepared_display::Preparer::start(context, Arc::clone(&stop)) {
+            Ok(preparer) => Some(preparer),
+            Err(error) => { log::warn!("Optional display preparation unavailable: {error}"); None }
+        });
+        let delivery = Arc::new(Delivery::with_preparer(session.revision(), result_sink, preparer));
         let refresh_requests = Arc::new(RefreshRequests::default());
         let watcher_gate = if session.snapshot_stream() { Arc::new(ReadGate::stream()) } else { Arc::clone(&gate) };
         let watcher_refresh = Arc::clone(&refresh_requests);
@@ -237,6 +271,7 @@ impl Network {
 impl Drop for Network {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+        self.delivery.cancel_preparation();
         // Workers hold only owned transport data; bounded socket timeouts and
         // receiver disconnection release them without joining from the SDL thread.
     }

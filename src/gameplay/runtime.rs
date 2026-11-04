@@ -95,6 +95,8 @@ mod sync_tests;
 /// Model ownership handoff and frozen publication semantics, with inert outcomes.
 #[cfg(test)]
 mod sync_ownership_tests;
+/// Optional pure display conversion, never protocol delivery or UI authority.
+mod prepared_display;
 /// Original CTP2 texture loading.
 mod textures;
 /// Camera and screen/tile coordinate conversion.

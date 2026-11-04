@@ -1,7 +1,8 @@
-//! Authoritative UI-thread reconciliation. Workers never own model or SDL state.
+//! UI-thread publication. Workers may prepare owned display data, never UI/SDL state.
 use super::network::Outcome;
 use super::{MovementInputState, RuntimeAuthority};
-use super::authority::replace_and_take_previous;
+use super::authority::replace_with_material;
+use super::prepared_display::Material;
 use crate::gameplay::model::{GameState, NetworkStatus};
 use crate::gameplay::server::envelope::PreparedCommand;
 use crate::gameplay::ui_model::InGameUiModel;
@@ -86,58 +87,15 @@ pub(super) fn apply(
 ) {
     let started=std::time::Instant::now();
     match outcome {
-        Outcome::Snapshot(snapshot) => {
-            if snapshot.revision < authority.session.revision() {
-                return;
-            }
-            let pending = state.network == NetworkStatus::Pending;
-            if snapshot.revision == authority.session.revision()
-                && state.network != NetworkStatus::Resynchronizing
-            {
-                return;
-            }
-            let recovering = state.network == NetworkStatus::Resynchronizing;
-            let before = replace_for_reconciliation(authority, state, &snapshot);
-            authority.session.apply_projection(*snapshot);
-            movement.actors.reconcile(&before, state);
-            ui.management.reconcile(state);
-            ui.management.observe_research_completion(&before,state);
-            if pending {
-                state.network = NetworkStatus::Pending;
-            }
-            ui.context = None;
-            if let Some(rejection)=ui.command_rejection.as_ref() {
-                ui.status_text=rejection.label();
-            } else if recovering {
-                "State resynchronized.".clone_into(&mut ui.status_text);
-            } else if ui.status_text != "State resynchronized." {
-                ui.status_text.clear();
-            }
-            movement.retain_selectable(state);
+        Outcome::Snapshot(snapshot) => apply_data(authority, state, ui, movement, *snapshot, false, None),
+        Outcome::Receipt(snapshot) => apply_data(authority, state, ui, movement, *snapshot, true, None),
+        Outcome::PreparedSnapshot(packet) => {
+            let (snapshot, material) = packet.into_parts();
+            apply_data(authority, state, ui, movement, *snapshot, false, material);
         }
-        Outcome::Receipt(snapshot) => {
-            if snapshot.revision >= authority.session.revision()
-                && !receipt_already_displayed(authority, state, &snapshot)
-            {
-                let before = replace_for_reconciliation(authority, state, &snapshot);
-                authority.session.apply_projection(*snapshot);
-                movement.actors.reconcile(&before, state);
-                ui.management.reconcile(state);
-                ui.management.observe_research_completion(&before,state);
-            }
-            state.network = NetworkStatus::Ready;
-            ui.command_rejection=None;
-            ui.context = None;
-            ui.status_text = if state
-                .viewer
-                .as_ref()
-                .is_some_and(|viewer| viewer.interface.planning_status == "queued")
-            {
-                "Order queued. End Turn to close planning.".to_owned()
-            } else {
-                String::new()
-            };
-            movement.retain_selectable(state);
+        Outcome::PreparedReceipt(packet) => {
+            let (snapshot, material) = packet.into_parts();
+            apply_data(authority, state, ui, movement, *snapshot, true, material);
         }
         /* Original EditQueue.cpp::Add/InsertInQueue calls CityData directly;
          * editqueue.ldl has no HTTP-failure widget. This persistent HUD status is
@@ -160,15 +118,49 @@ pub(super) fn apply(
     log::debug!("Gameplay UI reconciliation client_reconcile_ms={} revision={}",started.elapsed().as_millis(),authority.session.revision());
 }
 
+/// Same publication/acknowledgement policy for raw or optional-prepared complete data.
+fn apply_data(authority: &mut RuntimeAuthority, state: &mut GameState, ui: &mut InGameUiModel, movement: &mut MovementInputState, snapshot: crate::gameplay::server::ServerProjection, receipt: bool, material: Option<Material>) {
+    if receipt {
+        if snapshot.revision >= authority.session.revision() && !receipt_already_displayed(authority, state, &snapshot) {
+            let before = replace_for_reconciliation(authority, state, &snapshot, material);
+            authority.session.apply_projection(snapshot);
+            movement.actors.reconcile(&before, state);
+            ui.management.reconcile(state);
+            ui.management.observe_research_completion(&before, state);
+        }
+        state.network = NetworkStatus::Ready;
+        ui.command_rejection = None;
+        ui.context = None;
+        ui.status_text = if state.viewer.as_ref().is_some_and(|viewer| viewer.interface.planning_status == "queued") { "Order queued. End Turn to close planning.".to_owned() } else { String::new() };
+    } else {
+        if snapshot.revision < authority.session.revision() { return; }
+        let pending = state.network == NetworkStatus::Pending;
+        if snapshot.revision == authority.session.revision() && state.network != NetworkStatus::Resynchronizing { return; }
+        let recovering = state.network == NetworkStatus::Resynchronizing;
+        let before = replace_for_reconciliation(authority, state, &snapshot, material);
+        authority.session.apply_projection(snapshot);
+        movement.actors.reconcile(&before, state);
+        ui.management.reconcile(state);
+        ui.management.observe_research_completion(&before, state);
+        if pending { state.network = NetworkStatus::Pending; }
+        ui.context = None;
+        if let Some(rejection) = ui.command_rejection.as_ref() { ui.status_text = rejection.label(); }
+        else if recovering { "State resynchronized.".clone_into(&mut ui.status_text); }
+        else if ui.status_text != "State resynchronized." { ui.status_text.clear(); }
+    }
+    movement.retain_selectable(state);
+}
+
 /// Owns the old display without cloning except when monotonic admission refused replacement.
 fn replace_for_reconciliation(
     authority: &RuntimeAuthority,
     state: &mut GameState,
     snapshot: &crate::gameplay::server::ServerProjection,
+    material: Option<Material>,
 ) -> GameState {
     // A display ahead of its session still needs the former SAME-state observer
     // callbacks (including provisional/request rollback), not a silent no-op.
-    replace_and_take_previous(authority, state, snapshot).unwrap_or_else(|| state.clone())
+    replace_with_material(authority, state, snapshot, material).unwrap_or_else(|| state.clone())
 }
 
 /// An exact own acknowledgement is delivery, not a second world transition.

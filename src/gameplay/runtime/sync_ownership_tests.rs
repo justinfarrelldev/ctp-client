@@ -6,7 +6,7 @@ use serde_json::json;
 mod legacy;
 
 /// Complete viewer data with real ownership and a current active research target.
-fn fixture() -> RuntimeAuthority {
+pub(super) fn fixture() -> RuntimeAuthority {
     let projection: ServerProjection = serde_json::from_value(json!({
         "revision":9_i64,"turn":1_u32,
         "world":{"min_x":0_u16,"min_y":0_u16,"width":140_u16,"height":70_u16},

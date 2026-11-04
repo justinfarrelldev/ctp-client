@@ -74,7 +74,7 @@ fn bootstrap_state(
     let session = client.bootstrap_local_singleplayer(&config.setup)?;
     let authority = RuntimeAuthority {
         io: Some(
-            super::network::Network::start(client.clone(), session.clone())
+            super::network::Network::start_prepared(client.clone(), session.clone(), super::prepared_display::DisplayContext { empire_count:config.setup.empire_count, seed:config.seed })
                 .map_err(runtime_error)?,
         ),
         client,
