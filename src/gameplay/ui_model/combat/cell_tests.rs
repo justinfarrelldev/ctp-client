@@ -26,6 +26,12 @@ fn cell_combat_uses_exact_tile_quote_for_all_armies_and_independent_actor() {
     }
 }
 #[test]
+fn cell_combat_settler_target_needs_no_defender_army_and_never_dies_locally() {
+    let mut state=fixture(false);let viewer=state.viewer.as_mut().expect("viewer");viewer.units.truncate(2_usize);viewer.units[1_usize].type_id="UNIT_SETTLER".to_owned();viewer.units[1_usize].facts=json!({});
+    let before=state.clone();assert!(target(&state,UnitId::from_server_id("our-unit"),MapPoint::new(2_u16,1_u16)).is_some(),"explicit server tile quote permits civilian targeting without military/army membership filters");assert_eq!(state,before,"client cannot delete the Settler or invent an overrun result");
+    state.viewer.as_mut().expect("viewer").interface.legal_actions.clear();assert!(target(&state,UnitId::from_server_id("our-unit"),MapPoint::new(2_u16,1_u16)).is_none(),"original instant-loss rule is not permission to bypass server admission");
+}
+#[test]
 fn cell_combat_native_quote_omits_admission_and_duplicate_members_coalesce() {
     let mut state=fixture(false);let viewer=state.viewer.as_mut().expect("viewer");viewer.interface.legal_actions[0_usize].payload.as_object_mut().expect("payload").remove("admission_version");let quote=viewer.interface.legal_actions[0_usize].clone();viewer.interface.legal_actions.push(quote);
     let command=target(&state,UnitId::from_server_id("our-unit"),MapPoint::new(2_u16,1_u16)).expect("one exact native quote");assert!(command.payload.get("admission_version").is_none(),"never invent compatibility admission for a native pin");
