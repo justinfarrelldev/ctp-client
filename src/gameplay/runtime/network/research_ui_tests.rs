@@ -6,6 +6,10 @@ mod entry_tests;
 mod combat_tests;
 /// Source-style pending Attack selection versus advertised execution authority.
 mod attack_targeting_tests;
+/// Guarded-city preparation and explicit multiple-defender authority.
+mod city_attack_tests;
+/// Preparation failures, cancellation and absent authority never fabricate armies.
+mod city_attack_negative_tests;
 /// Completion, mandatory selection and Library-parent lifecycle through inert receipts.
 mod completion_tests;
 /// Map-city identity and actual-movement selection transitions through inert IO.

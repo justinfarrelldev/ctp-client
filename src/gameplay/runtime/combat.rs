@@ -61,7 +61,7 @@ pub(super) fn foreign_drop(
 ) -> bool {
     movement.attack_drag_unit().is_some() && foreign_at(state, point)
 }
-/// Stops pathing and sends only the exact advertised combat intent through approval.
+/// Stops pathing for an exact battle approval or explicit preparation/defender choice.
 pub(super) fn release(
     state: &mut GameState,
     ui: &mut InGameUiModel,
@@ -81,10 +81,9 @@ pub(super) fn release(
      * Preserve existing modal/art geometry and scaling.
      */
     movement.retain_selectable(state);
-    let command = (!movement.presentation_stale(state) && foreign_at(state, point))
-        .then(|| movement.active_unit())
-        .flatten()
-        .and_then(|unit| crate::gameplay::ui_model::combat::target(state, unit, point));
+    let unit = (!movement.presentation_stale(state) && foreign_at(state, point)).then(|| movement.active_unit()).flatten();
+    let actions = unit.map_or_else(Vec::new, |unit| crate::gameplay::ui_model::combat::actions(state, unit, point));
+    let command = unit.and_then(|unit| crate::gameplay::ui_model::combat::target(state, unit, point));
     movement.cancel_attack_targeting();
     if let Some(command) = command {
         super::context_input::apply_context_intent(
@@ -94,7 +93,30 @@ pub(super) fn release(
             movement,
             authority,
         );
+    } else if !actions.is_empty() {
+        /* Released gs/gameobj/Player.cpp::InsertUnitReference normally creates a
+         * singleton; ArmyData.cpp::MoveIntoForeigner/VerifyAttack resolves the
+         * cell. Legacy server unitActions instead supplies explicit army-create,
+         * and combatActions quotes individual defenders. Existing OperationDialog
+         * choices/Cancel/Enter and MessageBoxDialog.cpp::Query approval retain
+         * their current geometry/art/scaling (messagebox.ldl::ModalWindow for the
+         * later war warning). These numbered army choices and preparation are a
+         * server-contract adaptation, NOT retail whole-cell combat. Ordinals bind
+         * exact received bodies, never guessed strength/order/hidden units. A
+         * formation receipt cannot automatically approve combat: retry the target
+         * against fresh quotes; the original Yes/No still guards breaking peace.
+         */
+        let preparing = actions.first().is_some_and(|action| action.route == "army-create");
+        let destination = state.cities.iter().find(|city| city.position == point).map_or("target", |city| city.name.as_str());
+        let title = if preparing { format!("Form army for {destination}") } else { format!("Choose defender in {destination}") };
+        ui.operation = crate::gameplay::ui_model::operations::OperationDialog::actions(state, &title, actions.into_iter());
+        if let Some(dialog) = ui.operation.as_mut() {
+            for (index, choice) in dialog.choices.iter_mut().enumerate() {
+                choice.label = if preparing { "Form selected unit's army".to_owned() } else { format!("Attack defender army {}", index.saturating_add(1_usize)) };
+            }
+        }
+        if preparing { "Form army, wait for confirmation, then attack the target again".clone_into(&mut ui.status_text); }
     } else {
-        "No unique legal attack at this destination".clone_into(&mut ui.status_text);
+        "Attack unavailable: no current server battle or army-formation action".clone_into(&mut ui.status_text);
     }
 }

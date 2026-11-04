@@ -283,21 +283,24 @@ fn candidate_orders<'state>(state: &'state GameState, route: &str) -> Vec<&'stat
  * UnitOrderButtonGrid.Order1 retains its original geometry and art.
  * A combat quote authorizes EXECUTION, not entering target selection. Use only
  * received own attack capability + army + current advertised movement intent
- * for the picker; never infer stats from a Warrior/Samurai name or create a
- * target/war/army. The existing quote chooser remains available when populated.
+ * for the picker. A legacy independent unit can instead enter explicit received
+ * army-create preparation (Player.cpp::InsertUnitReference normally creates its
+ * army in retail). Never infer stats from names or create a local target/army/
+ * war. The existing quote chooser remains available when populated.
  */
-/// A capable current own army can pick a target before an adjacent quote exists.
+/// A capable own unit with current army authority/preparation can pick a target.
 fn can_pick_attack_target(state: &GameState) -> bool {
     if state.network != crate::gameplay::model::NetworkStatus::Ready { return false; }
     let Some(unit)=state.selected_unit().filter(|unit| unit.alive && unit.owner == crate::gameplay::model::PlayerId::Human) else { return false; };
     let Some(viewer)=state.viewer.as_ref() else { return false; };
     let Some(source)=viewer.units.iter().find(|source| crate::gameplay::model::UnitId::from_server_id(&source.id)==unit.id) else { return false; };
     source.facts["attack"].as_i64().is_some_and(|attack| attack>0_i64)
-        && source.facts["army_id"].as_str().is_some_and(|army| !army.is_empty())
         && source.facts["transport_id"].as_str().is_none_or(str::is_empty)
-        && viewer.interface.action_intents.iter().chain(&viewer.interface.legal_actions).any(|action| {
-            matches!(action.route.as_str(), "move"|"set-movement-order") && action.entity_id==source.id && action.http_supported()
-        })
+        && (crate::gameplay::ui_model::combat::formation(state, unit.id).is_some()
+            || (source.facts["army_id"].as_str().is_some_and(|army| !army.is_empty())
+                && viewer.interface.action_intents.iter().chain(&viewer.interface.legal_actions).any(|action| {
+                    matches!(action.route.as_str(), "move"|"set-movement-order") && action.entity_id==source.id && action.http_supported()
+                })))
 }
 
 /// Resolves a semantic interaction by accessible label, with no coordinate clicking.
