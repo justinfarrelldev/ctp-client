@@ -20,8 +20,9 @@ const VIEW_CENTER_Y: i32 = 288;
 
 /// Iterates each map cell once in back-to-front isometric screen-depth order.
 pub(super) fn painter_order(width: u16, height: u16) -> impl Iterator<Item = MapPoint> {
-    (0_u32..u32::from(width).saturating_add(u32::from(height))).flat_map(move |depth| {
-        (0_u16..width).filter_map(move |x| {
+    let depths = if width == 0 || height == 0 { 0 } else { u32::from(width).saturating_add(u32::from(height)).saturating_sub(1) };
+    (0_u32..depths).flat_map(move |depth| {
+        painter_columns(width, height, depth).filter_map(move |x| {
             let y = depth
                 .checked_sub(u32::from(x))
                 .and_then(|value| u16::try_from(value).ok())
@@ -30,6 +31,25 @@ pub(super) fn painter_order(width: u16, height: u16) -> impl Iterator<Item = Map
         })
     })
 }
+
+/// Candidate columns for one isometric depth, preserving ascending canonical X.
+fn painter_columns(width: u16, height: u16, depth: u32) -> core::ops::Range<u16> {
+    /* Released gfx/tilesys/tiledmap.cpp::TiledMap::RepaintTiles bounds source
+     * rows/columns before CalculateWrap. This client's existing Cartesian painter
+     * depth is x+y, not retail's staggered-coordinate row. Preserve that exact
+     * depth/X order, merely restrict 0 <= depth-x < height and 0 <= x < width.
+     * No source art, fog, wrap ownership, LDL/control or scaling changes.
+     */
+    if height == 0 {
+        return 0..0;
+    }
+    let low = depth.saturating_sub(u32::from(height.saturating_sub(1))).min(u32::from(width));
+    let high = depth.saturating_add(1).min(u32::from(width));
+    u16::try_from(low).unwrap_or(width)..u16::try_from(high).unwrap_or(width)
+}
+
+#[cfg(test)]
+mod painter_work_tests;
 
 /// Converts a signed coordinate pair into a map point.
 fn map_point_from_signed(x: i32, y: i32) -> Option<MapPoint> {
