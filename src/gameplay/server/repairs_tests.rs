@@ -16,17 +16,19 @@ fn repaired_stream_resync_id_is_durable_cursor_not_revision_even_when_snapshot_i
 
 #[test]
 fn repaired_turn_context_and_provenance_remain_revision_bound_and_do_not_invent_colors_or_progress() {
-    let mut viewer:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":3_u32,"contract":{"version":2_u32,"features":{"turn_context":true}},"turn_context":{"version":"committed-turn-context-v1","revision":7_i64,"turn":3_u32,"mode":"sequential","status":"acting","active_player_id":"account-8","live_progress":false},"rules":{"family":"retail","content_hash":"pin"},"world":{"generator_version":"ctp2-original-goods-v4","resource_catalog":"ctp2-original-resources-v1"}})).expect("current contract");
-    assert_eq!(super::observations::turn_label(&viewer),"Acting player (ID): account-8; committed state, no live progress","no guessed nation/color/progress fraction");
+    let mut viewer:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":3_u32,"viewer_player_id":"self","players":[{"id":"self","nation_id":"ROME","color_index":0_u8},{"id":"account-8","nation_id":"GREEK","color_index":1_u8}],"contract":{"version":2_u32,"features":{"turn_context":true}},"turn_context":{"version":"committed-turn-context-v1","revision":7_i64,"turn":3_u32,"mode":"sequential","status":"acting","active_player_id":"account-8","live_progress":false},"rules":{"family":"retail","content_hash":"pin"},"world":{"generator_version":"ctp2-original-goods-v4","resource_catalog":"ctp2-original-resources-v1"}})).expect("current contract");
+    assert_eq!(crate::gameplay::ui_model::status::turn_actor(&GameState::from_server_projection(&viewer,1_u8,1_u64)),Some("account-8"),"only the current received actor can color the indicator");
     assert!(super::observations::provenance(&viewer).contains("retail")&&super::observations::provenance(&viewer).contains("ctp2-original-resources-v1"),"retain received provenance");
-    viewer.revision=8_i64;assert_eq!(super::observations::turn_label(&viewer),"Turn context unavailable","stale metadata cannot identify the current actor");
+    viewer.revision=8_i64;assert_eq!(crate::gameplay::ui_model::status::turn_actor(&GameState::from_server_projection(&viewer,1_u8,1_u64)),None,"stale metadata cannot identify the current actor");
     let state=GameState::from_server_projection(&viewer,1_u8,1_u64);assert_eq!(state.viewer.as_ref().expect("viewer").interface.world.as_ref().expect("world").resource_catalog.as_deref(),Some("ctp2-original-resources-v1"),"keep provenance through render conversion");
 }
 
 #[test]
 fn repaired_hybrid_context_never_discloses_or_invents_an_acting_private_participant() {
     let viewer:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":3_u32,"contract":{"version":2_u32,"features":{"turn_context":true}},"turn_context":{"version":"committed-turn-context-v1","revision":7_i64,"turn":3_u32,"mode":"hybrid","status":"conflict","active_player_id":"hidden-participant","live_progress":false}})).expect("context");
-    let label=super::observations::turn_label(&viewer);assert!(label.contains("participants unavailable")&&!label.contains("hidden-participant"),"committed conflict is not public acting-nation progress");
+    let state=GameState::from_server_projection(&viewer,1_u8,1_u64);
+    assert_eq!(crate::gameplay::ui_model::status::turn_actor(&state),None,"committed conflict is not public acting-nation progress");
+    assert!(!crate::gameplay::ui_model::InGameUiModel::default().footer_status(&state).contains("hidden-participant"),"private participant cannot leak into footer");
     assert!(super::observations::provenance(&viewer).contains("Rules: unknown"),"missing family is not guessed retail or synthetic");
 }
 

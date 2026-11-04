@@ -74,7 +74,7 @@ fn actual_tab_and_pointer_events_transfer_footer_ownership_without_clearing_keyb
     );
     assert_eq!(
         model.footer_status(&state),
-        "Unexplored",
+        "",
         "source MouseMoveAway leaves no stale tooltip"
     );
 }

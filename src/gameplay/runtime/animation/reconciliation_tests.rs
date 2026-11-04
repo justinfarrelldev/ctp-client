@@ -46,7 +46,7 @@ fn fixture(count: usize, seed: usize) -> (GameState, GameState, ActorAnimations)
         unit.alive = index.saturating_add(seed).rem_euclid(19) != 0;
         before.units.push(unit.clone());
         let step = MapPoint::new(6, 5);
-        actors.motions.insert(unit.id, ConfirmedMotion { points: vec![unit.position, step], started: 13, pending_start: false });
+        actors.motions.insert(unit.id, ConfirmedMotion { points: vec![unit.position, step], started: 13, pending_start: false, sampled_duration:core::cell::Cell::new(0_u64) });
         if index.rem_euclid(4) == 0 { actors.preview(&unit, step); }
         if index.rem_euclid(5) == 0 { actors.remember(unit.id, &[step, MapPoint::new(7, 5)]); }
         let order = MovementOrder { unit_id: wire_id.clone(), unit_ids: vec![wire_id], ..MovementOrder::default() };

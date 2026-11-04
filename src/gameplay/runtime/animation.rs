@@ -8,7 +8,7 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::cell::OnceCell;
+use core::cell::{Cell, OnceCell};
 
 use super::Camera;
 use crate::gameplay::assets::sprite::SpriteAnimation;
@@ -172,6 +172,8 @@ struct ConfirmedMotion {
     started: u64,
     /// Receipt is anchored at the first frame after synchronous HTTP returns.
     pending_start: bool,
+    /// Last actual sprite leg duration sampled by the UI renderer (zero if unseen).
+    sampled_duration: Cell<u64>,
 }
 
 /// Render-time pose shared by sprite, herald and selection reticle.
@@ -220,6 +222,7 @@ impl Default for ActorAnimations {
 impl ActorAnimations {
     /// Starts a one-step provisional presentation without touching canonical state.
     pub(super) fn preview(&mut self, unit: &Unit, target: MapPoint) {
+        if self.motions.get(&unit.id).is_some_and(|motion| motion.points.last() == Some(&unit.position)) { return; }
         if unit.movement_points <= 0 || unit.position.tile_distance(target) != 1 {
             return;
         }
@@ -230,6 +233,7 @@ impl ActorAnimations {
                 points: vec![unit.position, target],
                 started: self.now_ms,
                 pending_start: true,
+                sampled_duration: Cell::new(0_u64),
             },
         );
     }
@@ -251,7 +255,8 @@ impl ActorAnimations {
     /// Animates only actual owner movement observed in a complete new snapshot.
     pub(super) fn reconcile(&mut self, before: &GameState, after: &GameState) {
         let mut requested = core::mem::take(&mut self.requested);
-        self.rollback();
+        let provisional = self.provisional.clone();
+        let mut promoted = BTreeSet::new();
         let cohort = AnimationCohort::new(&after.units);
         let retained_members = OnceCell::new();
         self.motions.retain(|id, _motion| cohort.contains_alive(*id));
@@ -268,7 +273,7 @@ impl ActorAnimations {
                     });
                     if let Some(path) = path {
                         if let Some(live) = cohort.first_live_owned(unit) {
-                            self.confirm_unit(unit, live, after, &path);
+                            if self.confirm_unit(unit, live, after, &path) { promoted.insert(unit.id); }
                         }
                     } else {
                         self.motions.remove(&unit.id);
@@ -276,6 +281,8 @@ impl ActorAnimations {
                 }
             }
         }
+        self.motions.retain(|id, _| !provisional.contains(id) || promoted.contains(id));
+        self.provisional.clear();
     }
 
     /// Anchors new paths after event/HTTP processing, so network latency cannot
@@ -305,7 +312,7 @@ impl ActorAnimations {
     }
 
     /// Shared unchanged accepted-prefix body, using already matched immutable rows.
-    fn confirm_unit(&mut self, old: &Unit, next: &Unit, after: &GameState, path: &[MapPoint]) {
+    fn confirm_unit(&mut self, old: &Unit, next: &Unit, after: &GameState, path: &[MapPoint]) -> bool {
         /* Released gfx/spritesys/director.cpp::Director::AddMove (DQITEM_MOVE) and
          * UnitActor.cpp::PositionActor present actual movement; they do not grant
          * orders from animation state. This server adaptation still requires a
@@ -315,10 +322,10 @@ impl ActorAnimations {
          * live received endpoint, and presentation never mutates that cohort.
          */
         if !old.alive || old.position == next.position {
-            return;
+            return false;
         }
         let Some(endpoint) = path.iter().position(|point| *point == next.position) else {
-            return;
+            return false;
         };
         let mut points = vec![old.position];
         for point in path.iter().take(endpoint.saturating_add(1)) {
@@ -328,8 +335,43 @@ impl ActorAnimations {
             points.push(*point);
         }
         if points.last().copied() == Some(next.position) {
-            self.motions.insert(old.id, ConfirmedMotion { points, started: self.now_ms, pending_start: true });
+            self.continue_motion(old.id, points);
+            return true;
         }
+        false
+    }
+
+    /* Released gfx/spritesys/director.cpp::Director::AddMove queues DQITEM_MOVE;
+     * action.cpp::Action::GetPosition advances the current leg rather than
+     * restarting it at each notification. No LDL control is involved. Client
+     * bug fix: an own receipt must promote a matching provisional leg without
+     * rewinding it, and a fast following accepted move must queue after the
+     * currently drawn leg. Last sampled SPR duration is presentation metadata
+     * only, recorded through Cell because the renderer borrows the scene.
+     * Completed/unseen idle motions start fresh, so network/idle wait cannot
+     * consume a new animation. Only received validated endpoints are appended.
+     */
+    /// Preserves an already-visible clock while extending accepted adjacent travel.
+    fn continue_motion(&mut self, id: UnitId, mut points: Vec<MapPoint>) {
+        if let Some(motion) = self.motions.get_mut(&id) {
+            let duration = motion.sampled_duration.get();
+            let total = u64::try_from(motion.points.len().saturating_sub(1)).unwrap_or(u64::MAX).saturating_mul(duration);
+            let active = motion.pending_start || (duration > 0_u64 && self.now_ms.saturating_sub(motion.started) < total);
+            if active && motion.points.last() == points.first() {
+                if duration > 0_u64 && !motion.pending_start {
+                    let completed = usize::try_from(self.now_ms.saturating_sub(motion.started).div_euclid(duration)).unwrap_or(0_usize).min(motion.points.len().saturating_sub(2));
+                    motion.points.drain(..completed);
+                    motion.started = motion.started.saturating_add(u64::try_from(completed).unwrap_or(0_u64).saturating_mul(duration));
+                }
+                motion.points.extend(points.drain(1_usize..)); return;
+            }
+            if self.provisional.contains(&id) && points.starts_with(&motion.points) {
+                if !active && duration > 0_u64 && points.len() > motion.points.len() {
+                    points.drain(..motion.points.len().saturating_sub(1));
+                } else { motion.points = points; return; }
+            }
+        }
+        self.motions.insert(id, ConfirmedMotion { points, started:self.now_ms, pending_start:true, sampled_duration:Cell::new(0_u64) });
     }
 
     /// Computes position and animation phase together; never mutates a unit.
@@ -345,7 +387,11 @@ impl ActorAnimations {
         }) else {
             return stationary;
         };
+        let stationary = if self.provisional.contains(&unit.id) {
+            ActorPose { position: camera.tile_to_screen(motion.points.last().copied().unwrap_or(unit.position)), ..stationary }
+        } else { stationary };
         let duration = duration.max(1);
+        motion.sampled_duration.set(duration);
         let elapsed = self.now_ms.saturating_sub(motion.started);
         let legs = motion.points.len().saturating_sub(1);
         let leg = usize::try_from(elapsed.div_euclid(duration))

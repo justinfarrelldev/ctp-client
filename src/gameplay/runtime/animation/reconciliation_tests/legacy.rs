@@ -37,7 +37,7 @@ pub(super) fn confirm(actors: &mut ActorAnimations, before: &[Unit], after: &Gam
             points.push(*point);
         }
         if points.last().copied() == Some(next.position) {
-            actors.motions.insert(old.id, ConfirmedMotion { points, started: actors.now_ms, pending_start: true });
+            actors.motions.insert(old.id, ConfirmedMotion { points, started: actors.now_ms, pending_start: true, sampled_duration:core::cell::Cell::new(0_u64) });
         }
     }
 }

@@ -86,6 +86,51 @@ fn sequence_frames_deltas_transparency_delay_and_speed_share_one_clock() {
 }
 
 #[test]
+fn receipt_promotion_keeps_the_already_visible_provisional_position() {
+    let before = GameState::new(24_u16,18_u16,1_u8,42_u64);
+    let unit = before.selected_unit().expect("unit");
+    let target = unit.position.offset(1_i16,0_i16,before.width,before.height).expect("target");
+    let mut after = before.clone();
+    after.units.iter_mut().find(|next| next.id == unit.id).expect("same unit").position = target;
+    let mut actors = ActorAnimations::default();
+    actors.remember(unit.id, &[target]); actors.preview(unit,target); actors.begin_frame(1000_u64); actors.begin_frame(1150_u64);
+    let camera = Camera::for_test_identity();
+    let visible = actors.pose(unit,&camera,300_u64).position;
+    actors.reconcile(&before,&after); actors.begin_frame(1150_u64);
+    assert_eq!(actors.pose(after.selected_unit().expect("unit"),&camera,300_u64).position,visible,"own receipt must not rewind a walking Warrior to the previous tile");
+}
+
+#[test]
+fn late_receipt_extending_a_preview_does_not_spend_network_wait_on_unseen_legs() {
+    let before=GameState::new(24_u16,18_u16,1_u8,42_u64); let unit=before.selected_unit().expect("unit");
+    let first=unit.position.offset(1_i16,0_i16,before.width,before.height).expect("first");
+    let second=first.offset(1_i16,0_i16,before.width,before.height).expect("second");
+    let mut actors=ActorAnimations::default(); actors.remember(unit.id,&[first,second]); actors.preview(unit,first); actors.begin_frame(1000_u64); actors.begin_frame(5000_u64);
+    let camera=Camera::for_test_identity(); let visible=actors.pose(unit,&camera,300_u64).position;
+    let mut after=before.clone(); after.units.iter_mut().find(|next|next.id==unit.id).expect("unit").position=second;
+    actors.reconcile(&before,&after); actors.begin_frame(5000_u64);
+    assert_eq!(actors.pose(after.selected_unit().expect("unit"),&camera,300_u64).position,visible,"continue from completed preview, not a skipped unseen leg");
+}
+
+#[test]
+fn consecutive_confirmations_queue_continuous_legs_without_jumping_or_consuming_idle_time() {
+    for received_at in [1150_u64,5000_u64] {
+        let mut state = GameState::new(24_u16,18_u16,1_u8,42_u64);
+        let old = state.units.clone(); let origin = old[0_usize].position;
+        let first = origin.offset(1_i16,0_i16,state.width,state.height).expect("first");
+        let second = first.offset(1_i16,0_i16,state.width,state.height).expect("second");
+        state.units[0_usize].position=first;
+        let mut actors=ActorAnimations::default(); actors.confirm(&old,&state,&[first]); actors.begin_frame(1000_u64); actors.begin_frame(received_at);
+        let camera=Camera::for_test_identity(); let visible=actors.pose(&state.units[0_usize],&camera,300_u64).position;
+        let previous=state.units.clone(); state.units[0_usize].position=second;
+        actors.confirm(&previous,&state,&[second]); actors.begin_frame(received_at);
+        assert_eq!(actors.pose(&state.units[0_usize],&camera,300_u64).position,visible,"fast receipt preserves current pose; late receipt starts a new leg without consuming idle time");
+        actors.begin_frame(received_at.saturating_add(600_u64));
+        assert_eq!(actors.pose(&state.units[0_usize],&camera,300_u64).position,camera.tile_to_screen(second),"received endpoint eventually reached");
+    }
+}
+
+#[test]
 fn disabling_animation_displays_confirmed_endpoint_on_the_first_frame() {
     let mut state = GameState::new(24, 18, 1, 42);
     let before = state.units.clone();

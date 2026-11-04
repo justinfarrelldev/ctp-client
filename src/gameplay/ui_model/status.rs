@@ -29,11 +29,13 @@ pub(super) fn footer<'ui>(ui: &'ui InGameUiModel, state: &GameState) -> Cow<'ui,
     // Explicit integration difference: source status tips do not acknowledge
     // HTTP commands. Keep the safe rejection visible even during native hover.
     if let Some(rejection)=ui.command_rejection.as_ref(){return Cow::Owned(rejection.label());}
-    let fallback = if ui.status_text.is_empty() {
-        state.viewer.as_ref().filter(|viewer|viewer.interface.supports("turn_context")).map_or(Cow::Borrowed("Unexplored"),|viewer|Cow::Owned(crate::gameplay::server::observations::turn_label(viewer)))
-    } else {
-        Cow::Borrowed(ui.status_text.as_str())
-    };
+    /* Released ui/interface/StatusBar.cpp::{SetText,Update} and
+     * ui/aui_common/aui_control.cpp::{MouseMoveOver,MouseMoveAway} display the
+     * current source tip or empty text, not scheduler diagnostics. The installed
+     * controlpanel.ldl StatusBar/upst01.rim has no acting-player sentence.
+     * Keep explicit command notices separate; Unexplored belongs to map hover.
+     */
+    let fallback = Cow::Borrowed(ui.status_text.as_str());
     if state.network != NetworkStatus::Ready
         || !state.popups.is_empty()
         || ui.operation.is_some()

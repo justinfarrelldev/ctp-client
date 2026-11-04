@@ -48,25 +48,6 @@ pub struct TurnContext {
     /// Explicit false: no continuous progress stream. Missing is unknown.
     pub live_progress:Option<bool>,
 }
-/* Released ui/interface/TurnYearStatus.cpp::DrawDougsProgress and
- * controlpanel.ldl::ControlPanel.DougsProgressBar require alive-player order and
- * native player color. The new committed context supplies neither color nor a
- * live fraction. These footer sentences explicitly replace unavailable display
- * knowledge, not original source wording or invented hybrid actor progress.
- */
-/// Human-readable public scheduler state; never invent private conflict participants.
-#[must_use]
-pub(in crate::gameplay) fn turn_label(viewer:&ServerProjection)->String {
-    let Some(context)=viewer.interface.turn_context.as_ref().filter(|context|viewer.interface.supports("turn_context")&&context.version=="committed-turn-context-v1"&&context.revision==viewer.revision&&context.turn==viewer.turn&&context.live_progress==Some(false)) else {return "Turn context unavailable".to_owned();};
-    match context.status.as_str() {
-        "acting" if matches!(context.mode.as_str(),"sequential"|"long_turn")=>context.active_player_id.as_deref().filter(|id|!id.is_empty()&&id.len()<=128_usize&&!id.chars().any(char::is_control)).map_or_else(||"Turn context unavailable".to_owned(),|id|format!("Acting player (ID): {id}; committed state, no live progress")),
-        "planning"=>"Waiting for planning; no live resolution progress".to_owned(),
-        "conflict"=>"Waiting for conflict resolution; participants unavailable".to_owned(),
-        "resolving"=>"Resolving; live progress unavailable".to_owned(),
-        "ended"=>"Game ended".to_owned(),
-        _=>"Turn context unavailable".to_owned(),
-    }
-}
 /* Original ui/interface/controlpanelwindow.cpp::StatsMenuCallback/BuildStatsMenu
  * opens infowindow.cpp::InfoWindow::{SelectRankingTab,SelectScoreTab,SelectWonderTab};
  * controlpanel.ldl::MainMenu.StatsActivator owns the menu and unchanged geometry.

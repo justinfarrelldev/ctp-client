@@ -52,6 +52,20 @@ fn committed_turn_color_requires_current_actor_and_exact_public_roster() {
     assert_eq!(super::status::turn_actor(&state), None, "no stale actor color");
 }
 
+#[test]
+fn ui_hover_never_falls_back_to_scheduler_diagnostics_or_unexplored_map_text() {
+    let (mut ui, mut state) = fixture(ManagerKind::Unit);
+    let viewer = state.viewer.as_mut().expect("viewer");
+    viewer.interface.contract.as_mut().expect("contract").features.insert("turn_context".to_owned(), true);
+    viewer.interface.turn_context = serde_json::from_value(json!({"version":"committed-turn-context-v1","revision":1_i64,"turn":1_u32,"mode":"sequential","status":"acting","active_player_id":"account-8","live_progress":false})).expect("context");
+    for pointer in [None, Some((0_i32, 0_i32))] {
+        ui.pointer = pointer;
+        assert_eq!(ui.footer_status(&state), "", "UI background has no invented scheduler/map caption");
+    }
+    ui.open_menu = Some(super::MenuCategory::Options);
+    assert_eq!(ui.footer_status(&state), "", "dropdown background is not a scheduler console");
+}
+
 /// Pointer is derived from an exact accessible identity, never a hardcoded click.
 fn hover(ui: &mut InGameUiModel, state: &GameState, id: &str) {
     let rect = ui
@@ -140,7 +154,7 @@ fn keyboard_focus_has_the_same_description_without_losing_pointer_or_game_state(
     ui.keyboard_status = false;
     assert_eq!(
         ui.footer_status(&state),
-        "Unexplored",
+        "",
         "pointer modality does not leave a stale keyboard tooltip"
     );
 }
