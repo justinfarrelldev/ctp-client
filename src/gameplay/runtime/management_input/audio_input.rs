@@ -19,6 +19,7 @@ pub(super) fn consume(event: &Event, ui: &mut InGameUiModel, state: &GameState) 
             Event::MouseButtonUp { mouse_btn: MouseButton::Left, x, .. } => {
                 seek(ui, state, &key, x);
                 ui.management.scroll_drag = None;
+                ui.sound_requests.push(crate::gameplay::audio::SoundRequest::SliderDown);
             }
             Event::KeyDown { keycode: Some(Keycode::ESCAPE), .. } => ui.management.scroll_drag = None,
             _ => {}
@@ -45,6 +46,7 @@ pub(super) fn consume(event: &Event, ui: &mut InGameUiModel, state: &GameState) 
                 _ => return false,
             };
             ui.management.apply_local(ManagerIntent::Select(format!("audio:{path}"), value.clamp(0_i32, 10_i32).to_string()));
+            ui.sound_requests.push(crate::gameplay::audio::SoundRequest::SliderUp);
             true
         }
         _ => false,
@@ -58,5 +60,7 @@ fn seek(ui: &mut InGameUiModel, state: &GameState, key: &str, x: i32) {
     let travel = i32::try_from(owner.rect.width.saturating_sub(9_u32)).unwrap_or(1_i32).max(1_i32);
     let offset = x.saturating_sub(owner.rect.x).saturating_sub(4_i32).clamp(0_i32, travel);
     let value = offset.saturating_mul(10_i32).saturating_add(travel.div_euclid(2_i32)).div_euclid(travel);
+    let changed = audio_options::volume(&ui.management.audio, path) != Some(value);
     ui.management.apply_local(ManagerIntent::Select(key.to_owned(), value.to_string()));
+    if changed { ui.sound_requests.push(crate::gameplay::audio::SoundRequest::SliderUp); }
 }

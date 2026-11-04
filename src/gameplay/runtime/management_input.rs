@@ -309,6 +309,13 @@ pub(super) fn apply(
     authority: Option<&mut RuntimeAuthority>,
 ) {
     if intent == ManagerIntent::Close && !ui.management.research_cancel_allowed() {return;}
+    /* Released ui/aui_common/aui_button.cpp::MouseLDropInside/KeyboardCallback
+     * plays AUI_SOUNDBASE_SOUND_EXECUTE before its callback. Installed
+     * ctp_template.ldl button templates bind SOUND_ID_BUTTONCLICK/CCLICK1.WAV.
+     * Native and semantic execute share this boundary; typing/caret/scroll
+     * capture are not button execute events and must not chatter on every move.
+     */
+    if !matches!(intent, ManagerIntent::EditCaret(..) | ManagerIntent::Focus(_) | ManagerIntent::Scroll(..) | ManagerIntent::ScrollTo(..) | ManagerIntent::BeginScroll(_) | ManagerIntent::BeginValue(..) | ManagerIntent::SetValue(..)) { super::sound_input::click(ui); }
     match intent {
         /* Released EditQueue.cpp::{CustomButton,Add,InsertInQueue,Remove,Up,
          * Down,ClearButton,LoadCustom} edits m_customBuildList without CityData.

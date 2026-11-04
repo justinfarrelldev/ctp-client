@@ -79,6 +79,17 @@ fn pass(harness: &mut Harness, keyboard: bool) {
     assert!(outcome.is_none(),"turn input stays in game");
 }
 
+#[test]
+fn gameplay_end_turn_sound_uses_accepted_enqueue_once_not_pending_repeated_input() {
+    for keyboard in [false, true] {
+        let mut harness = fixture();
+        pass(&mut harness, keyboard);
+        assert_eq!(harness.ui.sound_requests.iter().filter(|request| **request == crate::gameplay::audio::SoundRequest::Game(crate::gameplay::audio::GameplaySound::EndTurn)).count(), 1_usize, "accepted end-turn key/button uses real sound");
+        pass(&mut harness, keyboard);
+        assert_eq!(harness.ui.sound_requests.iter().filter(|request| **request == crate::gameplay::audio::SoundRequest::Game(crate::gameplay::audio::GameplaySound::EndTurn)).count(), 1_usize, "blocked repeated input does not replay end-turn effect");
+    }
+}
+
 /// Production frame drains an injected result without worker or service activity.
 fn frame(harness: &mut Harness) {
     sync::frame(Some(&mut harness.authority),&mut harness.state,&mut harness.ui,&mut harness.camera,&mut harness.movement);

@@ -87,6 +87,7 @@ pub(super) fn top_menu_click_action(
     ui: &mut InGameUiModel,
 ) -> (bool, Option<InGameAction>) {
     if let Some(category) = ui.menu_button_at(x, y) {
+        super::sound_input::click(ui);
         ui.open_menu = (ui.open_menu != Some(category)).then_some(category);
         return (true, None);
     }

@@ -1,9 +1,15 @@
 //! In-game sound-effect identifiers and CTP2 sound database helpers.
+#![expect(clippy::pub_use, reason = "Keep the shared audio request API at its existing owner while splitting installed-data parsing from legacy effects")]
 
 extern crate alloc;
 
 /// Shared local preferences and session-spanning playback service.
 pub mod options;
+/// Original per-unit sound identities and presentation requests.
+mod catalog;
+pub use catalog::{SoundRequest, UnitSound, UnitSoundCatalog, selection};
+#[cfg(test)]
+mod catalog_tests;
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -42,18 +48,26 @@ pub enum GameplaySound {
 }
 
 impl GameplaySound {
+    /* Released sound/gamesounds.cpp's g_gameSounds maps GAMESOUNDS_ENDTURN
+     * and GAMESOUNDS_SETTLE_CITY to SOUND_ID_ENDTURN/SOUND_ID_SETTLE_CITY;
+     * sound/soundevent.cpp::SoundCreateCityEvent plays the city event, not the
+     * intentionally silent Units.txt SoundWork for a settler. AUI templates
+     * use SOUND_ID_BUTTONCLICK; MessageBoxDialog.cpp constructor uses POPUP.
+     * Installed sounds.txt owns GENDTURN.WAV/GTFX04.WAV/CCLICK1.WAV/CWINMAX.WAV.
+     * Runtime unit cues use UnitSoundCatalog instead of these legacy defaults.
+     */
     /// Returns the CTP2 sound database key preferred for this effect.
     #[must_use]
     pub const fn database_key(self) -> &'static str {
         match self {
-            Self::UiClick | Self::GreatLibrary => "SOUND_BUTTON_CLICK",
-            Self::EndTurn => "SOUND_ENDTURN",
+            Self::UiClick | Self::GreatLibrary => "SOUND_ID_BUTTONCLICK",
+            Self::EndTurn => "SOUND_ID_ENDTURN",
             Self::UnitAcknowledge => "SOUND_ACKNOWLEDGE_SETTLER",
             Self::UnitMove => "SOUND_MOVE_SETTLER",
-            Self::Settle => "SOUND_WORK_SETTLER",
+            Self::Settle => "SOUND_ID_SETTLE_CITY",
             Self::Combat => "SOUND_ATTACK_SETTLER",
             Self::UnitDeath => "SOUND_DEATH_SETTLER",
-            Self::Ruin | Self::Popup => "SOUND_MESSAGE",
+            Self::Ruin | Self::Popup => "SOUND_ID_POPUP",
         }
     }
 
@@ -61,12 +75,12 @@ impl GameplaySound {
     #[must_use]
     pub const fn fallback_entry(self) -> &'static str {
         match self {
-            Self::UiClick | Self::GreatLibrary | Self::EndTurn | Self::Popup | Self::Ruin => {
-                "CCLICK1.WAV"
-            }
+            Self::UiClick | Self::GreatLibrary => "CCLICK1.WAV",
+            Self::EndTurn => "GENDTURN.WAV",
+            Self::Popup | Self::Ruin => "CWINMAX.WAV",
             Self::UnitAcknowledge => "GUV045.WAV",
             Self::UnitMove => "GUMX02.WAV",
-            Self::Settle => "GUWX01.WAV",
+            Self::Settle => "GTFX04.WAV",
             Self::Combat => "GUAX01.WAV",
             Self::UnitDeath => "GUDX01.WAV",
         }

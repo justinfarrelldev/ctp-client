@@ -125,6 +125,7 @@ fn apply_data(authority: &mut RuntimeAuthority, state: &mut GameState, ui: &mut 
             let before = replace_for_reconciliation(authority, state, &snapshot, material);
             authority.session.apply_projection(snapshot);
             movement.actors.reconcile(&before, state);
+            super::sound_input::received(&before, state, ui);
             ui.management.reconcile(state);
             ui.management.observe_research_completion(&before, state);
         }
@@ -140,6 +141,7 @@ fn apply_data(authority: &mut RuntimeAuthority, state: &mut GameState, ui: &mut 
         let before = replace_for_reconciliation(authority, state, &snapshot, material);
         authority.session.apply_projection(snapshot);
         movement.actors.reconcile(&before, state);
+        if !recovering { super::sound_input::received(&before, state, ui); }
         ui.management.reconcile(state);
         ui.management.observe_research_completion(&before, state);
         if pending { state.network = NetworkStatus::Pending; }

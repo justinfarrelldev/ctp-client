@@ -232,8 +232,12 @@ fn prepare_pointer_event(event: &Event, state: &GameState, ui: &mut InGameUiMode
     cursor::track_pointer(event, ui, movement);
 }
 
-/// Handles one SDL event.
-fn handle_event(
+/// Sound capture wraps the native dispatcher without changing modal ownership.
+mod sound_input;
+use sound_input::handle_event;
+
+/// Handles one SDL event after capturing presentation sound context.
+fn dispatch_event(
     event: &Event,
     state: &mut GameState,
     ui: &mut InGameUiModel,
@@ -568,6 +572,7 @@ fn apply_ui_action(
     movement: &mut MovementInputState,
     authority: Option<&mut RuntimeAuthority>,
 ) -> Option<GameplayOutcome> {
+    if !matches!(action, InGameAction::None | InGameAction::MoveBy(..)) { sound_input::click(ui); }
     match action {
         InGameAction::Quit => Some(GameplayOutcome::Quit),
         InGameAction::NewGame => Some(GameplayOutcome::NewGame),
@@ -591,7 +596,11 @@ fn apply_ui_action(
         other => {
             let previous_turn = state.turn;
             if let Some(active_authority) = authority {
+                let ready = state.network == super::model::NetworkStatus::Ready;
                 if apply_authoritative_action(active_authority, state, other) {
+                    if other == InGameAction::EndTurn && ready && state.network == super::model::NetworkStatus::Pending {
+                        ui.sound_requests.push(super::audio::SoundRequest::Game(super::audio::GameplaySound::EndTurn));
+                    }
                     selection::turn_started(state, ui, camera, movement, previous_turn);
                     movement.retain_selectable(state);
                     return None;

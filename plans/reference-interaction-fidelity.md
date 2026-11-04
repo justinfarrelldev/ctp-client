@@ -443,6 +443,11 @@ External-player capability limits are explicit: FFmpeg5.1.7 `fftools/ffplay.c::v
 
 No tests write config/files or call live services. No asset copies/server/rules/hooks/restricted edits, new scaling/resampling or live-compositor/Windows/full-frame certification. Other unfinished Graphics/gameplay options remain unchecked above.
 
+### Requested gameplay effects and per-unit voices
+
+- [x] Released Unit.cpp Sound* getters, SelItem::PlaySelectedSound/MoveArmy/end-turn, soundevent::SoundCreateCityEvent, DirectorMoveUnitsEvent/Director cue methods, SoundManager separate levels and AUI execute callbacks traced against installed Units.txt/sounds.txt. Per-unit catalog retains all eleven original fields; native Settler/Warrior/Archer selection, two voices and one-third gate/CantMove, confirmed movement/own settlement, accepted end-turn and UI buttons/sliders now reach the existing shared mixer. No generic settler fallback or NULL replacement. Eight new regressions; full1037 library tests/LLVM88.12%, lint-fix/strict lint pass. Wall-clock-sampling RED in full-run equality oracles repaired using independent reproducible presentation RNG; no oracle weakened. Normal hooks supply full tests/native build.
+- [ ] Remaining combat/work/death/victory/load/unload event timing requires explicit authoritative presentation outcomes. Catalog assignments are ready, but fog/disband/embark disappearance must not fabricate death. Acknowledgement currently follows received movement, not a speculative command. Original loop/spatial audio and actual listening/Windows certification remain open.
+
 ### Requested tile footer and turn indicator
 
 - [x] Released InfoBar::SetTextFromMap/background mouse forwarding and TurnYearStatus::DrawDougsProgress traced; reference right-click terrain image read. Positive F/P/C labels, original localized terrain/city/river and exact civilization singular restored without local economy. Two RED regressions, six footer tests GREEN, LLVM88.12% and strict lint pass.

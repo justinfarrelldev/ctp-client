@@ -363,6 +363,10 @@ pub struct InGameUiModel {
     pub great_library: Option<GreatLibraryView>,
     /// Status bar text.
     pub status_text: String,
+    /// Presentation-only effects drained once by the shared gameplay audio service.
+    pub sound_requests: Vec<super::audio::SoundRequest>,
+    /// Independent deterministic presentation RNG; never consumes server/game RNG.
+    pub sound_random: u32,
     /// Persistent safe command rejection; a routine refresh is not acknowledgement.
     pub command_rejection: Option<crate::gameplay::server::rejection::Rejection>,
     /// Keyboard focus, rather than pointer hover, currently owns source descriptions.
@@ -403,6 +407,8 @@ impl Default for InGameUiModel {
             open_menu: None,
             great_library: None,
             status_text: String::new(),
+            sound_requests: Vec::new(),
+            sound_random: 1_u32,
             command_rejection: None,
             keyboard_status: false,
             menu_text_widths: Vec::new(),

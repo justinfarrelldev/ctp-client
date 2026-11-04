@@ -13,6 +13,8 @@ pub struct AudioOptions {
 
 /// One owner remains alive across the blocking menu-to-gameplay handoff.
 pub(crate) trait AudioRuntime {
+    /// Plays local presentation requests through the same lifetime-owned mixer.
+    fn effects(&mut self, options: &AudioOptions, requests: &[super::SoundRequest]);
     /// Current preferences, including unsaved changes in the calling menu.
     fn options(&self) -> AudioOptions;
     /// Applies live preferences/explicit track requests, then services completion.

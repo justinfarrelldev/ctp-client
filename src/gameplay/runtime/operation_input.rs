@@ -125,6 +125,7 @@ pub(super) fn consume(
      */
     let leave_load = submitted && ui.operation.as_ref().is_some_and(|question| question.close_load_on_submit);
     if close || submitted {
+        super::sound_input::click(ui);
         ui.operation = None;
     }
     if leave_load {

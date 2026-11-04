@@ -329,6 +329,7 @@ pub(super) fn apply_intent(
     movement: &mut super::MovementInputState,
     authority: Option<&mut super::RuntimeAuthority>,
 ) -> Option<crate::gameplay::GameplayOutcome> {
+    if !matches!(intent, ControlIntent::Action(_) | ControlIntent::Unavailable(_) | ControlIntent::SelectedOrder(_)) { super::sound_input::click(ui); }
     match intent {
         ControlIntent::Action(action) => {
             return super::apply_ui_action(action, state, ui, camera, movement, authority);
@@ -390,6 +391,7 @@ pub(super) fn apply_intent(
                 );
                 movement.retain_selectable(state);
             } else {
+                super::sound_input::click(ui);
                 ui.operation = crate::gameplay::ui_model::operations::OperationDialog::actions(state, "Choose Target", candidate_orders(state, route).into_iter().cloned());
             }
         }

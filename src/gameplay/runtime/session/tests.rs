@@ -60,14 +60,30 @@ struct AudioProbe {
     options: crate::gameplay::audio::options::AudioOptions,
     /// Number of actual game frames serviced.
     frames: u32,
+    /// Requests received without opening a mixer or reading audio files.
+    requests: Vec<crate::gameplay::audio::SoundRequest>,
 }
 impl crate::gameplay::audio::options::AudioRuntime for AudioProbe {
+    fn effects(&mut self, _options: &crate::gameplay::audio::options::AudioOptions, requests: &[crate::gameplay::audio::SoundRequest]) { self.requests.extend_from_slice(requests); }
     fn options(&self) -> crate::gameplay::audio::options::AudioOptions { self.options.clone() }
     fn frame(&mut self, options: &crate::gameplay::audio::options::AudioOptions, selected_track: Option<usize>) {
         assert_eq!(options, &self.options, "gameplay inherits live menu options rather than defaults");
         assert!(selected_track.is_none(), "entering gameplay never invents a user-track request");
         self.frames = self.frames.saturating_add(1_u32);
     }
+}
+
+#[test]
+fn gameplay_effect_service_delivers_once_and_drains_even_without_an_audio_device() {
+    let mut probe = AudioProbe::default();
+    let mut ui = crate::gameplay::ui_model::InGameUiModel::default();
+    ui.sound_requests.push(crate::gameplay::audio::SoundRequest::Game(crate::gameplay::audio::GameplaySound::Settle));
+    super::service_audio(&mut Some(&mut probe), &mut ui);
+    super::service_audio(&mut Some(&mut probe), &mut ui);
+    assert_eq!(probe.requests.len(), 1_usize, "effects use real shared frame service exactly once");
+    ui.sound_requests.push(crate::gameplay::audio::SoundRequest::Game(crate::gameplay::audio::GameplaySound::EndTurn));
+    super::service_audio(&mut None, &mut ui);
+    assert!(ui.sound_requests.is_empty(), "missing device cannot accumulate an unbounded delayed burst");
 }
 
 #[test]

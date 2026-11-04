@@ -10,7 +10,7 @@ struct Token {
 }
 
 /// Finds an exact record field, not an incidental token in a comment.
-pub(super) fn field<'data>(words: &'data [String], name: &str) -> Option<&'data str> {
+pub(in crate::gameplay) fn field<'data>(words: &'data [String], name: &str) -> Option<&'data str> {
     words
         .windows(2)
         .find(|pair| pair[0] == name)
@@ -18,7 +18,7 @@ pub(super) fn field<'data>(words: &'data [String], name: &str) -> Option<&'data 
 }
 
 /// Reads balanced top-level database records while ignoring comments/quoted braces.
-pub(super) fn records(text: &str) -> Vec<(String, Vec<String>)> {
+pub(in crate::gameplay) fn records(text: &str) -> Vec<(String, Vec<String>)> {
     let tokens = tokenize(text);
     let mut records = Vec::new();
     let mut index = 0_usize;

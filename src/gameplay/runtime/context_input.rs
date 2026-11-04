@@ -16,6 +16,7 @@ pub(super) fn apply_context_intent(
     movement: &mut MovementInputState,
     authority: Option<&mut RuntimeAuthority>,
 ) {
+    if !matches!(intent, ContextIntent::Unavailable(_)) { super::sound_input::click(ui); }
     match intent {
         ContextIntent::Dialog(dialog) => ui.operation = Some(*dialog),
         ContextIntent::Command(command) => {

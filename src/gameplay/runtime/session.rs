@@ -182,7 +182,9 @@ fn measure_inputs(ui:&mut InGameUiModel,fonts:RenderFonts<'_, '_, '_>) {
 fn service_audio(audio: &mut Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>, ui: &mut InGameUiModel) {
     if let Some(backend) = audio.as_deref_mut() {
         backend.frame(&ui.management.audio, ui.management.audio_track.take());
+        backend.effects(&ui.management.audio, &ui.sound_requests);
     }
+    ui.sound_requests.clear();
 }
 
 /* Released ctp2_source/ctp2_code/ui/interface/graphicsscreen.cpp::
@@ -275,8 +277,8 @@ pub(super) fn run_sdl_game_on_canvas(
             flush_clipboard(&mut ui, &mut clipboard);
             super::operation_input::flush(&mut ui, &mut clipboard);
         }
-        service_audio(&mut audio, &mut ui);
         super::sync::frame(authority.as_mut(), &mut state, &mut ui, &mut camera, &mut movement);
+        service_audio(&mut audio, &mut ui);
         super::management_input::open_pending_build(&mut state, &mut ui);
         super::saved_queues::service(&mut ui);
         super::saved_queues::service_effects(&mut ui);

@@ -17,6 +17,8 @@ use crate::gameplay::audio::options::{AudioOptions, AudioRuntime};
 
 /// Fileless, shared menu/gameplay completion and live-setting state machine.
 mod playback;
+/// Original per-unit gameplay effects share this mixer and its chunk lifetime.
+mod effects;
 use playback::{MusicOutput, Playback};
 use crate::main_menu::runtime::shell_runtime::ShellRuntimeEffects;
 use crate::main_menu::{MainMenuError, MainMenuModel, MainMenuMusicBackend, MenuMusicPolicy};
@@ -68,6 +70,8 @@ pub(super) struct SdlMenuMusicBackend {
     slider_up: Option<Chunk>,
     /// Original CTP2 slider-down sound, kept alive for slider release.
     slider_down: Option<Chunk>,
+    /// Cached gameplay voices/effects, read only from the installed game.
+    effects: effects::Effects,
 }
 
 impl SdlMenuMusicBackend {
@@ -91,6 +95,7 @@ impl SdlMenuMusicBackend {
         )
         .map_err(|message| MainMenuError::Music { message })?;
         mixer::allocate_channels(MIXER_CHANNEL_COUNT);
+        mixer::reserve_channels(1_i32);
 
         let button_click = load_optional_sound_chunk(
             installation_root,
@@ -114,6 +119,7 @@ impl SdlMenuMusicBackend {
             button_click,
             slider_up,
             slider_down,
+            effects: effects::Effects::new(installation_root),
         })
     }
 
@@ -201,10 +207,14 @@ impl MusicOutput for SdlMusicOutput {
     fn volumes(&mut self, options: &AudioOptions) {
         SdlMenuMusicBackend::set_music_volume(options.sound.music_volume);
         SdlMenuMusicBackend::set_channel_volume(options.sound.sound_volume);
+        mixer::Channel(0_i32).set_volume(option_volume_to_mixer_volume(options.sound.voice_volume));
     }
 }
 
 impl AudioRuntime for SdlMenuMusicBackend {
+    fn effects(&mut self, options: &AudioOptions, requests: &[crate::gameplay::audio::SoundRequest]) {
+        self.effects.play(&self.output.installation_root, options, requests);
+    }
     fn options(&self) -> AudioOptions { self.playback.options.clone() }
     fn frame(&mut self, options: &AudioOptions, selected_track: Option<usize>) {
         self.playback.apply(options, selected_track, &mut self.output, random_music_seed());
@@ -232,6 +242,7 @@ impl MainMenuMusicBackend for SdlMenuMusicBackend {
 impl Drop for SdlMenuMusicBackend {
     fn drop(&mut self) {
         Music::halt();
+        mixer::Channel::all().halt();
         mixer::close_audio();
     }
 }
