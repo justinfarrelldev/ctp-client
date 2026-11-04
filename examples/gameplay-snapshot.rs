@@ -2,7 +2,8 @@
 //!
 //! `cargo run --example gameplay-snapshot -- ctp2 images/gameplay.png 640 480 [Options|none] [terrain]`
 
-use ctp_client::gameplay::runtime::snapshot::render_preview_scene;
+use ctp_client::gameplay::runtime::snapshot::render_preview_scene_scaled;
+use ctp_client::config::ctp2_options::ui_scale::UiScale;
 use ctp_client::gameplay::runtime::snapshot::scene::PreviewScene;
 use ctp_client::gameplay::ui_model::{ControlPanelTab, MenuCategory, management::ManagerKind};
 use std::error::Error;
@@ -10,7 +11,9 @@ use std::path::Path;
 
 /// Captures the real renderer at a requested size and optional accessible menu title.
 fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<String> = std::env::args().skip(1_usize).collect();
+    let mut args: Vec<String> = std::env::args().skip(1_usize).collect();
+    let scale=args.iter().find_map(|arg|arg.strip_prefix("--ui-scale=")).map(|value|->Result<UiScale,Box<dyn Error>> {UiScale::from_percent(value.parse::<u16>()?).ok_or_else(||"UI scale must be25..400 percent".into())}).transpose()?.unwrap_or_default();
+    args.retain(|arg|!arg.starts_with("--ui-scale="));
     let root = args.first().map_or("ctp2", String::as_str);
     let output = args
         .get(1_usize)
@@ -76,7 +79,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             .and_then(ManagerKind::from_name)
             .map_or(PreviewScene::Generated, PreviewScene::Manager),
     };
-    let mut frame = render_preview_scene(Path::new(root), (width, height), menu, scene)?;
+    let mut frame = render_preview_scene_scaled(Path::new(root), (width, height), menu, scene, scale)?;
     frame.save_png(Path::new(output))?;
     println!("Saved {output} ({width}×{height}); deterministic preview, not a live game");
     Ok(())

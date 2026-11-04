@@ -1,6 +1,8 @@
 //! Persisted CTP2 shell option structures.
 
 use serde::{Deserialize, Serialize};
+/// Validated gameplay-only HUD scale, independent of landscape zoom.
+pub mod ui_scale;
 
 /// Boolean toggle persisted as a TOML boolean while avoiding large bool-heavy structs.
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +123,9 @@ pub struct Ctp2GraphicsOptions {
     /// Live window presentation; missing fields in older profiles mean fullscreen.
     #[serde(default)]
     pub display_mode: Ctp2DisplayMode,
+    /// Gameplay UI only; landscape and main-menu rendering never use this multiplier.
+    #[serde(default,rename="ui_scale_percent")]
+    pub ui_scale: ui_scale::UiScale,
 }
 
 impl Default for Ctp2GraphicsOptions {
@@ -137,6 +142,7 @@ impl Default for Ctp2GraphicsOptions {
             grid: Ctp2Toggle::new(false),
             resolution: Ctp2Resolution::default(),
             display_mode: Ctp2DisplayMode::default(),
+            ui_scale: ui_scale::UiScale::default(),
         }
     }
 }

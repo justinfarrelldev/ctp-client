@@ -29,10 +29,10 @@ fn gold_popup_corners_align_with_supplied_graphics_and_sound_release_captures() 
             "graphics-overlay-ingame-from-dropdown.png",
             (3_usize, 23_usize),
             (48_usize, 84_usize),
-            // User-requested display row enlarges Graphics40px/recenters20px;
-            // at640x480 that moves only the actual corner16px upward. Compare
-            // unchanged original corner art at its original capture location.
-            (48_usize, 68_usize),
+            // User display-mode/UI-scale rows enlarge Graphics100px total,
+            // recentering50px up; at640x480 the actual corner moves40px up.
+            // Compare unchanged original corner art at its capture location.
+            (48_usize, 44_usize),
         ),
     ] {
         let frame = render_preview_scene(

@@ -17,12 +17,12 @@ use sdl2::video::{Window, WindowContext};
 
 /// Creates a native logical-window target rather than an enlarged800x600 image.
 pub(super) fn new_target(creator:&TextureCreator<WindowContext>) -> Result<Texture<'_>,GameplayError> {
-    let extent=crate::gameplay::display::size();
+    let extent=crate::gameplay::display::map_size();
     creator.create_texture_target(None,extent.0,extent.1).map_err(|error|runtime_error(error.to_string()))
 }
 /// Reallocates only after actual logical-window resize; unchanged frames reuse it.
 pub(super) fn refresh_target<'texture>(creator:&'texture TextureCreator<WindowContext>,frame:&mut Texture<'texture>) -> Result<(),GameplayError> {
-    let extent=crate::gameplay::display::size(); let current=frame.query();
+    let extent=crate::gameplay::display::map_size(); let current=frame.query();
     if (current.width,current.height)!=extent { *frame=new_target(creator)?; }
     Ok(())
 }

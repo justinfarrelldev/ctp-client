@@ -113,6 +113,7 @@ fn interface(
         )?;
     }
     ui.management.display_mode = config.graphics.display_mode;
+    ui.management.ui_scale = config.graphics.ui_scale;
     if let Some(backend) = audio { ui.management.audio = backend.options(); }
     if let Some(font) = font {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |size| size.0));
@@ -196,12 +197,13 @@ fn service_audio(audio: &mut Option<&mut dyn crate::gameplay::audio::options::Au
  * canvas/server/session, and publish/persist only successful native changes.
  */
 /// Services the requested local display choice before the next native event.
-fn service_display(canvas: &mut Canvas<Window>, ui: &InGameUiModel, mode: &mut crate::config::ctp2_options::Ctp2DisplayMode) -> Result<(), GameplayError> {
+fn service_display(canvas: &mut Canvas<Window>, ui: &InGameUiModel, mode: &mut crate::config::ctp2_options::Ctp2DisplayMode, scale:&mut crate::config::ctp2_options::ui_scale::UiScale) -> Result<(), GameplayError> {
     if ui.management.display_mode != *mode {
         crate::display::apply(canvas.window_mut(), ui.management.display_mode).map_err(runtime_error)?;
         *mode = ui.management.display_mode;
         crate::display::persist(*mode);
     }
+    *scale=ui.management.ui_scale;
     Ok(())
 }
 
@@ -221,6 +223,7 @@ pub(super) fn run_sdl_game_on_canvas(
     frame_limit: Option<u32>,
     mut audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
+    ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
 ) -> Result<GameplayOutcome, GameplayError> {
     configure_gameplay_canvas(canvas)?;
     let mut screen = crate::gameplay::display::Scope::new(super::viewport::logical_size(canvas)?);
@@ -275,7 +278,7 @@ pub(super) fn run_sdl_game_on_canvas(
             ) {
                 outcome = Some(next);
             }
-            service_display(canvas, &ui, display_mode)?;
+            service_display(canvas, &ui, display_mode, ui_scale)?;
             flush_clipboard(&mut ui, &mut clipboard);
             super::operation_input::flush(&mut ui, &mut clipboard);
         }
@@ -325,6 +328,7 @@ pub(super) fn run_sdl_game_on_canvas(
         }
         pace_frame(frame_started.elapsed(), thread::sleep);
     }
+    *ui_scale=ui.management.ui_scale;
     Ok(outcome.unwrap_or(GameplayOutcome::Closed))
 }
 

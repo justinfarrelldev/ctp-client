@@ -21,7 +21,7 @@ pub(super) const TILE_STEP_Y: i32 = 24;
  */
 /// Current viewport center, retaining the original reference-frame convention.
 fn view_center() -> (i32,i32) {
-    let (width,height)=crate::gameplay::display::signed();
+    let (width,height)=crate::gameplay::display::map_signed();
     (width.div_euclid(2_i32),height.saturating_sub(i32::try_from(MENU_BAR_HEIGHT).unwrap_or(24_i32)).div_euclid(2_i32))
 }
 
@@ -216,6 +216,7 @@ impl Camera {
      */
     /// Converts screen coordinates to a canonical tile on the displayed instance.
     pub(super) fn screen_to_tile(self, x: i32, y: i32) -> Option<MapPoint> {
+        let (x,y)=crate::gameplay::display::map_point(x,y);
         let diamond = self.screen_to_tile_from_visible_diamond(x, y);
         if self.topology.is_some() {
             diamond

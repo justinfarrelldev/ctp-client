@@ -151,6 +151,14 @@ pub fn render_preview_scene(
     menu: Option<MenuCategory>,
     scene: PreviewScene,
 ) -> Result<FrameCapture, GameplayError> {
+    render_preview_scene_scaled(root,size,menu,scene,crate::config::ctp2_options::ui_scale::UiScale::default())
+}
+
+/// Renders the production HUD at a chosen UI-only scale; terrain remains native.
+///
+/// # Errors
+/// Returns an error for invalid surface dimensions or unavailable SDL/art/fonts.
+pub fn render_preview_scene_scaled(root:&Path,size:(u32,u32),menu:Option<MenuCategory>,scene:PreviewScene,scale:crate::config::ctp2_options::ui_scale::UiScale)->Result<FrameCapture,GameplayError> {
     if size.0 == 0_u32 || size.1 == 0_u32 {
         return Err(runtime_error(
             "snapshot dimensions must be positive".to_owned(),
@@ -169,7 +177,8 @@ pub fn render_preview_scene(
         .build()
         .map_err(|error| runtime_error(error.to_string()))?;
     configure_gameplay_canvas(&mut canvas)?;
-    let _screen=crate::gameplay::display::Scope::new(super::viewport::logical_size(&canvas)?);
+    let mut screen=crate::gameplay::display::Scope::new(super::viewport::logical_size(&canvas)?);
+    screen.set_ui_scale(scale);
     let creator = canvas.texture_creator();
     let mut textures = GameplayTextures::load(root, &creator, true)?;
     let ttf = sdl2::ttf::init().map_err(|error| runtime_error(error.to_string()))?;
@@ -182,6 +191,7 @@ pub fn render_preview_scene(
     ui.management = crate::gameplay::ui_model::management::ManagementUi::new(
         crate::gameplay::assets::layout::LayoutBook::load(root)?,
     )?;
+    ui.management.ui_scale=scale;
     if let Some(font) = font.as_ref() {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |metrics| metrics.0));
         ui.management.line_height = u32::try_from(font.height()).unwrap_or(16_u32);

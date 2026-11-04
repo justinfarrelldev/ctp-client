@@ -462,6 +462,11 @@ impl ShellRuntimeState {
         }
     }
 
+    /// Preserve only the gameplay HUD preference; reuse the existing queued store.
+    pub(super) fn update_ui_scale(&mut self,scale:crate::config::ctp2_options::ui_scale::UiScale) {
+        if self.gameplay_graphics().ui_scale!=scale {self.model.options_mut().set_ui_scale(scale);self.record_persisted_options();}
+    }
+
     /// Current graphics choices for gameplay launch, without reading settings again.
     pub(super) fn gameplay_graphics(&self) -> crate::config::ctp2_options::Ctp2GraphicsOptions {
         self.model.options().to_persisted().graphics

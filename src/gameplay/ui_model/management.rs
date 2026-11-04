@@ -144,7 +144,7 @@ pub mod map_filters;
 /// Original local audio controls; never server-authoritative gameplay commands.
 pub(crate) mod audio_options;
 /// Live Graphics presentation, independent of canonical game commands.
-mod display_options;
+pub(in crate::gameplay) mod display_options;
 /// Shared nonexecuting manager return and input-capture cleanup.
 mod lifecycle;
 /// Resolved three-tab Trade reference revision without shipped assets.
@@ -347,6 +347,8 @@ pub struct ManagementUi {
     pub book: LayoutBook,
     /// Requested same-window presentation, retained across authoritative receipts.
     pub display_mode: crate::config::ctp2_options::Ctp2DisplayMode,
+    /// Validated local HUD multiplier; never scales terrain or units.
+    pub ui_scale: crate::config::ctp2_options::ui_scale::UiScale,
     /// Live audio preferences survive receipts and manager navigation.
     pub audio: crate::gameplay::audio::options::AudioOptions,
     /// Explicit track selection is an event even when selecting the same track again.
@@ -429,6 +431,7 @@ impl ManagementUi {
             audio: crate::gameplay::audio::options::AudioOptions::default(),
             audio_track: None,
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
+            ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
             book,
             layouts,
             chart,
@@ -709,7 +712,7 @@ impl ManagementUi {
             return false;
         };
         match intent {
-            ManagerIntent::Select(key, value) if key == "display-mode" => display_options::apply(&mut self.display_mode, view.kind, &value),
+            ManagerIntent::Select(key, value) if matches!(key.as_str(),"display-mode"|"ui-scale") => display_options::apply(&mut self.display_mode, &mut self.ui_scale, view.kind, &key, &value),
             ManagerIntent::Select(key, value) if key.starts_with("audio:") => audio_options::apply(&mut self.audio, &mut self.audio_track, view, &key, &value),
             ManagerIntent::Select(key, value) => selection::apply(view, key, value),
             ManagerIntent::EditCaret(offset, extend) => {

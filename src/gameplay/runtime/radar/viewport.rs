@@ -68,9 +68,9 @@ fn view_rect(projection: Projection, camera: &Camera) -> Option<ViewRect> {
     let menu_top = i32::try_from(MENU_BAR_HEIGHT).ok()?;
     let corners = [
         project(0_i32, menu_top)?,
-        project(crate::gameplay::display::signed().0, menu_top)?,
-        project(crate::gameplay::display::signed().0, crate::gameplay::display::signed().1)?,
-        project(0_i32, crate::gameplay::display::signed().1)?,
+        project(crate::gameplay::display::map_signed().0, menu_top)?,
+        project(crate::gameplay::display::map_signed().0, crate::gameplay::display::map_signed().1)?,
+        project(0_i32, crate::gameplay::display::map_signed().1)?,
     ];
     let (low_x, high_x, low_y, high_y) = corners.into_iter().fold(
         (i32::MAX, i32::MIN, i32::MAX, i32::MIN),

@@ -194,7 +194,8 @@ fn run_sdl_game_with_options(
     }
     let mut event_pump = sdl.event_pump().map_err(runtime_error)?;
     let mut display_mode = config.graphics.display_mode;
-    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None, &mut display_mode)
+    let mut ui_scale=config.graphics.ui_scale;
+    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None, &mut display_mode, &mut ui_scale)
 }
 
 /// Runs gameplay on an existing SDL window/canvas owned by the menu runtime.
@@ -208,12 +209,13 @@ pub(crate) fn run_sdl_game_on_existing_window(
     event_pump: &mut EventPump,
     audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
+    ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
 ) -> Result<GameplayOutcome, GameplayError> {
     canvas
         .window_mut()
         .set_title("Call to Power II - Game")
         .map_err(|error| runtime_error(error.to_string()))?;
-    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio, display_mode)
+    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio, display_mode, ui_scale)
 }
 
 /// Uniformly scales the reference game frame with minimal aspect-ratio borders.
@@ -238,6 +240,8 @@ mod sound_input;
 mod production_input;
 /// Full-window gameplay resize/input geometry; main menu remains independent.
 mod responsive;
+/// UI-only pointer mapping; original map coordinates are retained exactly.
+mod ui_scale;
 #[cfg(test)]
 mod responsive_tests;
 use sound_input::handle_event;

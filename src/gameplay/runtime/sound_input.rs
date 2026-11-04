@@ -28,8 +28,10 @@ fn selected(state: &GameState, ui: &mut InGameUiModel) {
  */
 /// Wraps native dispatch so early-returning modal owners cannot skip sound capture.
 pub(super) fn handle_event(event: &Event, state: &mut GameState, ui: &mut InGameUiModel, camera: &mut Camera, movement: &mut MovementInputState, authority: Option<&mut RuntimeAuthority>) -> Option<GameplayOutcome> {
+    let _scale=crate::gameplay::display::UiScope::new(ui.management.ui_scale);
+    let event=super::ui_scale::event(event);
     let before = (state.selected_unit, movement.active_unit());
-    let outcome = super::dispatch_event(event, state, ui, camera, movement, authority);
+    let outcome = super::dispatch_event(&event, state, ui, camera, movement, authority);
     let after = (state.selected_unit, movement.active_unit());
     if before != after && after.0.is_some() { selected(state, ui); }
     outcome

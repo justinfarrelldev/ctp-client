@@ -88,6 +88,8 @@ pub(in crate::main_menu) struct ShellOptionsState {
     mouse_speed: i32,
     /// Live SDL presentation preference.
     display_mode: crate::config::ctp2_options::Ctp2DisplayMode,
+    /// Retain gameplay HUD scale without scaling or rearranging the main menu.
+    ui_scale: crate::config::ctp2_options::ui_scale::UiScale,
     /// Selected resolution label.
     resolution: String,
     /// Bit-packed boolean option state for music, graphics, and gameplay toggles.
@@ -114,6 +116,7 @@ impl Default for ShellOptionsState {
             mouse_speed: 5,
             resolution: "800 x 600".to_owned(),
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
+            ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
             enabled_option_flags: DEFAULT_OPTION_FLAGS,
             music_track: 1,
             resolution_scroll_offset: 0,
@@ -129,6 +132,7 @@ impl ShellOptionsState {
     pub(in crate::main_menu) fn from_persisted(options: &Ctp2Options) -> Self {
         let mut state = Self {
             display_mode: options.graphics.display_mode,
+            ui_scale: options.graphics.ui_scale,
             sfx_volume: options.sound.sound_volume.clamp(0_i32, 10_i32),
             voice_volume: options.sound.voice_volume.clamp(0_i32, 10_i32),
             music_volume: options.sound.music_volume.clamp(0_i32, 10_i32),
@@ -244,6 +248,7 @@ impl ShellOptionsState {
                 grid: Ctp2Toggle::new(self.bool_option(ShellOptionField::Grid)),
                 resolution: Ctp2Resolution { width, height },
                 display_mode: self.display_mode,
+                ui_scale: self.ui_scale,
             },
             music: Ctp2MusicOptions {
                 selected_track: self.music_track,
@@ -496,6 +501,9 @@ impl ShellOptionsState {
     pub(in crate::main_menu) const fn set_display_mode(&mut self, mode: crate::config::ctp2_options::Ctp2DisplayMode) {
         self.display_mode = mode;
     }
+
+    /// Receives a successful gameplay preference; main-menu geometry stays independent.
+    pub(in crate::main_menu) const fn set_ui_scale(&mut self,scale:crate::config::ctp2_options::ui_scale::UiScale) { self.ui_scale=scale; }
 
     /// Returns the selected live presentation mode.
     pub(in crate::main_menu) const fn display_mode(&self) -> crate::config::ctp2_options::Ctp2DisplayMode {

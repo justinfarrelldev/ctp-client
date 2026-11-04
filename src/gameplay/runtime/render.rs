@@ -54,6 +54,9 @@ mod wrap_tests;
 /// Source unit localization remains independent of drawable artwork.
 #[cfg(test)]
 mod unit_identity_tests;
+/// UI scale must not alter even one landscape/unit pixel or the terrain target.
+#[cfg(test)]
+mod ui_scale_tests;
 
 use terrain::draw_map;
 use text::draw_text;
@@ -76,6 +79,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     font_source: impl Into<super::fonts::RenderFonts<'draw, 'ttf, 'rwops>>,
 ) -> Result<(), GameplayError> {
     let fonts = font_source.into();
+    let _ui_scope=crate::gameplay::display::UiScope::new(ui.management.ui_scale);
     let _raster_scope = text::raster_memo::RasterScope::new(fonts);
     let font = fonts.body;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
@@ -103,6 +107,14 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         movement::draw_planned_path(canvas, input, state, &instance, fonts.map())?;
         cities::draw_labels(canvas, textures, state, ui, &instance, fonts.map())?;
     }
+    /* UI scale is a user-requested overlay transform, not retail map zoom.
+     * Everything above (terrain, units, labels and selection) is already drawn
+     * at unchanged landscape coordinates; only source UI/control art below
+     * uses the multiplier. Restore SDL state even when an overlay draw fails.
+     */
+    let previous=canvas.scale();let factor=ui.management.ui_scale.factor();
+    canvas.set_scale(factor,factor).map_err(runtime_error)?;
+    let result=(|| {
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
         radar::draw_radar(canvas, textures, state, camera)?;
@@ -127,6 +139,10 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         };
         draw_text(canvas, font, message, center_x.saturating_add(10_i32), 31, Color::RGB(255, 230, 140))?;
     }
+    Ok(())
+    })();
+    let restored=canvas.set_scale(previous.0,previous.1).map_err(runtime_error);
+    result.and(restored)?;
     draw_cursor(canvas, textures, state, ui, input)
 }
 
@@ -140,6 +156,13 @@ pub(super) fn actor_hit_targets(
     actors::hit_targets(textures, state, camera, input)
 }
 
+/* ctp2_source/ctp2_code/ui/aui_common/aui_mouse.cpp::aui_Mouse::SetCursor
+ * and ctp2/ctp2_data/english/uidata/layouts/civ3.ldl::CivMouse define UC art
+ * and hotspots, retained by runtime/cursor.rs.
+ * The new UI multiplier scales that art, but draw AFTER restoring SDL's overlay
+ * transform: use the exact retained native mouse point rather than a rounded
+ * UI coordinate, which otherwise loses up to2pixels of movement at4x.
+ */
 /// Draws the retail pointer last, so captures include the same visible cursor.
 fn draw_cursor(
     canvas: &mut Canvas<Window>,
@@ -151,10 +174,13 @@ fn draw_cursor(
     let Some((x, y)) = ui.pointer else {
         return Ok(());
     };
+    let (x,y)=crate::gameplay::display::map_point(x,y);
     let kind = super::cursor::cursor_for_frame(state, ui, input);
     let (_, hotspot) = kind.art();
+    let hotspot=crate::gameplay::display::pixel_point(hotspot.0,hotspot.1);
     if let Some(texture) = textures.cursor_texture(kind)? {
         let size = texture.query();
+        let (width,height)=crate::gameplay::display::pixel_point(i32::try_from(size.width).unwrap_or(i32::MAX),i32::try_from(size.height).unwrap_or(i32::MAX));
         canvas
             .copy(
                 texture,
@@ -162,8 +188,8 @@ fn draw_cursor(
                 Rect::new(
                     x.saturating_sub(hotspot.0),
                     y.saturating_sub(hotspot.1),
-                    size.width,
-                    size.height,
+                    u32::try_from(width.max(1_i32)).unwrap_or(1_u32),
+                    u32::try_from(height.max(1_i32)).unwrap_or(1_u32),
                 ),
             )
             .map_err(runtime_error)?;

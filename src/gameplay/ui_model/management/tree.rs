@@ -73,7 +73,7 @@ pub(super) fn widgets(ui: &ManagementUi, state: &GameState) -> Vec<ManagerWidget
         });
     }
     super::audio_options::decorate(ui, view.kind, &mut walker.widgets);
-    super::display_options::decorate(ui.display_mode, view.kind, &mut walker.widgets);
+    super::display_options::decorate(ui, view.kind, &mut walker.widgets);
     walker.widgets
 }
 

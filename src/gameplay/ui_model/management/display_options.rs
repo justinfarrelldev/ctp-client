@@ -1,5 +1,7 @@
 //! User-requested display-mode extension using the installed Graphics switch art.
-use super::{ManagerIntent, ManagerKind, ManagerWidget};
+use super::{ManagementUi, ManagerIntent, ManagerKind, ManagerWidget};
+/// Gameplay-only scale row and exact percent presentation.
+pub(in crate::gameplay) mod scale;
 use crate::config::ctp2_options::Ctp2DisplayMode;
 use crate::gameplay::{GameplayError, assets::layout::{LayoutBook, LayoutNode}};
 
@@ -31,30 +33,36 @@ pub(super) fn configure(root: &mut LayoutNode, book: &LayoutBook) -> Result<(), 
         }
         root.children.insert(0, control);
     }
-    Ok(())
+    scale::configure(root,book)
 }
 
 /// Same intent for accessible activation, pointer release and focused keyboard input.
-pub(super) fn binding(kind: ManagerKind, path: &str) -> Option<ManagerIntent> {
+pub(super) fn binding(ui:&ManagementUi, kind: ManagerKind, path: &str) -> Option<ManagerIntent> {
     if kind != ManagerKind::Graphics { return None; }
+    if path==scale::SLIDER {return Some(ManagerIntent::Select("ui-scale".to_owned(),ui.ui_scale.percent().to_string()));}
     Ctp2DisplayMode::from_label(path)?;
     Some(ManagerIntent::Select("display-mode".to_owned(), path.to_owned()))
 }
 
 /// Rejects malformed/cross-manager values rather than storing a fake preference.
-pub(super) fn apply(mode: &mut Ctp2DisplayMode, kind: ManagerKind, value: &str) -> bool {
+pub(super) fn apply(mode: &mut Ctp2DisplayMode, scale:&mut crate::config::ctp2_options::ui_scale::UiScale, kind: ManagerKind, key:&str, value: &str) -> bool {
     if kind != ManagerKind::Graphics { return false; }
+    if key=="ui-scale" {
+        let Some(selected)=value.parse::<u16>().ok().and_then(crate::config::ctp2_options::ui_scale::UiScale::from_percent) else{return false;};
+        *scale=selected;return true;
+    }
     let Some(selected) = Ctp2DisplayMode::from_label(value) else { return false; };
     *mode = selected;
     true
 }
 
 /// Selected art and semantic state always agree, including on authoritative refresh.
-pub(super) fn decorate(mode: Ctp2DisplayMode, kind: ManagerKind, widgets: &mut [ManagerWidget]) {
+pub(super) fn decorate(ui:&ManagementUi, kind: ManagerKind, widgets: &mut [ManagerWidget]) {
     if kind != ManagerKind::Graphics { return; }
+    scale::decorate(ui,widgets);
     for widget in widgets {
         if let Some(selected) = Ctp2DisplayMode::from_label(&widget.id) {
-            widget.selected = selected == mode;
+            widget.selected = selected == ui.display_mode;
             widget.node.fields.insert("image0".to_owned(), if widget.selected { "upbt11u1.tga" } else { "upbt11u0.tga" }.to_owned());
         }
     }

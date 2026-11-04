@@ -20,10 +20,8 @@ pub(super) const RADAR_TOOLBAR_HEIGHT: u32 = 54;
 /// Original `ControlPanelWindow::AdjustToScreen` bottom-right anchoring.
 pub(super) fn panel_origin() -> (i32, i32) {
     (
-        i32::try_from(display::size().0.saturating_sub(CONTROL_PANEL_WIDTH))
-            .map_or(0_i32, |v| v),
-        i32::try_from(display::size().1.saturating_sub(CONTROL_PANEL_HEIGHT))
-            .map_or(0_i32, |v| v),
+        display::signed().0.saturating_sub(i32::try_from(CONTROL_PANEL_WIDTH).unwrap_or(601_i32)),
+        display::signed().1.saturating_sub(i32::try_from(CONTROL_PANEL_HEIGHT).unwrap_or(184_i32)),
     )
 }
 
@@ -58,7 +56,7 @@ pub(super) fn end_turn_button_rect() -> MenuRect {
 pub(super) fn radar_rect() -> Rect {
     Rect::new(
         0_i32,
-        i32::try_from(display::size().1.saturating_sub(RADAR_HEIGHT)).map_or(0_i32, |v| v),
+        display::signed().1.saturating_sub(i32::try_from(RADAR_HEIGHT).unwrap_or(240_i32)),
         RADAR_WIDTH,
         RADAR_HEIGHT,
     )

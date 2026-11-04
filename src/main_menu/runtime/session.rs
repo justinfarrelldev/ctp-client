@@ -8,7 +8,7 @@ use std::thread;
 use crate::gameplay::audio::options::AudioRuntime;
 
 /// Production and injected launches share the same actual menu loop/window owner.
-pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>,&mut crate::config::ctp2_options::Ctp2DisplayMode)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
+pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>,&mut crate::config::ctp2_options::Ctp2DisplayMode,&mut crate::config::ctp2_options::ui_scale::UiScale)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
     let sdl = sdl2::init().map_err(runtime_error)?;
     let video = sdl.video().map_err(runtime_error)?;
     let text_input = video.text_input();
@@ -57,7 +57,8 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                 log::info!("Launching single-player gameplay in the existing SDL menu window");
                 apply_shell_runtime_effects(&mut canvas,model,audio_backend.as_deref_mut(),&shell_state.take_effects())?;
                 let mut display_mode = shell_state.gameplay_graphics().display_mode;
-                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}), &mut display_mode)) {
+                let mut ui_scale=shell_state.gameplay_graphics().ui_scale;
+                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}), &mut display_mode,&mut ui_scale)) {
                     Ok(GameplayOutcome::Quit|GameplayOutcome::Closed)=>selected_action=Some(MainMenuAction::Quit),
                     Ok(GameplayOutcome::NewGame)=>selected_action=None,
                     Err(error)=>{
@@ -66,6 +67,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                     }
                 }
                 shell_state.update_display_mode(display_mode);
+                shell_state.update_ui_scale(ui_scale);
                 if let Some(backend)=audio_backend.as_deref() {shell_state.update_audio(&backend.options());}
                 canvas.window_mut().set_title("Call to Power II").map_err(|error|runtime_error(error.to_string()))?;
             }

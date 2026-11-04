@@ -28,6 +28,20 @@ fn display_mode_native_menu_clicks_emit_immediate_effects_and_launch_choices() {
 }
 
 #[test]
+fn ui_scale_gameplay_return_persists_only_overlay_preference_and_survives_launch_snapshot() {
+    let mut state=runtime();
+    let before=state.model.options().to_persisted();
+    let scale=crate::config::ctp2_options::ui_scale::UiScale::from_percent(175_u16).expect("bounded scale");
+    state.update_ui_scale(scale);
+    let saved=state.take_effects().persisted_options.expect("queued store only, no file writes");
+    let mut expected=before;expected.graphics.ui_scale=scale;
+    assert_eq!(saved,expected,"HUD preference cannot overwrite setup/audio/resolution/menu options");
+    assert_eq!(state.gameplay_graphics().ui_scale,scale,"next gameplay launch retains scale");
+    state.update_ui_scale(scale);
+    assert!(state.take_effects().persisted_options.is_none(),"unchanged preference is not written repeatedly");
+}
+
+#[test]
 fn display_mode_gameplay_return_merges_only_the_successful_preference() {
     let mut state = runtime();
     state.model.options_mut().set_numeric(crate::main_menu::shell::ShellOptionField::MusicVolume, 3_i32);

@@ -111,16 +111,16 @@ fn reference_empire_fills_the_screen_and_separates_food_production_and_split_com
 }
 
 #[test]
-fn reference_graphics_has_two_sliders_and_twelve_labeled_switches_without_fake_commands() {
+fn reference_graphics_keeps_source_controls_and_adds_ui_scale_without_fake_commands() {
     let (ui, state) = fixture(ManagerKind::Graphics);
     let widgets = ui.widgets(&state);
     let root = widgets.first().expect("Graphics").rect;
     assert_eq!(
         (root.x, root.y, root.width, root.height),
-        (60_i32, 85_i32, 680_u32, 430_u32),
-        "existing six reference rows plus the explicit user display-mode extension"
+        (60_i32, 55_i32, 680_u32, 490_u32),
+        "source/reference rows plus explicit user display-mode and UI-scale extensions"
     );
-    for id in ["UnitSpeedSlider", "CityNameAlphaSlider"] {
+    for id in ["UnitSpeedSlider", "CityNameAlphaSlider", "UiScaleSlider"] {
         assert!(
             widgets
                 .iter()

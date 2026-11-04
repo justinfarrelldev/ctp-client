@@ -12,6 +12,8 @@ use crate::gameplay::ui_model::InGameUiModel;
 mod build_input;
 /// Live local volume capture, independent of authoritative command sliders.
 mod audio_input;
+/// New gameplay-only scale preference, independent of authoritative operations.
+mod ui_scale;
 /// Native and accessible audio lifecycle journeys, entirely fileless.
 #[cfg(test)]
 mod audio_tests;
@@ -161,6 +163,7 @@ pub(super) fn consume(
 
 /// Preserve existing thumb/dropdown/editor ownership before focused list keys.
 fn local_input(event: &Event, ui: &mut InGameUiModel, state: &GameState) -> value_input::Outcome {
+    if ui_scale::consume(event,ui,state) {return value_input::Outcome::Consumed;}
     if audio_input::consume(event, ui, state) { return value_input::Outcome::Consumed; }
     let outcome = value_input::consume(event, ui, state);
     if !matches!(outcome, value_input::Outcome::Ignored) { return outcome; }

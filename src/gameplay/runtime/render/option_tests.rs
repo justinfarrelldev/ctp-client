@@ -58,8 +58,8 @@ fn display_mode_native_checks_use_original_art_and_stay_inside_extended_popup() 
             let before = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
             draw_management(canvas, &mut textures, &state, &ui, None).map_err(|error| error.to_string())?;
             let after = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
-            // Independent requested-extension placement:680x430 centered in800x600,
-            // row local30/240/450,325. Source graphics.ldl::GRAPHICS_CHECKBOX art
+            // Independent requested-extension placement:680x490 centered in800x600,
+            // UI-scale adds60px above old rows; mode row local30/240/450,385. Source graphics.ldl::GRAPHICS_CHECKBOX art
             // is read-only; no selection pixels are inferred from our descriptors.
             for (choice, left) in [("Fullscreen", 90_usize), ("Borderless", 300_usize), ("Windowed", 510_usize)] {
                 let entry = if name == choice { "upbt11u1.rim" } else { "upbt11u0.rim" };
@@ -70,14 +70,14 @@ fn display_mode_native_checks_use_original_art_and_stay_inside_extended_popup() 
                     for x in 0_usize..24_usize.min(usize::try_from(art.width).map_err(|error| error.to_string())?) {
                         let source = y.saturating_mul(art.pitch).saturating_add(x.saturating_mul(4_usize));
                         if art.data[source.saturating_add(3_usize)] == 255_u8 {
-                            let dest = 410_usize.saturating_add(y).saturating_mul(800_usize).saturating_add(left.saturating_add(x)).saturating_mul(4_usize);
+                            let dest = 440_usize.saturating_add(y).saturating_mul(800_usize).saturating_add(left.saturating_add(x)).saturating_mul(4_usize);
                             assert_eq!(&after[dest..dest.saturating_add(3_usize)], &art.data[source..source.saturating_add(3_usize)], "{name}/{choice} actual source check pixel{x},{y}");
                         }
                     }
                 }
             }
             for y in 0_usize..600_usize { for x in 0_usize..800_usize {
-                if !(60_usize..740_usize).contains(&x) || !(85_usize..515_usize).contains(&y) {
+                if !(60_usize..740_usize).contains(&x) || !(55_usize..545_usize).contains(&y) {
                     let index = y.saturating_mul(800_usize).saturating_add(x).saturating_mul(4_usize);
                     assert_eq!(&after[index..index.saturating_add(4_usize)], &before[index..index.saturating_add(4_usize)], "popup spills at{x},{y}");
                 }
@@ -114,9 +114,9 @@ fn native_option_thumbs_and_tick_pairs_match_source_and_do_not_erase_popup_corne
             ),
             (
                 ManagerKind::Graphics,
-                // The user display-mode extension adds40px and recenters the
-                // popup20px upward; existing slider-local positions are unchanged.
-                vec![(412_usize, 130_usize), (541_usize, 170_usize)],
+                // UI-scale adds60px above source rows and recenters30px up;
+                // unchanged source slider artwork therefore moves30px down.
+                vec![(412_usize, 160_usize), (541_usize, 200_usize)],
             ),
         ] {
             ui.management.open(kind, &state, None);

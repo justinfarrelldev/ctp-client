@@ -48,8 +48,8 @@ pub(super) fn draw_map(
             camera.tile_width(),
             camera.tile_height(),
         );
-        if target.x() >= crate::gameplay::display::signed().0
-            || target.y() >= crate::gameplay::display::signed().1
+        if target.x() >= crate::gameplay::display::map_signed().0
+            || target.y() >= crate::gameplay::display::map_signed().1
             || target.right() <= 0_i32
             || target.bottom() <= 0_i32
         {

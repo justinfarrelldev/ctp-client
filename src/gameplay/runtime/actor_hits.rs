@@ -138,6 +138,7 @@ impl ActorHits {
     }
     /// Exact permitted opaque top actor in the last presented scene.
     pub(super) fn at(&self, state: &GameState, x: i32, y: i32) -> Option<UnitId> {
+        let (x,y)=crate::gameplay::display::map_point(x,y);
         if self.stale(state) {
             return None;
         }
