@@ -72,6 +72,19 @@ fn transition(window: &mut impl DisplayWindow, mode: Ctp2DisplayMode) -> Result<
     Ok(())
 }
 
+/// Uses SDL driver priority (accelerated when available, software fallback otherwise).
+pub fn canvas(window:Window)->Result<sdl2::render::Canvas<Window>,String> {
+    /* Released ctp2_source/ctp2_code/ui/aui_common/aui_ui.cpp owns UI drawing
+     * resources; this client uses SDL rather than that original DirectX path.
+     * Renderer choice is a platform implementation detail, not an LDL/style or
+     * scaling change. Zero requested flags let SDL_CreateRenderer try drivers
+     * in priority order, including software on headless/unsupported machines.
+     * Do not force SOFTWARE, ACCELERATED-only or vsync; retain existing pacing,
+     * logical targets, art sampling and deterministic software test/snapshots.
+     */
+    window.into_canvas().build().map_err(|error|error.to_string())
+}
+
 /// Applies presentation without replacing the canvas, textures, audio or session.
 pub fn apply(window: &mut Window, mode: Ctp2DisplayMode) -> Result<(), String> {
     transition(window, mode)

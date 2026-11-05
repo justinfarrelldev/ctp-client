@@ -8,6 +8,47 @@ use sdl2::pixels::{Color, PixelFormatEnum};
 use sdl2::rect::Rect;
 
 #[test]
+fn retained_radar_composite_matches_uncached_with_live_markers_and_clipping() {
+    let result=with_canvas((1600_u32,1200_u32),|canvas| {
+        let creator=canvas.texture_creator();
+        let mut textures=crate::gameplay::runtime::textures::GameplayTextures::with_creator_for_test(&creator);
+        let mut state=world(true,true);
+        for tile in &mut state.tiles {tile.fog=FogState::Visible;tile.terrain=TerrainKind::Plains;}
+        state.units=GameState::new(40_u16,30_u16,2_u8,1_u64).units;
+        state.selected_unit=state.units.first().map(|unit|unit.id);
+        let mut camera=Camera::centered_on_selected(&state);
+        let rect=layout::radar_map_rect();
+        let clip=Rect::new(rect.x()+3_i32,rect.y()+7_i32,100_u32,110_u32);
+        for scale in [1.0_f32,2.0_f32] {
+        canvas.set_scale(scale,scale)?;
+        for step in 0_u16..5_u16 {
+            if let Some(unit)=state.units.first_mut() {unit.position=crate::gameplay::model::MapPoint::new(step*7_u16,step*5_u16);}
+            camera.center_on(crate::gameplay::model::MapPoint::new(step*8_u16,step*6_u16));
+            if step==2_u16 {state.tiles[0_usize].terrain=TerrainKind::Desert;}
+            if step==3_u16 {state.tiles[0_usize].fog=FogState::Hidden;}
+            for clipping in [None,Some(clip)] {
+                canvas.set_clip_rect(None);canvas.set_draw_color(Color::RGB(11_u8,22_u8,33_u8));canvas.clear();canvas.set_clip_rect(clipping);
+                super::draw_chart(canvas,Some(&mut textures),&state,&camera,rect).map_err(|error|error.to_string())?;
+                assert_eq!(canvas.clip_rect(),clipping,"cached draw restores caller clip");
+                canvas.set_scale(1.0_f32,1.0_f32)?;canvas.set_clip_rect(None);
+                let cached=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;
+                canvas.set_scale(scale,scale)?;
+                canvas.set_clip_rect(None);canvas.set_draw_color(Color::RGB(11_u8,22_u8,33_u8));canvas.clear();canvas.set_clip_rect(clipping);
+                draw_minimap(canvas,&state,&camera,rect).map_err(|error|error.to_string())?;
+                canvas.set_scale(1.0_f32,1.0_f32)?;canvas.set_clip_rect(None);
+                let original=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;
+                canvas.set_scale(scale,scale)?;
+                assert_eq!(cached,original,"terrain reuse must preserve every composite pixel including moved marker/view and caller clip");
+            }
+        }
+        }
+        canvas.set_scale(1.0_f32,1.0_f32)?;canvas.set_clip_rect(None);
+        Ok(())
+    });
+    assert!(result.is_ok(),"cached versus original raster: {result:?}");
+}
+
+#[test]
 fn minimap_retail_indicator_has_white_rectangular_sides_not_a_diamond() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         let state = world(false, false);

@@ -73,6 +73,9 @@ pub(super) struct UnitTexture<'texture> {
     pub(super) shield: (i32, i32),
 }
 
+/// Retained visibility-safe radar terrain on this SDL renderer only.
+mod radar;
+
 /// Loaded original textures. Composed diamonds are cached by variant and edges,
 /// not by map coordinate, and remain valid across authoritative projection updates.
 pub(super) struct GameplayTextures<'texture> {
@@ -88,6 +91,8 @@ pub(super) struct GameplayTextures<'texture> {
     ui: Vec<(&'static str, Texture<'texture>)>,
     /// Single reusable virtual-UI surface; never changes the landscape target.
     ui_layer: Option<Texture<'texture>>,
+    /// Terrain-only radar retained independently of moving markers and camera.
+    radar:radar::TerrainCache<'texture>,
     /// Source map icons, including brackets, flags and numbered heralds.
     icons: BTreeMap<u16, RgbaImage>,
     /// Uploaded map icons keyed by index and replacement color.
@@ -126,6 +131,11 @@ impl<'texture> GameplayTextures<'texture> {
     /// Stubs art entirely in memory for renderer fallback tests.
     #[cfg(test)]
     pub(super) fn without_assets_for_test() -> Self {Self::empty()}
+    /// Fileless renderer-bound art stub exercising production radar texture caching.
+    #[cfg(test)]
+    pub(super) fn with_creator_for_test(creator:&'texture TextureCreator<WindowContext>)->Self {
+        let mut textures=Self::empty();textures.creator=Some(creator);textures
+    }
     /// No terrain, canonical state or artwork is required to report a launch failure.
     fn empty()->Self {
         Self {
@@ -135,6 +145,7 @@ impl<'texture> GameplayTextures<'texture> {
             terrain: BTreeMap::new(),
             ui: Vec::new(),
             ui_layer:None,
+            radar:radar::TerrainCache::default(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
             units: units::UnitTextures::default(),
@@ -181,6 +192,7 @@ impl<'texture> GameplayTextures<'texture> {
             colored_icons: BTreeMap::new(),
             units: units::UnitTextures::default(),
             ui_layer:None,
+            radar:radar::TerrainCache::default(),
             city_catalog: match crate::gameplay::assets::cities::CityArtCatalog::load(root) {
                 Ok(catalog) => catalog,
                 Err(error) if strict => return Err(error),
@@ -276,6 +288,13 @@ impl<'texture> GameplayTextures<'texture> {
     /// Received territorial owner shares the same frozen identity/palette as actors.
     pub(in crate::gameplay::runtime) fn observed_owner_color(&self,state:&GameState,id:&str)->Color {
         self.slot_color(crate::gameplay::model::PlayerId::observed_color_slot(id,&state.roster),false)
+    }
+
+    /// Prepares only changed radar terrain; explicit creator-free tests may use rows.
+    pub(super) fn radar_terrain(&mut self,state:&GameState,projection:super::radar::Projection)->Result<Option<&Texture<'texture>>,GameplayError> {
+        let Some(creator)=self.creator else {return Ok(None);};
+        self.radar.prepare(creator,state,projection)?;
+        Ok(self.radar.texture())
     }
 
     /// Returns a cached terrain texture using the release neighborhood rules.

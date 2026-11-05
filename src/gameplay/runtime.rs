@@ -185,11 +185,7 @@ fn run_sdl_game_with_options(
         .map_err(|error| runtime_error(error.to_string()))?;
     let mut window = window;
     crate::display::apply(&mut window, config.graphics.display_mode).map_err(runtime_error)?;
-    let mut canvas = window
-        .into_canvas()
-        .software()
-        .build()
-        .map_err(|error| runtime_error(error.to_string()))?;
+    let mut canvas = crate::display::canvas(window).map_err(runtime_error)?;
     let event_subsystem = sdl.event().map_err(runtime_error)?;
     for event in options.initial_events {
         event_subsystem.push_event(event).map_err(runtime_error)?;

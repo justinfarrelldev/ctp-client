@@ -83,7 +83,7 @@ fn decoded_starting_snapshot_selects_and_renders_settler_terrain_and_minimap() {
                 return Err("server starting area is still black".to_owned());
             }
             clear(canvas);
-            super::radar::draw_radar(canvas, &textures, &state, &camera)
+            super::radar::draw_radar(canvas, &mut textures, &state, &camera)
                 .map_err(|error| error.to_string())?;
             let radar = canvas.read_pixels(
                 Rect::new(12_i32, 416_i32, 174_u32, 174_u32),

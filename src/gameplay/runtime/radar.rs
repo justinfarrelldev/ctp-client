@@ -10,7 +10,7 @@ use sdl2::rect::Rect;
 mod viewport;
 
 /// One complete public domain occupying the entire unchanged radar interior.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Projection {
     /// Full map interior, excluding frame artwork and toolbar only.
     plot: Rect,
@@ -63,6 +63,9 @@ impl Projection {
             height,
         })
     }
+    /// Exact logical chart extent used by the retained terrain raster.
+    pub(super) const fn plot(self)->Rect {self.plot}
+
     /// Inverts every interior pixel center; only toolbar/frame/outside misses.
     pub(super) fn tile_at(self, x: i32, y: i32) -> Option<MapPoint> {
         if !self.plot.contains_point((x, y)) {

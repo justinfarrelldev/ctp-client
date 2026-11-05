@@ -25,7 +25,7 @@ mod tests;
 /// Draws the release radar art rather than a labeled debug rectangle.
 pub(super) fn draw_radar(
     canvas: &mut Canvas<Window>,
-    textures: &GameplayTextures<'_>,
+    textures: &mut GameplayTextures<'_>,
     state: &GameState,
     camera: &Camera,
 ) -> Result<(), GameplayError> {
@@ -109,11 +109,47 @@ pub(super) fn draw_radar(
         draw_art_rect(canvas, textures, "radar-off", target)?;
         draw_art(canvas, textures, name, x.saturating_add(2_i32), target.y())?;
     }
-    draw_minimap(canvas, state, camera, inner)
+    draw_chart(canvas, Some(textures), state, camera, inner)
 }
 
-/// Hidden cells stay black; pixel sampling is bounded by radar size, not world size.
+/// Uncached original row path retained as an independent native-pixel test oracle.
+#[cfg(test)]
 pub(super) fn draw_minimap(
+    canvas: &mut Canvas<Window>,
+    state: &GameState,
+    camera: &Camera,
+    rect: Rect,
+) -> Result<(), GameplayError> {draw_chart(canvas,None,state,camera,rect)}
+
+/// Composite retained terrain with live markers, preserving the original clip.
+fn draw_chart(
+    canvas: &mut Canvas<Window>,
+    textures: Option<&mut GameplayTextures<'_>>,
+    state: &GameState,
+    camera: &Camera,
+    rect: Rect,
+) -> Result<(), GameplayError> {
+    /* Released RadarMap::DrawThis -> UpdateMap (ui/aui_ctp2/radarmap.cpp)
+     * copies the retained map then draws RenderViewRect. Preserve that separation and the installed
+     * controlpanel.ldl::RadarWindow.RadarMap geometry: only terrain is cached;
+     * own/observed markers and the white camera rectangle remain current.
+     */
+    if let Some(textures)=textures {
+        canvas.set_draw_color(Color::RGB(0,0,0));
+        canvas.fill_rect(rect).map_err(runtime_error)?;
+        let Some(projection)=Projection::new(state) else {return Ok(());};
+        if let Some(texture)=textures.radar_terrain(state,projection)? {
+            canvas.copy(texture,None,rect).map_err(runtime_error)?;
+        } else {
+            for y in rect.y()..rect.bottom() {draw_row(canvas,state,projection,rect,y)?;}
+        }
+        return draw_clipped_markers(canvas,state,camera,projection,rect);
+    }
+    draw_uncached(canvas,state,camera,rect)
+}
+
+/// Explicit creator-free fallback preserves original test/diagnostic behavior.
+fn draw_uncached(
     canvas: &mut Canvas<Window>,
     state: &GameState,
     camera: &Camera,
@@ -135,6 +171,11 @@ pub(super) fn draw_minimap(
     for y in rect.y()..rect.bottom() {
         draw_row(canvas, state, projection, rect, y)?;
     }
+    draw_clipped_markers(canvas,state,camera,projection,rect)
+}
+
+/// Moving overlays share the exact original chart intersection and clip restoration.
+fn draw_clipped_markers(canvas:&mut Canvas<Window>,state:&GameState,camera:&Camera,projection:Projection,rect:Rect)->Result<(),GameplayError> {
     let previous = canvas.clip_rect();
     let clip = previous.map_or(Some(rect), |old| old.intersection(rect));
     let Some(clip) = clip else {

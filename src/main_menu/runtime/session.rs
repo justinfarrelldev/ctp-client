@@ -16,7 +16,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
     let window = video.window("Call to Power II",options.initial_window_size.0,options.initial_window_size.1).position_centered().resizable().build().map_err(|error| runtime_error(error.to_string()))?;
     let mut window = window;
     if let Some(mode) = options.initial_display_mode { crate::display::apply(&mut window, mode).map_err(runtime_error)?; }
-    let mut canvas=window.into_canvas().software().build().map_err(|error|runtime_error(error.to_string()))?;
+    let mut canvas=crate::display::canvas(window).map_err(runtime_error)?;
     let texture_creator=canvas.texture_creator();
     let textures=load_menu_textures(&texture_creator,model);
     let ttf_context=sdl2::ttf::init().ok();
