@@ -56,6 +56,8 @@ const OPTION_FLAG_SHOW_ALL_BATTLES: u32 = 0b0100_0000_0000_0000_0000;
 const OPTION_FLAG_AUTO_SAVE: u32 = 0b1000_0000_0000_0000_0000;
 /// Bit for left-handed mouse.
 const OPTION_FLAG_LEFT_HANDED_MOUSE: u32 = 0b0001_0000_0000_0000_0000_0000;
+/// User-requested presentation-rate badge; deliberately absent from default flags.
+const OPTION_FLAG_SHOW_FPS:u32=0b0010_0000_0000_0000_0000_0000;
 /// Original default enabled flags across music, graphics, and gameplay options.
 const DEFAULT_OPTION_FLAGS: u32 = OPTION_FLAG_MUSIC_ENABLED
     | OPTION_FLAG_UNIT_ANIMATION
@@ -179,6 +181,7 @@ impl ShellOptionsState {
             options.graphics.city_influence.enabled(),
         );
         state.set_bool_option(ShellOptionField::Grid, options.graphics.grid.enabled());
+        state.set_bool_option(ShellOptionField::ShowFps,options.graphics.show_fps);
         state.set_bool_option(
             ShellOptionField::TutorialAdvice,
             options.gameplay.tutorial_advice.enabled(),
@@ -249,6 +252,7 @@ impl ShellOptionsState {
                 resolution: Ctp2Resolution { width, height },
                 display_mode: self.display_mode,
                 ui_scale: self.ui_scale,
+                show_fps:self.bool_option(ShellOptionField::ShowFps),
             },
             music: Ctp2MusicOptions {
                 selected_track: self.music_track,
@@ -300,6 +304,7 @@ impl ShellOptionsState {
             ShellOptionField::TradeRoutes => Some(OPTION_FLAG_TRADE_ROUTES),
             ShellOptionField::CityInfluence => Some(OPTION_FLAG_CITY_INFLUENCE),
             ShellOptionField::Grid => Some(OPTION_FLAG_GRID),
+            ShellOptionField::ShowFps=>Some(OPTION_FLAG_SHOW_FPS),
             ShellOptionField::TutorialAdvice => Some(OPTION_FLAG_TUTORIAL_ADVICE),
             ShellOptionField::AutoCycleTurns => Some(OPTION_FLAG_AUTO_CYCLE_TURNS),
             ShellOptionField::AutoCycleUnits => Some(OPTION_FLAG_AUTO_CYCLE_UNITS),
@@ -363,7 +368,7 @@ impl ShellOptionsState {
             | ShellOptionField::AutoTabSelect
             | ShellOptionField::ShowAllBattles
             | ShellOptionField::AutoSave
-            | ShellOptionField::LeftHandedMouse => None,
+            | ShellOptionField::LeftHandedMouse | ShellOptionField::ShowFps => None,
         }
     }
 
@@ -401,7 +406,7 @@ impl ShellOptionsState {
             | ShellOptionField::AutoTabSelect
             | ShellOptionField::ShowAllBattles
             | ShellOptionField::AutoSave
-            | ShellOptionField::LeftHandedMouse => return false,
+            | ShellOptionField::LeftHandedMouse | ShellOptionField::ShowFps => return false,
         }
         true
     }
@@ -455,7 +460,7 @@ impl ShellOptionsState {
             | ShellOptionField::AutoTabSelect
             | ShellOptionField::ShowAllBattles
             | ShellOptionField::AutoSave
-            | ShellOptionField::LeftHandedMouse => return self.set_bool_option(field, index != 0),
+            | ShellOptionField::LeftHandedMouse | ShellOptionField::ShowFps => return self.set_bool_option(field, index != 0),
             ShellOptionField::MusicTrack => {
                 if index >= picker_data::MUSIC_TRACKS.len() {
                     return false;
@@ -568,7 +573,7 @@ impl ShellOptionsState {
             | ShellOptionField::AutoTabSelect
             | ShellOptionField::ShowAllBattles
             | ShellOptionField::AutoSave
-            | ShellOptionField::LeftHandedMouse => 0,
+            | ShellOptionField::LeftHandedMouse | ShellOptionField::ShowFps => 0,
         }
     }
 
@@ -597,7 +602,7 @@ impl ShellOptionsState {
                 );
                 self.set_option_list_scroll_offset(field, next)
             }
-            ShellOptionField::SfxVolume
+            ShellOptionField::ShowFps | ShellOptionField::SfxVolume
             | ShellOptionField::VoiceVolume
             | ShellOptionField::MusicVolume
             | ShellOptionField::UnitSpeed
@@ -651,7 +656,7 @@ impl ShellOptionsState {
                 self.music_track_scroll_offset = next;
                 changed
             }
-            ShellOptionField::SfxVolume
+            ShellOptionField::ShowFps | ShellOptionField::SfxVolume
             | ShellOptionField::VoiceVolume
             | ShellOptionField::MusicVolume
             | ShellOptionField::UnitSpeed

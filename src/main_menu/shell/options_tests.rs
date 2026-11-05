@@ -4,6 +4,38 @@ use super::options_state::ShellOptionsState;
 use super::*;
 
 #[test]
+fn fps_graphics_checkbox_has_its_own_unobscured_row() {
+    let options=ShellOptionsState::default();
+    let screen=screen_for(ShellScreenId::Graphics,&GameSetupState::default(),&options);
+    let fps=screen.find_accessible("Show FPS").expect("FPS checkbox").rect();
+    let fps_rect=sdl2::rect::Rect::new(fps.x,fps.y,fps.width,fps.height);
+    for control in screen.controls().iter().filter(|control|control.ldl_name()!="ShowFpsButton") {
+        let rect=control.rect();
+        assert!(!fps_rect.has_intersection(sdl2::rect::Rect::new(rect.x,rect.y,rect.width,rect.height)),"FPS checkbox is obscured by {}",control.ldl_name());
+    }
+}
+
+#[test]
+fn fps_shell_checkbox_is_themed_default_off_live_and_persisted() {
+    let mut model=SinglePlayerShellModel::default();
+    let original=model.options().to_persisted();
+    model.apply_action(ShellAction::Navigate(ShellScreenId::Graphics));
+    for expected in [false,true,false] {
+        let screen=screen_for(model.current(),model.setup(),model.options());
+        let checkbox=screen.find_accessible("Show FPS").expect("diagnostic checkbox");
+        assert_eq!(switch_enabled(checkbox.kind()),Some(expected),"live visible state");
+        let images=switch_images(checkbox.kind()).expect("source image switch required");
+        assert_eq!(images.image_for_state(expected,true),if expected {"upbt11u1.tga"}else{"upbt11u0.tga"},"original Graphics checkbox artwork");
+        model.activate_accessible("Show FPS").expect("accessible toggle");
+        assert_eq!(model.current(),ShellScreenId::Graphics,"toggle must keep options open");
+    }
+    let mut expected=original;expected.graphics.show_fps=true;
+    assert_eq!(model.options().to_persisted(),expected,"no unrelated graphics/audio/setup preference changed");
+    model.activate_accessible("Close").expect("close");
+    assert!(ShellOptionsState::from_persisted(&expected).to_persisted().graphics.show_fps,"retained when returning/reloading");
+}
+
+#[test]
 fn display_mode_choices_are_immediate_exclusive_and_preserved_on_back() {
     let mut model = SinglePlayerShellModel::default();
     model.apply_action(ShellAction::Navigate(ShellScreenId::Options));

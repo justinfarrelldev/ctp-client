@@ -75,6 +75,7 @@ pub(super) const fn option_screen_for(field: ShellOptionField) -> ShellScreenId 
         | ShellOptionField::TradeRoutes
         | ShellOptionField::CityInfluence
         | ShellOptionField::Grid
+        | ShellOptionField::ShowFps
         | ShellOptionField::MusicEnabled
         | ShellOptionField::AutoRepeat
         | ShellOptionField::RandomOrder

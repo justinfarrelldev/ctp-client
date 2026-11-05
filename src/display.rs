@@ -1,5 +1,8 @@
 //! Shared same-window SDL presentation transitions; no rendering-scale changes.
 
+/// Default-off presentation-rate badge and shared native preference handoff.
+pub mod fps;
+
 /// Session-local immutable decoded/uploaded asset memoization.
 pub mod asset_memo;
 

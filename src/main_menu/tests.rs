@@ -639,6 +639,9 @@ fn resize_from_widescreen_to_1280x768_leaves_no_unpainted_menu_lines() {
 #[test]
 fn headless_sdl_shell_options_back_and_quit_flow_exits_cleanly() {
     let model = MainMenuModel::ctp2_landing(std::path::PathBuf::from("absent-fileless-menu-assets"));
+    let graphics=super::shell::screen_for_test_defaults(super::shell::ShellScreenId::Graphics);
+    let close=graphics.find_accessible("Close").expect("source Graphics Close").rect();
+    let close_event=mouse_down(graphics.rect().x+close.x+i32::try_from(close.width.div_euclid(2_u32)).expect("source width"),graphics.rect().y+close.y+i32::try_from(close.height.div_euclid(2_u32)).expect("source height"));
 
     let result = runtime::run_headless_events_for_test(
         &model,
@@ -646,8 +649,8 @@ fn headless_sdl_shell_options_back_and_quit_flow_exits_cleanly() {
             mouse_down(623_i32, 471_i32),
             mouse_down(156_i32, 276_i32),
             mouse_down(311_i32, 240_i32),
-            // Display-mode row grows/recenters Graphics; source Close moves20px down.
-            mouse_down(688_i32, 436_i32),
+            // Derive native activation from accessible Close after FPS/display extensions.
+            close_event,
             mouse_down(538_i32, 454_i32),
             mouse_down(694_i32, 574_i32),
         ],

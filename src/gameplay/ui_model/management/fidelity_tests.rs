@@ -17,6 +17,30 @@ fn fixture(kind: ManagerKind) -> (ManagementUi, GameState) {
 }
 
 #[test]
+fn fps_gameplay_checkbox_shares_native_semantic_binding_and_survives_navigation() {
+    let (mut ui,state)=fixture(ManagerKind::Graphics);
+    assert!(!ui.show_fps,"default-off diagnostic");
+    for expected in [false,true] {
+        let widgets=ui.widgets(&state);
+        let control=widgets.iter().find(|widget|widget.id=="ShowFpsButton").expect("FPS source-style descriptor");
+        assert_eq!(control.selected,expected,"selected art follows local preference");
+        let bounds=sdl2::rect::Rect::new(control.rect.x,control.rect.y,control.rect.width,control.rect.height);
+        for other in widgets.iter().filter(|widget|widget.intent.is_some() && widget.id!="ShowFpsButton") {
+            assert!(!bounds.has_intersection(sdl2::rect::Rect::new(other.rect.x,other.rect.y,other.rect.width,other.rect.height)),"gameplay FPS checkbox is obscured by {}",other.id);
+        }
+        assert_eq!(control.node.field("image0"),Some(if expected {"upbt11u1.tga"}else{"upbt11u0.tga"}),"same art as other Graphics switches");
+        let intent=ui.activate("Show FPS",&state).expect("accessible checkbox");
+        assert_eq!(ui.intent_at(control.rect.x+5_i32,control.rect.y+5_i32,&state),Some(intent.clone()),"native and semantic input are identical");
+        assert!(ui.apply_local(intent),"local preference is not a server command");
+    }
+    assert!(!ui.apply_local(ManagerIntent::Select("show-fps".to_owned(),"invalid".to_owned())),"reject malformed value");
+    ui.open(ManagerKind::Sound,&state,None);
+    assert!(!ui.apply_local(ManagerIntent::Select("show-fps".to_owned(),"true".to_owned())),"cross-manager activation cannot mutate the preference");
+    ui.open(ManagerKind::Graphics,&state,None);
+    assert!(!ui.show_fps,"navigation preserves the last explicit choice");
+}
+
+#[test]
 fn display_mode_choices_are_shared_by_semantic_and_pointer_input() {
     let (mut ui, state) = fixture(ManagerKind::Graphics);
     assert!(ui.widgets(&state).iter().any(|widget| widget.label == "Fullscreen" && widget.selected), "fullscreen initially selected");
@@ -117,8 +141,8 @@ fn reference_graphics_keeps_source_controls_and_adds_ui_scale_without_fake_comma
     let root = widgets.first().expect("Graphics").rect;
     assert_eq!(
         (root.x, root.y, root.width, root.height),
-        (60_i32, 55_i32, 680_u32, 490_u32),
-        "source/reference rows plus explicit user display-mode and UI-scale extensions"
+        (60_i32, 40_i32, 680_u32, 520_u32),
+        "source/reference rows plus explicit user display-mode, UI-scale and dedicated FPS row extensions"
     );
     for id in ["UnitSpeedSlider", "CityNameAlphaSlider", "UiScaleSlider"] {
         assert!(

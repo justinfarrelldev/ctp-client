@@ -116,6 +116,8 @@ pub(super) enum ShellOptionField {
     CityInfluence,
     /// Grid visibility toggle.
     Grid,
+    /// User-requested native menu/gameplay presentation-rate diagnostic.
+    ShowFps,
     /// Resolution picker.
     Resolution,
     /// Music enabled switch.

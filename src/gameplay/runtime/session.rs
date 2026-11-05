@@ -117,6 +117,7 @@ fn interface(
     }
     ui.management.display_mode = config.graphics.display_mode;
     ui.management.ui_scale = config.graphics.ui_scale;
+    ui.management.show_fps=config.graphics.show_fps;
     if let Some(backend) = audio { ui.management.audio = backend.options(); }
     if let Some(font) = font {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |size| size.0));
@@ -208,6 +209,7 @@ fn service_display(canvas: &mut Canvas<Window>, ui: &InGameUiModel, mode: &mut c
         crate::display::persist(*mode);
     }
     *scale=ui.management.ui_scale;
+    crate::display::fps::apply(ui.management.show_fps);
     Ok(())
 }
 
@@ -267,6 +269,7 @@ pub(super) fn run_sdl_game_on_canvas(
     let mut clipboard = NativeClipboard::new(canvas.window().subsystem());
     let mut edge_scroll = EdgeScroll::default();
     let clock = Instant::now();
+    let mut fps=crate::display::fps::Overlay::new(ui.management.show_fps);
     let mut outcome = None;
     let mut rendered_frames = 0_u32;
     while outcome.is_none() {
@@ -335,11 +338,10 @@ pub(super) fn run_sdl_game_on_canvas(
             &movement,
             fonts,
         )?;
-        if capture_requested {
-            save_capture(canvas);
-        }
+        draw_diagnostic_and_capture(canvas,&mut fps,ui.management.show_fps,capture_requested)?;
         cursor_guard.refresh();
         present_frame(canvas, &mut textures, &state, &camera, &mut movement)?;
+        fps.presented();
         rendered_frames = rendered_frames.saturating_add(1);
         if frame_limit.is_some_and(|limit| rendered_frames >= limit) {
             outcome = Some(GameplayOutcome::Closed);
@@ -348,6 +350,14 @@ pub(super) fn run_sdl_game_on_canvas(
     }
     *ui_scale=ui.management.ui_scale;
     Ok(outcome.unwrap_or(GameplayOutcome::Closed))
+}
+
+/// Paints diagnostics into user-requested captures without changing presentation timing.
+fn draw_diagnostic_and_capture(canvas:&mut Canvas<Window>,fps:&mut crate::display::fps::Overlay,enabled:bool,capture:bool)->Result<(),GameplayError> {
+    crate::display::fps::apply(enabled);
+    fps.draw(canvas,enabled).map_err(runtime_error)?;
+    if capture {save_capture(canvas);}
+    Ok(())
 }
 
 /// Keeps the existing minimum frame period without adding work/present time twice.

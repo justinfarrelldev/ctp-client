@@ -33,6 +33,7 @@ fn display_mode_shell_fonts_reuse_the_original_graphics_checkbox_template() {
         assert_eq!(face.name, "timesbd.ttf", "same source face");
         assert_eq!(face.points, 10_u16, "same source points");
     }
+    assert_eq!(typography.face("GraphicsWindow","ShowFpsButton").map(|face|(face.name.as_str(),face.points)),Some(("timesbd.ttf",10_u16)),"FPS extension inherits the checkbox face, not incidental fallback typography");
 }
 
 /// Original title and control templates differ in weight even within one screen.

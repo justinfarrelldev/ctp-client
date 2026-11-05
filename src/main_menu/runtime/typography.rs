@@ -112,12 +112,12 @@ impl ShellTypography {
         }
         /* Released ui/interface/graphicsscreen.cpp::graphicsscreen_Initialize
          * creates aui_Switch controls from English graphics.ldl::GRAPHICS_CHECKBOX
-         * -> CTP2_STANDARD_FONT. The user-added mode controls share that exact
+         * -> CTP2_STANDARD_FONT. User-added mode/FPS controls share that exact
          * inherited face/point size, although their names do not exist in retail.
          * Register them explicitly; absent nodes must not fall back to bare Arial12.
          */
         if let Ok(mut checkbox) = book.resolve("GRAPHICS_CHECKBOX") {
-            for (_, name) in crate::config::ctp2_options::Ctp2DisplayMode::CHOICES {
+            for name in crate::config::ctp2_options::Ctp2DisplayMode::CHOICES.into_iter().map(|choice|choice.1).chain(core::iter::once("ShowFpsButton")) {
                 name.clone_into(&mut checkbox.name);
                 typography.collect("GraphicsWindow", &checkbox);
             }

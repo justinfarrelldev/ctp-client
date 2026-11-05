@@ -108,6 +108,8 @@ struct MenuTextures<'texture> {
     background: Option<Texture<'texture>>,
     /// Lazy renderer/installation-bound shell backgrounds, patterns and controls.
     images:image_cache::ImageCache<'texture>,
+    /// Session presentation rate; not a game animation or source-video frame count.
+    fps:core::cell::RefCell<crate::display::fps::Overlay>,
     /// Optional blue/gold button textures.
     blue_large: Option<button_art::ButtonStateTextures<'texture>>,
     /// Optional stone button textures.
@@ -584,6 +586,7 @@ fn load_menu_textures<'texture>(
 ) -> MenuTextures<'texture> {
     MenuTextures {
         images:image_cache::ImageCache::new(texture_creator,&model.installation_root),
+        fps:core::cell::RefCell::new(crate::display::fps::Overlay::default()),
         background: load_background_texture(texture_creator, model).ok(),
         blue_large: button_art::load_button_state_textures(
             texture_creator,

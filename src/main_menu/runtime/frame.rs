@@ -63,7 +63,10 @@ pub(super) fn draw_current_menu<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         shell_state.draw_text_overlay(canvas, textures, mouse_x, mouse_y, fonts)?;
     }
     if let Some(information)=information {information.draw(canvas,to_sdl_rect(&viewport)).map_err(|error|runtime_error(error.to_string()))?;}
+    let mut fps=textures.fps.try_borrow_mut().map_err(|error|runtime_error(error.to_string()))?;
+    fps.draw(canvas,shell_state.show_fps()).map_err(runtime_error)?;
     canvas.present();
+    fps.presented();
     Ok(())
 }
 

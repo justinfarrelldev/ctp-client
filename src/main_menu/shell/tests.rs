@@ -415,8 +415,8 @@ fn shell_button_hitboxes_include_rendered_button_art() {
 fn popup_close_buttons_use_original_c3_popup_close_style_and_top_layer() {
     for (screen_id, expected_rect) in [
         (ShellScreenId::Options, MenuRect::new(293, 324, 70, 24)),
-        // Requested display row enlarges only Graphics40px; retain AddClose margins.
-        (ShellScreenId::Graphics, MenuRect::new(593, 289, 70, 24)),
+        // Display/FPS rows enlarge only Graphics40+30px; retain original AddClose margins.
+        (ShellScreenId::Graphics, MenuRect::new(593, 319, 70, 24)),
         (ShellScreenId::Sound, MenuRect::new(263, 219, 70, 24)),
         (ShellScreenId::Music, MenuRect::new(173, 219, 70, 24)),
         (ShellScreenId::NationPicker, MenuRect::new(563, 424, 70, 24)),

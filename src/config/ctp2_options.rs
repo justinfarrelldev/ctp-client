@@ -126,6 +126,9 @@ pub struct Ctp2GraphicsOptions {
     /// Gameplay UI only; landscape and main-menu rendering never use this multiplier.
     #[serde(default,rename="ui_scale_percent")]
     pub ui_scale: ui_scale::UiScale,
+    /// Optional native menu/gameplay FPS badge; absent older preferences mean off.
+    #[serde(default)]
+    pub show_fps: bool,
 }
 
 impl Default for Ctp2GraphicsOptions {
@@ -143,6 +146,7 @@ impl Default for Ctp2GraphicsOptions {
             resolution: Ctp2Resolution::default(),
             display_mode: Ctp2DisplayMode::default(),
             ui_scale: ui_scale::UiScale::default(),
+            show_fps: false,
         }
     }
 }

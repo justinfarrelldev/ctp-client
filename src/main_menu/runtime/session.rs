@@ -26,6 +26,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
     for event in options.initial_events {event_subsystem.push_event(event).map_err(runtime_error)?;}
     let mut event_pump=sdl.event_pump().map_err(runtime_error)?;
     let mut shell_state=ShellRuntimeState::new();
+    crate::display::fps::set_enabled(shell_state.show_fps());
     let mut selected_action=None;
     let mut suppressed_keydown_text:Option<String>=None;
     let mut rendered_frames=0_u32;
@@ -76,12 +77,15 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                 }
                 shell_state.update_display_mode(display_mode);
                 shell_state.update_ui_scale(ui_scale);
+                shell_state.update_show_fps(crate::display::fps::enabled());
+                textures.fps.try_borrow_mut().map_err(|error|runtime_error(error.to_string()))?.reset();
                 if let Some(backend)=audio_backend.as_deref() {shell_state.update_audio(&backend.options());}
                 canvas.window_mut().set_title("Call to Power II").map_err(|error|runtime_error(error.to_string()))?;
             }
         }
         apply_shell_runtime_effects(&mut canvas,model,audio_backend.as_deref_mut(),&shell_state.take_effects())?;
         advance_audio_after_frame(audio_backend.as_deref_mut(),&model.installation_root);
+        crate::display::fps::set_enabled(shell_state.show_fps());
         let mouse_state=event_pump.mouse_state();let draw_output_size=canvas_output_size(&canvas);
         let (mouse_x,mouse_y)=output_point_to_menu_point(draw_output_size.0,draw_output_size.1,mouse_state.x(),mouse_state.y()).map_or((-1_i32,-1_i32),|point|point);
         let font_point_size=scaled_font_point_size_for_output_size(draw_output_size.0,draw_output_size.1,BUTTON_FONT_POINT_SIZE);

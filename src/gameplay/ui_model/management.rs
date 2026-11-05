@@ -338,6 +338,9 @@ pub struct ManagerValueDrag {
     pub grab_offset: i32,
 }
 
+/// Presentation-only intent application, split from descriptor/storage ownership.
+mod local;
+
 /// Source layouts and local management-window state; no game simulation/storage.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ManagementUi {
@@ -349,6 +352,8 @@ pub struct ManagementUi {
     pub display_mode: crate::config::ctp2_options::Ctp2DisplayMode,
     /// Validated local HUD multiplier; never scales terrain or units.
     pub ui_scale: crate::config::ctp2_options::ui_scale::UiScale,
+    /// Local diagnostic preference, independent of authoritative snapshots/receipts.
+    pub show_fps:bool,
     /// Live audio preferences survive receipts and manager navigation.
     pub audio: crate::gameplay::audio::options::AudioOptions,
     /// Explicit track selection is an event even when selecting the same track again.
@@ -432,6 +437,7 @@ impl ManagementUi {
             audio_track: None,
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
+            show_fps:false,
             book,
             layouts,
             chart,
@@ -698,102 +704,10 @@ impl ManagementUi {
             .intent
     }
 
+    /// Applies presentation-only interactions without claiming a server order.
+    pub fn apply_local(&mut self,intent:ManagerIntent)->bool {local::apply(self,intent)}
+
     /// Cancels transient input and restores the exact saved parent.
     fn close(&mut self) { lifecycle::close(self); }
 
-    /// Applies presentation-only interactions; submissions/opening require the
-    /// runtime and return false rather than claiming a game order was executed.
-    pub fn apply_local(&mut self, intent: ManagerIntent) -> bool {
-        if intent == ManagerIntent::Close {
-            self.close();
-            return true;
-        }
-        let Some(view) = self.view.as_mut() else {
-            return false;
-        };
-        match intent {
-            ManagerIntent::Select(key, value) if matches!(key.as_str(),"display-mode"|"ui-scale") => display_options::apply(&mut self.display_mode, &mut self.ui_scale, view.kind, &key, &value),
-            ManagerIntent::Select(key, value) if key.starts_with("audio:") => audio_options::apply(&mut self.audio, &mut self.audio_track, view, &key, &value),
-            ManagerIntent::Select(key, value) => selection::apply(view, key, value),
-            ManagerIntent::EditCaret(offset, extend) => {
-                self.editor.set_caret(&self.library.query, offset, extend);
-                self.focused = Some("SearchWord".to_owned());
-                true
-            }
-            ManagerIntent::Focus(id) => {
-                if id == "SearchWord" {
-                    self.editor
-                        .move_caret(&self.library.query, Motion::End, false);
-                }
-                self.focused = Some(id);
-                true
-            }
-            ManagerIntent::LibrarySort => {
-                self.library.sort_by_age = !self.library.sort_by_age;
-                self.library.index_open = true;
-                view.scroll.remove("IndexSheet");
-                true
-            }
-            ManagerIntent::LibraryCategory(category) => {
-                self.library.set_category(category);
-                self.editor.reset(&self.library.query);
-                self.focused = None;
-                view.scroll.remove("IndexSheet");
-                true
-            }
-            ManagerIntent::ChartArticle(id) if view.kind == ManagerKind::Library => {
-                if !self.library.navigate(&id) {
-                    return false;
-                }
-                view.selections.insert("article".to_owned(), id);
-                view.selections
-                    .insert("tab:Tabs".to_owned(), "Gameplay".to_owned());
-                chart::reset(view);
-                view.scroll.clear();
-                self.focused = None;
-                true
-            }
-            ManagerIntent::Article(id) if view.kind == ManagerKind::Library => {
-                let changed = self.library.navigate(&id);
-                if changed {
-                    self.focused = None;
-                    chart::reset(view);
-                    view.selections.insert("article".to_owned(), id);
-                    view.scroll.clear();
-                }
-                changed
-            }
-            ManagerIntent::LibraryBack => {
-                let changed = self.library.go_back();
-                if changed {
-                    chart::reset(view);
-                    view.scroll.clear();
-                }
-                changed
-            }
-            ManagerIntent::LibraryForward => {
-                let changed = self.library.go_forward();
-                if changed {
-                    chart::reset(view);
-                    view.scroll.clear();
-                }
-                changed
-            }
-            ManagerIntent::Close
-            | ManagerIntent::Custom(_)
-            | ManagerIntent::Open(_)
-            | ManagerIntent::ForCity(..)
-            | ManagerIntent::ContactDetails(_)
-            | ManagerIntent::Dialog(_)
-            | ManagerIntent::Append(_)
-            | ManagerIntent::Submit(_)
-            | ManagerIntent::Article(_)
-            | ManagerIntent::ChartArticle(_)
-            | ManagerIntent::Scroll(_, _)
-            | ManagerIntent::ScrollTo(_, _)
-            | ManagerIntent::BeginScroll(_)
-            | ManagerIntent::SetValue(..)
-            | ManagerIntent::BeginValue(..) => false,
-        }
-    }
 }

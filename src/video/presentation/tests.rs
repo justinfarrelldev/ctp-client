@@ -4,6 +4,14 @@ use crate::config::ctp2_options::{Ctp2DisplayMode, Ctp2GraphicsOptions, Ctp2Reso
 use crate::video::VideoResult;
 use crate::video::player::{PlayerKind, play_with_fallback};
 
+#[test]
+fn fps_diagnostic_is_explicitly_excluded_from_external_video_players() {
+    let off=Ctp2GraphicsOptions::default();
+    let on=Ctp2GraphicsOptions {show_fps:true,..Ctp2GraphicsOptions::default()};
+    assert_eq!(ffplay_arguments("inert.avi",PlaybackOptions::from_graphics(&off)),ffplay_arguments("inert.avi",PlaybackOptions::from_graphics(&on)),"FPS preference cannot alter the external intro pipeline");
+    assert_eq!(vlc_arguments("inert.avi",PlaybackOptions::from_graphics(&off)),vlc_arguments("inert.avi",PlaybackOptions::from_graphics(&on)),"VLC fallback also stays unchanged");
+}
+
 /// Non-default restore dimensions make size-only/default substitutions observable.
 fn options(mode: Ctp2DisplayMode) -> PlaybackOptions {
     PlaybackOptions::from_graphics(&Ctp2GraphicsOptions {

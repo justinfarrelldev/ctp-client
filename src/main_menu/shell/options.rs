@@ -151,7 +151,16 @@ impl GraphicsToggleSpec {
 }
 
 /// Original graphics checkbox rows, in LDL draw order.
-const GRAPHICS_TOGGLES: [GraphicsToggleSpec; 8] = [
+const GRAPHICS_TOGGLES: [GraphicsToggleSpec; 9] = [
+    /* User-requested diagnostic, not a retail option. Released
+     * ui/interface/graphicsscreen.cpp::graphicsscreen_Initialize/checkPress and
+     * ctp2/ctp2_data/english/uidata/layouts/graphics.ldl::GRAPHICS_CHECKBOX
+     * establish the retained upbt11u0/u1 switch, fonts and24px height.
+     * Original CityNamesButton already occupies left y180. Add a dedicated
+     * diagnostic row at y210, then move display-mode/resolution/Close down30px
+     * and grow/recenter only this popup330->360px. No global scale changes.
+     */
+    GraphicsToggleSpec::new("ShowFpsButton","Show FPS",MenuRect::new(30,210,GRAPHICS_TOGGLE_SIZE.0,GRAPHICS_TOGGLE_SIZE.1),ShellOptionField::ShowFps,"Show FPS","Show FPS","client FPS extension; graphics.ldl:GRAPHICS_CHECKBOX"),
     GraphicsToggleSpec::new(
         "WalkButton",
         "Unit Animation",
@@ -472,11 +481,12 @@ pub(super) fn graphics_screen(options: &ShellOptionsState) -> ShellScreen {
      * ResolutionButton (SP_BUTTON_SMALL) supply the retained style/lifecycle.
      * Three exclusive display choices are a user-requested retail extension:
      * insert a24px row at the old resolution y225, advance Screen Size40px,
-     * enlarge only this popup40px and recenter it. Immediate selection stays
-     * open; Close/ESC keep the preference. No global scaling change.
+     * enlarge only this popup40px and recenter it. The separate FPS row adds
+     * another30px above these choices (now y255/resolution295, popup360px).
+     * Immediate selection stays open; Close/ESC keep preferences. No global scale change.
      */
     for ((mode, name), x) in crate::config::ctp2_options::Ctp2DisplayMode::CHOICES.into_iter().zip([30_i32, 240_i32, 450_i32]) {
-        controls.push(image_switch_control(name, name, name, x, 225, 200, 24,
+        controls.push(image_switch_control(name, name, name, x, 255, 200, 24,
             options.display_mode() == mode, ShellImageSet::graphics_checkbox(),
             ShellAction::SetDisplayMode(mode), "client display-mode extension; graphics.ldl:GRAPHICS_CHECKBOX"));
     }
@@ -486,20 +496,20 @@ pub(super) fn graphics_screen(options: &ShellOptionsState) -> ShellScreen {
             "Screen Size",
             "Change Resolution",
             265,
-            265,
+            295,
             150,
             21,
             ButtonVisualStyle::blue_large(),
             ShellAction::OpenOption(ShellOptionField::Resolution),
             "graphics.ldl:134",
         ),
-        popup_close_button(680, 330),
+        popup_close_button(680, 360),
     ]);
 
     ShellScreen {
         id: ShellScreenId::Graphics,
         ldl_name: "GraphicsWindow",
-        rect: MenuRect::new(60, 135, 680, 330),
+        rect: MenuRect::new(60, 120, 680, 360),
         background: None,
         pattern: Some(asset("uptg20e.rim")),
         controls,

@@ -26,6 +26,25 @@ fn frame_pacing_charges_render_and_present_time_to_the_budget() {
 }
 
 #[test]
+fn fps_gameplay_inherits_profile_and_services_live_choice_without_server_or_window_replacement() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),setup:crate::gameplay::setup::GameSetup::default(),seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {show_fps:true,..Ctp2GraphicsOptions::default()}};
+        let mut ui=super::interface(&config,None,None).map_err(|error|error.to_string())?;
+        assert!(ui.management.show_fps,"game inherits the launching menu's diagnostic setting");
+        let id=canvas.window().id();let mut mode=config.graphics.display_mode;let mut scale=config.graphics.ui_scale;
+        crate::display::fps::set_enabled(false);
+        super::service_display(canvas,&ui,&mut mode,&mut scale).map_err(|error|error.to_string())?;
+        assert!(crate::display::fps::enabled(),"live preference available to the returning menu");
+        ui.management.show_fps=false;
+        super::service_display(canvas,&ui,&mut mode,&mut scale).map_err(|error|error.to_string())?;
+        assert!(!crate::display::fps::enabled(),"explicit off applies immediately");
+        assert_eq!(canvas.window().id(),id,"no renderer/window recreation for FPS");
+        Ok(())
+    });
+    assert!(result.is_ok(),"actual game diagnostic preference service: {result:?}");
+}
+
+#[test]
 fn nation_borders_actual_bootstrap_respects_shell_political_and_influence_switches() {
     let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),setup:crate::gameplay::setup::GameSetup {empire_count:2_u8,leader_name:"Tester".to_owned(),..crate::gameplay::setup::GameSetup::default()},seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {political_borders:Ctp2Toggle::new(false),city_influence:Ctp2Toggle::new(false),..Ctp2GraphicsOptions::default()}};
     let (authority,state)=super::bootstrap(&config).expect("fileless explicit preview bootstrap");assert!(authority.is_none(),"no service calls in this test");assert!(!state.filters.political_borders&&!state.filters.city_influence,"actual startup must apply shell options before any paint");

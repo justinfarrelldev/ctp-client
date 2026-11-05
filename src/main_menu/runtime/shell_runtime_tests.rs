@@ -6,6 +6,26 @@ use crate::main_menu::MainMenuModel;
 use super::sound::ShellRuntimeSound;
 use super::*;
 
+#[test]
+fn fps_native_toggle_queues_persistence_and_preserves_gameplay_handoff() {
+    let mut state=ShellRuntimeState::new();
+    let model=test_model();
+    let before=state.gameplay_graphics();
+    state.model.apply_action(ShellAction::Navigate(ShellScreenId::Graphics));
+    let screen=current_screen(&state.model);
+    let control=screen.find_accessible("Show FPS").expect("themed checkbox");
+    let rect=screen_rect(&screen,control.rect());
+    click(&mut state,&model,rect.x+3_i32,rect.y+3_i32);
+    assert!(state.show_fps(),"native source-derived click toggles FPS, not City Names");
+    let effects=state.take_effects();
+    assert!(effects.persisted_options.expect("queued mocked profile write").graphics.show_fps,"persist after explicit toggle");
+    let mut expected=before;expected.show_fps=true;
+    assert_eq!(state.gameplay_graphics(),expected,"launch inherits exact selection without replacing other preferences");
+    state.update_show_fps(false);
+    assert!(!state.show_fps(),"return from gameplay copies the latest local choice");
+    assert!(!state.take_effects().persisted_options.expect("return handoff").graphics.show_fps,"calling menu cannot overwrite gameplay choice with stale flag");
+}
+
 /// Clicks a shell point and ignores non-terminal navigation results.
 fn click(state: &mut ShellRuntimeState, _model: &MainMenuModel, x: i32, y: i32) {
     assert!(

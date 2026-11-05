@@ -380,6 +380,7 @@ impl ShellRuntimeState {
             | ShellOptionField::TradeRoutes
             | ShellOptionField::CityInfluence
             | ShellOptionField::Grid
+            | ShellOptionField::ShowFps
             | ShellOptionField::Resolution
             | ShellOptionField::MusicEnabled
             | ShellOptionField::AutoRepeat
@@ -464,6 +465,14 @@ impl ShellRuntimeState {
     /// Preserve only the gameplay HUD preference; reuse the existing queued store.
     pub(super) fn update_ui_scale(&mut self,scale:crate::config::ctp2_options::ui_scale::UiScale) {
         if self.gameplay_graphics().ui_scale!=scale {self.model.options_mut().set_ui_scale(scale);self.record_persisted_options();}
+    }
+
+    /// Live diagnostic visibility, shared by every landing/shell frame without cloning options.
+    pub(super) const fn show_fps(&self)->bool {self.model.options().bool_option(ShellOptionField::ShowFps)}
+
+    /// Receives only the gameplay diagnostic change; do not reload stale profile/setup state.
+    pub(super) fn update_show_fps(&mut self,enabled:bool) {
+        if self.show_fps()!=enabled {self.model.options_mut().select(ShellOptionField::ShowFps,usize::from(enabled));self.record_persisted_options();}
     }
 
     /// Current graphics choices for gameplay launch, without reading settings again.
