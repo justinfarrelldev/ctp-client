@@ -26,6 +26,11 @@ pub enum PreviewScene {
     },
     /// Source-layout manager over an explicitly synthetic background fixture.
     Manager(ManagerKind),
+    /// Explicit source death fixture; zero HP/disappearance never creates this event.
+    BattleDeath {
+        /// Time inside the supplied original death animation/fade.
+        elapsed_ms:u64,
+    },
     /// Explicit all-role12-per-side fixture, not a simulated combat outcome.
     BattleFormation {
         /// Original SPR action time, frozen for diagnostic rendering.
@@ -200,7 +205,7 @@ pub(in crate::gameplay::runtime) fn preview_presentation(
             }
         }
         PreviewScene::TerrainInfo => ui.map_info = state.selected_unit().map(|unit| unit.position),
-        PreviewScene::BattleFormation {..} | PreviewScene::Battle {..} | PreviewScene::Generated | PreviewScene::Terrain | PreviewScene::Motion { .. } => {}
+        PreviewScene::BattleDeath {..} | PreviewScene::BattleFormation {..} | PreviewScene::Battle {..} | PreviewScene::Generated | PreviewScene::Terrain | PreviewScene::Motion { .. } => {}
     }
     if let PreviewScene::Motion { direction, quarter } = scene {
         state.units.truncate(1);

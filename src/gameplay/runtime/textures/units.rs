@@ -14,6 +14,9 @@ use crate::gameplay::assets::sprite::{SpriteActionAsset, SpriteGroupAsset};
 use crate::gameplay::runtime::animation::{ActorPose, frame_sample, move_duration};
 use crate::gameplay::{GameplayError, asset_error};
 
+#[cfg(test)]
+mod battle_tests;
+
 /// A sampled source frame and its sequence-specific drawing metadata.
 pub(in crate::gameplay::runtime) struct UnitDraw<'frame, 'texture> {
     /// Cached image/hotspot/herald anchor, with sampled alpha already applied.
@@ -22,6 +25,15 @@ pub(in crate::gameplay::runtime) struct UnitDraw<'frame, 'texture> {
     pub(in crate::gameplay::runtime) flipped: bool,
     /// Original per-frame delta, reflected for western directions.
     pub(in crate::gameplay::runtime) delta: (i32, i32),
+}
+
+/// Explicit source action with an optional original fake-death opacity override.
+#[derive(Clone,Copy)]
+struct BattleSample {
+    /// Original nonnegative source action slot.
+    action:usize,
+    /// Fake-death15-i opacity, also freezing image zero and zero motion.
+    opacity:Option<u8>,
 }
 
 /// Shared by sprite ID so barbarians do not duplicate warrior artwork.
@@ -87,15 +99,29 @@ impl<'texture> UnitTextures<'texture> {
     pub(super) fn battle_sample(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,mut pose:ActorPose,action:usize)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
         let source=self.assets.get(&sprite_id).and_then(|group|group.actions.iter().find(|candidate|candidate.action_index==action));
         let requested=source.map_or(2_usize,|candidate| {let duration=u64::from(candidate.animation.playback_time).max(1_u64);if action==1_usize&&pose.elapsed>=duration {pose.elapsed=pose.elapsed.saturating_sub(duration);2_usize}else{action}});
-        self.sample_inner(creator,sprite_id,pose,0_u64,true,Some(requested))
+        self.sample_inner(creator,sprite_id,pose,0_u64,true,Some(BattleSample {action:requested,opacity:None}))
+    }
+
+    /* ctp2_source/ctp2_code/ui/interface/battleevent.cpp::ProcessDeath requires
+     * HasDeath AND UNITACTION_VICTORY; ctp2_source/ctp2_code/gfx/spritesys/battleviewactor.cpp::MakeFakeDeath
+     * uses image zero/zero deltas and15-i transparency for15 frames/1500ms.
+     * Retirement here affects only an explicitly dying presentation, never a
+     * canonical unit, hidden casualty inference or a living actor sharing art.
+     */
+    /// Samples a received/mock explicit death, retiring only its rendered actor.
+    pub(super) fn battle_death_sample(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,mut pose:ActorPose)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
+        let Some(group)=self.assets.get(&sprite_id) else{return Ok(None);};let (action,duration)=death_spec(group);if pose.elapsed>=duration {return Ok(None);}
+        let request=action.map_or_else(||{let step=pose.elapsed.saturating_mul(15_u64).div_euclid(1500_u64);pose.elapsed=0_u64;BattleSample {action:2_usize,opacity:Some(u8::try_from(15_u64.saturating_sub(step).saturating_mul(17_u64)).unwrap_or(0_u8))}},|action|BattleSample {action,opacity:None});
+        self.sample_inner(creator,sprite_id,pose,0_u64,true,Some(request))
     }
 
     /// Shared upload/cache path; world sampling semantics remain unchanged.
-    fn sample_inner(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,pose:ActorPose,duration:u64,enabled:bool,requested:Option<usize>)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
+    fn sample_inner(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,pose:ActorPose,duration:u64,enabled:bool,requested:Option<BattleSample>)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
         let Some(group) = self.assets.get(&sprite_id) else {
             return Ok(None);
         };
-        let Some(action) = requested.map_or_else(||action_for_pose(group,pose.moving),|index|group.actions.iter().find(|action|action.action_index==index).or_else(||(index==2_usize).then(||action_for_pose(group,false)).flatten())) else {
+        let requested_action=requested.map(|request|request.action);
+        let Some(action) = requested_action.map_or_else(||action_for_pose(group,pose.moving),|index|group.actions.iter().find(|action|action.action_index==index).or_else(||(index==2_usize).then(||action_for_pose(group,false)).flatten())) else {
             return Ok(None);
         };
         let elapsed = if enabled { pose.elapsed } else { 0 };
@@ -104,12 +130,14 @@ impl<'texture> UnitTextures<'texture> {
         } else {
             move_duration(action.animation.playback_time, 5, true)
         };
-        let (frame_number, delta, alpha) = frame_sample(
+        let (sampled_frame, source_delta, source_alpha) = frame_sample(
             &action.animation,
             elapsed,
             cycle,
-            requested.map_or(!pose.moving,|index|index==2_usize) && action.animation.animation_type == 1,
+            requested_action.map_or(!pose.moving,|index|index==2_usize) && action.animation.animation_type == 1,
         );
+        let opacity=requested.and_then(|request|request.opacity);
+        let alpha=opacity.unwrap_or(source_alpha);let delta=if opacity.is_some() {(0_i32,0_i32)}else{source_delta};let frame_number=if opacity.is_some() {0_u16}else{sampled_frame};
         let frame = action
             .frame_for_facing(pose.facing.stored(), frame_number)
             .ok_or_else(|| {
@@ -157,6 +185,11 @@ impl<'texture> UnitTextures<'texture> {
             ),
         }))
     }
+}
+
+/// Original `ProcessDeath` action choice; the misleading VICTORY slot needs its flag.
+fn death_spec(group:&SpriteGroupAsset)->(Option<usize>,u64) {
+    group.actions.iter().find(|action|group.has_death&&action.action_index==3_usize&&!action.animation.frames.is_empty()).map_or((None,1500_u64),|action|(Some(3_usize),u64::from(action.animation.playback_time).max(1_u64)))
 }
 
 /// CTP2 idles fall back to the MOVE action when the group has no IDLE sprite.

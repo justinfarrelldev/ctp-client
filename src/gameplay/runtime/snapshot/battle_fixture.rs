@@ -13,6 +13,15 @@ pub(in crate::gameplay::runtime) fn view(textures:&mut GameplayTextures<'_>,book
     View::new(battle::layout(textures,book)?,frame).map(View::frozen)
 }
 
+/* battleevent.cpp::ProcessDeath and battleviewactor.cpp::MakeFakeDeath define
+ * this explicitly supplied dying actor. The defender's25/1000 HP is an explicit
+ * synthetic input, not a calculated battle result or a live casualty inference.
+ */
+/// Diagnostic explicit Warrior death and barely surviving idle defender.
+pub(in crate::gameplay::runtime) fn death(textures:&mut GameplayTextures<'_>,book:&LayoutBook,elapsed:u64)->Result<View,GameplayError> {
+    let source=view(textures,book,0_u64,false)?;let mut frame=source.frame().clone();for actor in &mut frame.actors {match actor.side {Side::Attacker=>{actor.action=Action::Death;actor.elapsed_ms=elapsed;actor.health=Some(0_u16);},Side::Defender=>{actor.action=Action::Idle;actor.health=Some(25_u16);}}}View::new(source.layout().clone(),frame).map(View::frozen)
+}
+
 /* CTP2Combat.h defines FRONT/RANGED/AIR/NONCOMBAT depths0/1/2/3; battleview.h
  * bounds presentation to12/side. Explicit seven front/three ranged/one air/one
  * civilian records exercise every role without running formation/combat logic.

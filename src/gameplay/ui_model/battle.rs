@@ -19,6 +19,8 @@ pub enum Action {
     Idle,
     /// Actual original attack action; no locally inferred damage.
     Attack,
+    /// Explicit authorized/mock death, not inferred from HP, disappearance or totals.
+    Death,
 }
 /// One permitted actor appearance/placement. This is NOT a server wire schema.
 #[derive(Debug,Clone,PartialEq,Eq)]
@@ -198,13 +200,14 @@ impl View {
     pub fn activate_focused(&mut self)->bool {self.focused&&self.activate("BattleViewWindow.ExitButton")}
     /* battle.cpp::AddUnitAttack -> battleevent.cpp::ProcessAttack plays the
      * actor's GetAttackSoundID once at event start, not once per render frame.
+     * ProcessDeath similarly requests the explicitly dying actor's GetDeathSoundID.
      * Return the shared catalog request so existing effect-volume/mixer ownership
      * remains intact. Only explicit supplied events can request combat sounds.
      */
-    /// Drains fresh explicit attack cues once, without audio devices or game RNG.
+    /// Drains fresh explicit combat cues once, without audio devices or game RNG.
     pub fn take_sounds(&mut self)->Vec<crate::gameplay::audio::SoundRequest> {
         if self.closed {return Vec::new();}
-        let mut sounds=Vec::new();for actor in &self.frame.actors {if actor.action==Action::Attack&&self.sounded.get(&actor.token).is_none_or(|previous|actor.event>*previous) {self.sounded.insert(actor.token.clone(),actor.event);sounds.push(crate::gameplay::audio::SoundRequest::Unit(actor.unit_type.clone(),crate::gameplay::audio::UnitSound::Attack));}}sounds
+        let mut sounds=Vec::new();for actor in &self.frame.actors {let cue=match actor.action {Action::Attack=>Some(crate::gameplay::audio::UnitSound::Attack),Action::Death=>Some(crate::gameplay::audio::UnitSound::Death),Action::Idle=>None};if let Some(cue)=cue.filter(|_cue|self.sounded.get(&actor.token).is_none_or(|previous|actor.event>*previous)) {self.sounded.insert(actor.token.clone(),actor.event);sounds.push(crate::gameplay::audio::SoundRequest::Unit(actor.unit_type.clone(),cue));}}sounds
     }
     /// Original source controls, captions and exact rectangles for all consumers.
     #[must_use]

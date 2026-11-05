@@ -18,6 +18,15 @@ fn battle_view_native_skin_scenery_and_original_attack_frames_are_deterministic(
     });assert!(result.is_ok(),"source battle art/action readback: {result:?}");
 }
 #[test]
+fn battle_view_death_native_retirement_matches_explicit_survivors_not_zero_hp_inference() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _scope=display::Scope::new((800_u32,600_u32));let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");let book=LayoutBook::load(&root).map_err(|error|error.to_string())?;let creator=canvas.texture_creator();let mut textures=GameplayTextures::load(&root,&creator,true).map_err(|error|error.to_string())?;let fixture=battle_fixture::view(&mut textures,&book,0_u64,false).map_err(|error|error.to_string())?;let source=crate::gameplay::assets::load_unit_sprite(&root,3_u16).map_err(|error|error.to_string())?;let duration=source.actions.iter().find(|action|source.has_death&&action.action_index==3_usize&&!action.animation.frames.is_empty()).map_or(1500_u64,|action|u64::from(action.animation.playback_time).max(1_u64));
+        let mut dying=fixture.frame().clone();dying.actors[0_usize].action=crate::gameplay::ui_model::battle::Action::Death;dying.actors[0_usize].health=Some(0_u16);dying.actors[0_usize].elapsed_ms=duration;dying.actors[1_usize].action=crate::gameplay::ui_model::battle::Action::Idle;let mut survivors=dying.clone();survivors.actors.remove(0_usize);let mut zero=dying.clone();zero.actors[0_usize].action=crate::gameplay::ui_model::battle::Action::Idle;let mut captures=Vec::new();
+        for frame in [dying,survivors,zero] {let view=crate::gameplay::ui_model::battle::View::new(fixture.layout().clone(),frame).map_err(|error|error.to_string())?.frozen();canvas.set_draw_color(Color::BLACK);canvas.clear();super::battle::draw(canvas,&mut textures,&book,&view,None.into()).map_err(|error|error.to_string())?;captures.push(canvas.read_pixels(None,PixelFormatEnum::RGBA32)?);}
+        assert_eq!(captures[0_usize],captures[1_usize],"completed explicitly supplied death retires body AND herald, no ghost marker");assert_ne!(captures[2_usize],captures[1_usize],"zero HP alone never authorizes disappearing an idle actor");assert_eq!(fixture.frame().actors.len(),2_usize,"only presentation retired; input roster was immutable");Ok(())
+    });assert!(result.is_ok(),"source explicit death lifecycle: {result:?}");
+}
+#[test]
 fn battle_view_native_full_formation_caches_original_bevel_and_restores_clipping() {
     let result=with_canvas((808_u32,608_u32),|canvas| {
         let _scope=display::Scope::new((808_u32,608_u32));let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");let book=LayoutBook::load(&root).map_err(|error|error.to_string())?;let creator=canvas.texture_creator();let mut textures=GameplayTextures::load(&root,&creator,true).map_err(|error|error.to_string())?;let mut view=battle_fixture::formation(&mut textures,&book,300_u64).map_err(|error|error.to_string())?;

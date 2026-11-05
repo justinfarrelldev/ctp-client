@@ -512,6 +512,11 @@ impl<'texture> GameplayTextures<'texture> {
         let Some(creator)=self.creator else{return Ok(None);};self.units.ensure(&self.root,id)?;self.units.battle_sample(creator,id,pose,action)
     }
 
+    /// Samples only an explicitly supplied source death; never infers casualties.
+    pub(super) fn battle_death_texture(&mut self,id:u16,pose:super::animation::ActorPose)->Result<Option<units::UnitDraw<'_, 'texture>>,GameplayError> {
+        let Some(creator)=self.creator else{return Ok(None);};self.units.ensure(&self.root,id)?;self.units.battle_death_sample(creator,id,pose)
+    }
+
     /// Loads an original portrait or dialog image on demand without copying assets.
     pub(super) fn dynamic_ui(
         &mut self,

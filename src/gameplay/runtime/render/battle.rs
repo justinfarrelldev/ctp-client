@@ -71,8 +71,8 @@ fn actors(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,frame:&F
         let mut actors:Vec<_>=frame.actors.iter().filter(|actor|actor.side==side).collect();actors.sort_by(|left,right| {let a=left.position();let b=right.position();match side {Side::Attacker=>a.1.cmp(&b.1).then(b.0.cmp(&a.0)),Side::Defender=>b.0.cmp(&a.0).then(a.1.cmp(&b.1))}});
         for actor in actors {
             let (anchor_x,anchor_y)=actor.position();let pose=ActorPose {position:(area.x.saturating_add(anchor_x),area.y.saturating_add(anchor_y)),facing:Facing::from_delta(if side==Side::Attacker {(1_i32,-1_i32)}else{(-1_i32,1_i32)}),moving:false,elapsed:actor.elapsed_ms.saturating_add(elapsed)};
-            let action=match actor.action {Action::Idle=>2_usize,Action::Attack=>1_usize};
-            let sampled=textures.battle_unit_texture(actor.sprite,pose,action)?;
+            let sampled=match actor.action {Action::Idle=>textures.battle_unit_texture(actor.sprite,pose,2_usize)?,Action::Attack=>textures.battle_unit_texture(actor.sprite,pose,1_usize)?,Action::Death=>textures.battle_death_texture(actor.sprite,pose)?};
+            if actor.action==Action::Death&&sampled.is_none() {continue;}
             let mut shield=(70_i32,10_i32);
             if let Some(draw)=sampled {shield=draw.frame.shield;let size=draw.frame.sprite.texture.query();let hot=pose.facing.hotpoint(draw.frame.sprite.hotpoint,u16::try_from(size.width).unwrap_or(u16::MAX));let dest=Rect::new(pose.position.0.saturating_add(48_i32).saturating_sub(hot.0).saturating_add(draw.delta.0),pose.position.1.saturating_add(48_i32).saturating_sub(hot.1).saturating_add(draw.delta.1),size.width,size.height);canvas.copy_ex(&draw.frame.sprite.texture,None,dest,0.0_f64,None,draw.flipped,false).map_err(runtime_error)?;}
             let color=textures.slot_color(Some(if side==Side::Attacker {frame.attacker_color}else{frame.defender_color}),false);

@@ -42,6 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .transpose()?;
     let scene = match args.get(5_usize).map(String::as_str) {
+        Some("battle-death")=>PreviewScene::BattleDeath {elapsed_ms:args.get(6_usize).map_or(Ok(750_u64),|value|value.parse::<u64>())?},
         Some("battle-formation")=>PreviewScene::BattleFormation {elapsed_ms:args.get(6_usize).map_or(Ok(300_u64),|value|value.parse::<u64>())?},
         Some("battle"|"battle-finished")=>PreviewScene::Battle {elapsed_ms:args.get(6_usize).map_or(Ok(300_u64),|value|value.parse::<u64>())?,finished:args.get(5_usize).is_some_and(|name|name=="battle-finished")},
         Some("motion") => PreviewScene::Motion {
