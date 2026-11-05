@@ -51,6 +51,7 @@ pub(in crate::gameplay::runtime) fn draw(canvas:&mut Canvas<Window>,textures:&mu
     for (node,slot) in [("AttackersFlag",frame.attacker_color),("DefendersFlag",frame.defender_color)] {if let Some((_,bounds))=view.layout().node(node,extent) {let color=textures.slot_color(Some(slot),false);if let Some(flag)=textures.map_icon(23_u16,color)? {let size=flag.query();canvas.copy(flag,None,Rect::new(bounds.x,bounds.y,size.width,size.height)).map_err(runtime_error)?;}}}
     let previous=canvas.clip_rect();let clip=previous.map_or_else(||Some(rect(area)),|clip|clip.intersection(rect(area)));canvas.set_clip_rect(clip);
     let result=if clip.is_some() {actors(canvas,textures,frame,area,view.elapsed_ms())}else{Ok(())};canvas.set_clip_rect(previous);result?;
+    if let Some(bevel)=textures.battle_view_bevel(book)? {canvas.copy(bevel,None,Rect::new(area.x.saturating_sub(5_i32),area.y.saturating_sub(5_i32),area.width.saturating_add(10_u32),area.height.saturating_add(10_u32))).map_err(runtime_error)?;}
     for widget in widgets.iter().filter(|widget|widget.node.name=="CityName") {draw_widget(canvas,textures,widget,fonts.control(&widget.node))?;}
     Ok(())
 }

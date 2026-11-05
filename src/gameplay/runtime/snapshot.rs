@@ -194,7 +194,7 @@ pub fn render_preview_scene_scaled(root:&Path,size:(u32,u32),menu:Option<MenuCat
         crate::gameplay::assets::layout::LayoutBook::load(root)?,
     )?;
     ui.management.ui_scale=scale;
-    if let PreviewScene::Battle {elapsed_ms,finished}=scene {ui.battle=Some(battle_fixture::view(&mut textures,&ui.management.book,elapsed_ms,finished)?);}
+    match scene {PreviewScene::Battle {elapsed_ms,finished}=>ui.battle=Some(battle_fixture::view(&mut textures,&ui.management.book,elapsed_ms,finished)?),PreviewScene::BattleFormation {elapsed_ms}=>ui.battle=Some(battle_fixture::formation(&mut textures,&ui.management.book,elapsed_ms)?),_=>{}}
     if let Some(font) = font.as_ref() {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |metrics| metrics.0));
         ui.management.line_height = u32::try_from(font.height()).unwrap_or(16_u32);

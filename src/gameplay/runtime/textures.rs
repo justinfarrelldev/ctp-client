@@ -31,6 +31,8 @@ mod rivers;
 mod pictures;
 /// Reusable native-resolution UI overlay target, independent of map textures.
 mod ui_layer;
+/// Original Battle View five-pixel art-derived viewport frame.
+mod battle_bevel;
 #[cfg(test)]
 mod tests;
 /// Directional action/frame uploads and sequence sampling.

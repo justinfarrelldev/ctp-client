@@ -26,6 +26,11 @@ pub enum PreviewScene {
     },
     /// Source-layout manager over an explicitly synthetic background fixture.
     Manager(ManagerKind),
+    /// Explicit all-role12-per-side fixture, not a simulated combat outcome.
+    BattleFormation {
+        /// Original SPR action time, frozen for diagnostic rendering.
+        elapsed_ms:u64,
+    },
     /// Explicit original Battle View fixture, never inferred from game casualties.
     Battle {
         /// Monotonic time inside the supplied original SPR action.
@@ -195,7 +200,7 @@ pub(in crate::gameplay::runtime) fn preview_presentation(
             }
         }
         PreviewScene::TerrainInfo => ui.map_info = state.selected_unit().map(|unit| unit.position),
-        PreviewScene::Battle {..} | PreviewScene::Generated | PreviewScene::Terrain | PreviewScene::Motion { .. } => {}
+        PreviewScene::BattleFormation {..} | PreviewScene::Battle {..} | PreviewScene::Generated | PreviewScene::Terrain | PreviewScene::Motion { .. } => {}
     }
     if let PreviewScene::Motion { direction, quarter } = scene {
         state.units.truncate(1);
