@@ -765,7 +765,7 @@ fn click_in_end_turn_button(x: i32, y: i32) -> bool {
 
 /// Scoped dummy SDL drivers for renderer tests.
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 #[cfg(test)]
 use test_support::HeadlessSdlEnvironment;
 

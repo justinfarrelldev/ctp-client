@@ -42,7 +42,7 @@ impl Drop for HeadlessSdlEnvironment {
 }
 
 /// Runs readback/texture assertions on a dummy renderer without file I/O.
-pub(super) fn with_canvas(
+pub fn with_canvas(
     size: (u32, u32),
     check: impl FnOnce(&mut Canvas<Window>) -> Result<(), String>,
 ) -> Result<(), String> {

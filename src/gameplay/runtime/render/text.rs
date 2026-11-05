@@ -108,22 +108,23 @@ fn copy_text_surface(canvas: &mut Canvas<Window>, surface: &SurfaceRef, x: i32, 
     let clip = native_text_clip(canvas);
     let bounds = positive_text_bounds(x, y, (surface.width().div_ceil(density), surface.height().div_ceil(density)));
     draw_unless_clipped(clip, bounds, || {
-        let creator = canvas.texture_creator();
-        let texture = creator.create_texture_from_surface(surface).map_err(|error| runtime_error(error.to_string()))?;
         let scale = canvas.scale();
         let old_clip = canvas.clip_rect();
         let factor = i32::try_from(density).map_err(|error| runtime_error(error.to_string()))?;
         let divisor = f32::from(u16::try_from(density).map_err(|error| runtime_error(error.to_string()))?);
-        if density>1_u32 && (scale.0.to_bits()!=divisor.to_bits() || scale.1.to_bits()!=divisor.to_bits()) {crate::gameplay::runtime::frame::linear_sampling(&texture)?;}
+        let linear=density>1_u32 && (scale.0.to_bits()!=divisor.to_bits() || scale.1.to_bits()!=divisor.to_bits());
         canvas.set_scale(scale.0 / divisor, scale.1 / divisor).map_err(runtime_error)?;
         canvas.set_clip_rect(old_clip.map(|rect| Rect::new(rect.x().saturating_mul(factor), rect.y().saturating_mul(factor), rect.width().saturating_mul(density), rect.height().saturating_mul(density))));
-        let copied = canvas.copy(&texture, None, Rect::new(x.saturating_mul(factor), y.saturating_mul(factor), surface.width(), surface.height())).map_err(runtime_error);
+        let copied = crate::display::text_cache::copy(canvas,surface,Rect::new(x.saturating_mul(factor), y.saturating_mul(factor), surface.width(), surface.height()),linear).map_err(runtime_error);
         let restored = canvas.set_scale(scale.0, scale.1).map_err(runtime_error);
         canvas.set_clip_rect(old_clip);
         copied.and(restored)
     })
 }
 
+/// Actual GPU upload retention across independent gameplay raster scopes.
+#[cfg(test)]
+mod gpu_cache_tests;
 #[cfg(test)]
 mod clipping_tests;
 /// Native output-density glyph regression, with in-memory SDL readback only.

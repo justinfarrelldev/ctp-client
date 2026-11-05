@@ -18,6 +18,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
     if let Some(mode) = options.initial_display_mode { crate::display::apply(&mut window, mode).map_err(runtime_error)?; }
     let mut canvas=crate::display::canvas(window).map_err(runtime_error)?;
     let texture_creator=canvas.texture_creator();
+    let _gpu_text_cache=crate::display::text_cache::Scope::new(&canvas);
     let textures=load_menu_textures(&texture_creator,model);
     let ttf_context=sdl2::ttf::init().ok();
     let mut font_cache=MenuFontCache::new(ttf_context.as_ref(),&model.installation_root);

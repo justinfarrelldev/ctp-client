@@ -4,6 +4,25 @@ use super::typography::ShellTypography;
 use std::path::Path;
 
 #[test]
+fn menu_text_retains_actual_uploads_across_frames_and_physical_destinations() {
+    let result=crate::gameplay::runtime::test_support::with_canvas((800_u32,600_u32),|canvas| {
+        let _cache=crate::display::text_cache::Scope::for_memory_test(canvas);
+        let ttf=sdl2::ttf::init().map_err(|error|error.to_string())?;
+        let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let mut fonts=MenuFontCache::new(Some(&ttf),&root);
+        let font=fonts.font_for_point_size(13_u16).standard().ok_or("menu font")?;
+        let rect=crate::main_menu::MenuRect::new(20_i32,20_i32,200_u32,40_u32);
+        for _frame in 0_u8..3_u8 {
+            super::text::draw_centered_text(canvas,Some(font),&rect,"Multiplayer").map_err(|error|error.to_string())?;
+            super::text::draw_text_at(canvas,Some(font),&rect,"Multiplayer").map_err(|error|error.to_string())?;
+            assert_eq!(crate::display::text_cache::entries_for_test(),1_usize,"centered and positioned labels reuse the exact same GPU raster across menu frames");
+        }
+        Ok(())
+    });
+    assert!(result.is_ok(),"menu GPU upload lifetime: {result:?}");
+}
+
+#[test]
 fn display_mode_shell_fonts_reuse_the_original_graphics_checkbox_template() {
     let typography = ShellTypography::parse(&[r#"
         GRAPHICS_CHECKBOX { string fontname "timesbd.ttf" int fontsize 10 }

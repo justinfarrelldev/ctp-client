@@ -234,6 +234,7 @@ pub(super) fn run_sdl_game_on_canvas(
     configure_gameplay_canvas(canvas)?;
     let mut screen = crate::gameplay::display::Scope::new(super::viewport::logical_size(canvas)?);
     let texture_creator = canvas.texture_creator();
+    let _gpu_text_cache=crate::display::text_cache::Scope::new(canvas);
     let mut textures = GameplayTextures::load(
         &config.installation_root,
         &texture_creator,

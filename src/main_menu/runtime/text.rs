@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use sdl2::pixels::Color;
 use sdl2::rect::Rect as SdlRect;
-use sdl2::render::{Canvas, Texture};
+use sdl2::render::Canvas;
+use sdl2::surface::SurfaceRef;
 use sdl2::ttf::{Font, Sdl2TtfContext};
 use sdl2::video::Window;
 
@@ -167,10 +168,6 @@ pub(super) fn draw_centered_text(
         .render(text)
         .blended(rgb_color(BUTTON_LABEL_TEXT_COLOR))
         .map_err(|error| runtime_error(error.to_string()))?;
-    let texture_creator = canvas.texture_creator();
-    let texture = texture_creator
-        .create_texture_from_surface(&surface)
-        .map_err(|error| runtime_error(error.to_string()))?;
     let physical_rect = physical_rect_for_menu_rect(canvas, rect)?;
     let rect_width = i32::try_from(physical_rect.width).map_or(0_i32, |value| value);
     let rect_height = i32::try_from(physical_rect.height).map_or(0_i32, |value| value);
@@ -191,7 +188,7 @@ pub(super) fn draw_centered_text(
         surface.height(),
     );
 
-    copy_texture_at_physical_resolution(canvas, &texture, destination)
+    copy_surface_at_physical_resolution(canvas, &surface, destination)
 }
 
 /// Style options for left-aligned shell text drawing.
@@ -256,10 +253,6 @@ pub(super) fn draw_left_centered_text(
         .render(text)
         .blended(rgb_color(style.color))
         .map_err(|error| runtime_error(error.to_string()))?;
-    let texture_creator = canvas.texture_creator();
-    let texture = texture_creator
-        .create_texture_from_surface(&surface)
-        .map_err(|error| runtime_error(error.to_string()))?;
     let scaled_width = scale_percent_extent(surface.width(), style.scale_percent);
     let scaled_height = scale_percent_extent(surface.height(), style.scale_percent);
     let rect_height = i32::try_from(physical_rect.height).map_or(0_i32, |value| value);
@@ -275,7 +268,7 @@ pub(super) fn draw_left_centered_text(
         scaled_height,
     );
 
-    copy_texture_at_physical_resolution(canvas, &texture, destination)?;
+    copy_surface_at_physical_resolution(canvas, &surface, destination)?;
     draw_optional_caret(
         canvas,
         style.focused,
@@ -347,10 +340,6 @@ fn draw_text_at_with_color(
         .render(text)
         .blended(rgb_color(color))
         .map_err(|error| runtime_error(error.to_string()))?;
-    let texture_creator = canvas.texture_creator();
-    let texture = texture_creator
-        .create_texture_from_surface(&surface)
-        .map_err(|error| runtime_error(error.to_string()))?;
     let physical_rect = physical_rect_for_menu_rect(canvas, rect)?;
     let destination = SdlRect::new(
         physical_rect.x,
@@ -359,20 +348,18 @@ fn draw_text_at_with_color(
         surface.height(),
     );
 
-    copy_texture_at_physical_resolution(canvas, &texture, destination)
+    copy_surface_at_physical_resolution(canvas, &surface, destination)
 }
 
-/// Copies a text texture with renderer scaling temporarily disabled.
-fn copy_texture_at_physical_resolution(
+/// Copies a text surface with renderer scaling temporarily disabled.
+fn copy_surface_at_physical_resolution(
     canvas: &mut Canvas<Window>,
-    texture: &Texture<'_>,
+    surface: &SurfaceRef,
     destination: SdlRect,
 ) -> Result<(), MainMenuError> {
     canvas.set_viewport(None);
     canvas.set_scale(1.0_f32, 1.0_f32).map_err(runtime_error)?;
-    canvas
-        .copy(texture, None, destination)
-        .map_err(runtime_error)
+    crate::display::text_cache::copy(canvas,surface,destination,false).map_err(runtime_error)
 }
 
 /// Converts a menu-space text rectangle into physical output pixels.

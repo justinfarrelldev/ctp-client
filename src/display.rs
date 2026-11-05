@@ -1,5 +1,8 @@
 //! Shared same-window SDL presentation transitions; no rendering-scale changes.
 
+/// Bounded exact-pixel text textures shared by menu and gameplay on one renderer.
+pub mod text_cache;
+
 use crate::config::ctp2_options::Ctp2DisplayMode;
 use sdl2::video::{FullscreenType, Window, WindowPos};
 
