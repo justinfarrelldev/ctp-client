@@ -4,6 +4,26 @@ use crate::main_menu::{MainMenuAction,MainMenuError,MainMenuModel,MenuRect,shell
 use crate::gameplay::{GameplayOutcome,SinglePlayerLaunchConfig,server::ServerConfig,runtime_error};
 use sdl2::{event::Event,keyboard::{Keycode,Mod},mouse::MouseButton};
 use std::path::Path;
+#[test]
+fn native_menu_does_not_add_a_wait_after_rendering_or_presenting() {
+    let mut requested=None;
+    super::wait_between_frames(|duration|requested=Some(duration));
+    assert_eq!(requested,None,"menu presentation is uncapped: do not add16ms after completed work, or even yield with sleep(0)");
+}
+
+#[test]
+fn native_menu_test_fixture_selects_dummy_drivers_without_shell_environment() {
+    let result=with_sdl_test_lock(|| {
+        assert_eq!(std::env::var("SDL_VIDEODRIVER").as_deref(),Ok("dummy"),"test helper must isolate video even when cargo test is launched normally");
+        assert_eq!(std::env::var("SDL_AUDIODRIVER").as_deref(),Ok("dummy"),"native menu tests must not play through desktop audio");
+        let sdl=sdl2::init().map_err(super::runtime_error)?;
+        let video=sdl.video().map_err(super::runtime_error)?;
+        assert_eq!(video.current_video_driver(),"dummy","actual SDL backend, not only an environment hint");
+        Ok(())
+    });
+    assert!(result.is_ok(),"headless native menu fixture: {result:?}");
+}
+
 /// Explicit user behavior after an injected failure, not automatic startup retries.
 #[derive(Clone,Copy)]
 enum Script {

@@ -75,6 +75,8 @@ pub(super) struct UnitTexture<'texture> {
 
 /// Retained visibility-safe radar terrain on this SDL renderer only.
 mod radar;
+/// Exact source-ground black diamond, independent of hidden geography and revisions.
+mod hidden_ground;
 
 /// Loaded original textures. Composed diamonds are cached by variant and edges,
 /// not by map coordinate, and remain valid across authoritative projection updates.
@@ -93,6 +95,8 @@ pub(super) struct GameplayTextures<'texture> {
     ui_layer: Option<Texture<'texture>>,
     /// Terrain-only radar retained independently of moving markers and camera.
     radar:radar::TerrainCache<'texture>,
+    /// One immutable black/transparent ground mask on this renderer, never a terrain hat.
+    hidden_ground:Option<((u32,u32),Texture<'texture>)>,
     /// Source map icons, including brackets, flags and numbered heralds.
     icons: BTreeMap<u16, RgbaImage>,
     /// Uploaded map icons keyed by index and replacement color.
@@ -136,6 +140,10 @@ impl<'texture> GameplayTextures<'texture> {
     pub(super) fn with_creator_for_test(creator:&'texture TextureCreator<WindowContext>)->Self {
         let mut textures=Self::empty();textures.creator=Some(creator);textures
     }
+    /// Lazy renderer-local black ground; asset-free fixtures retain ordinary scanlines.
+    pub(super) fn hidden_ground_texture(&mut self,magnification:(u32,u32))->Result<Option<&Texture<'texture>>,GameplayError> {
+        hidden_ground::retained(self.creator,&mut self.hidden_ground,magnification)
+    }
     /// No terrain, canonical state or artwork is required to report a launch failure.
     fn empty()->Self {
         Self {
@@ -146,6 +154,7 @@ impl<'texture> GameplayTextures<'texture> {
             ui: Vec::new(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
+            hidden_ground:None,
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
             units: units::UnitTextures::default(),
@@ -193,6 +202,7 @@ impl<'texture> GameplayTextures<'texture> {
             units: units::UnitTextures::default(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
+            hidden_ground:None,
             city_catalog: match crate::gameplay::assets::cities::CityArtCatalog::load(root) {
                 Ok(catalog) => catalog,
                 Err(error) if strict => return Err(error),

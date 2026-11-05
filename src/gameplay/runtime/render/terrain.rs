@@ -64,14 +64,9 @@ pub(super) fn draw_map(
         if fog == FogState::Hidden {
             // Unknown land is an opaque ground diamond, not a dim preview
             // of the terrain or a black mountain-shaped information leak.
-            draw_fallback_tile(
-                canvas,
-                camera,
-                tile.terrain,
-                screen_x,
-                screen_y,
-                FogState::Hidden,
-            )?;
+            if !draw_cached_hidden(canvas,textures,camera,screen_x,screen_y)? {
+                draw_fallback_tile(canvas,camera,tile.terrain,screen_x,screen_y,FogState::Hidden)?;
+            }
             continue;
         }
         if let Some(texture) = textures.prepared_terrain_texture(state, point)? {
@@ -100,6 +95,32 @@ pub(super) fn draw_map(
     }
     Ok(())
 }
+
+/// Uses a retained exact hidden-ground raster when the native transform is pixel-aligned.
+fn draw_cached_hidden(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,camera:&Camera,x:i32,y:i32)->Result<bool,GameplayError> {
+    /* Released gfx/tilesys/tiledmap.cpp::TiledMap::BlackTile and
+     * tileutils.cpp::tileutils_BorkifyTile establish opaque black ground and
+     * staircase coverage (see textures/hidden_ground.rs). Keep the same painter
+     * position/order/headroom and nearest integer zoom; no LDL/input/scaling or
+     * known/explored art changes. Fractional native densities and unusual draw
+     * blending retain the original scanlines: a resampled alpha edge/additive
+     * copy is not assumed equivalent to separately transformed fill rectangles.
+     */
+    let scale=canvas.scale();
+    // Recognize exact1x..4x native densities without lossy float casts. Other
+    // densities keep scanlines; this is NOT a UI-scale clamp or resampling rule.
+    let density=|value:f32|(1_u16..=4_u16).find(|factor|f32::from(*factor).to_bits()==value.to_bits()).map(u32::from);
+    let Some((density_x,density_y))=density(scale.0).zip(density(scale.1)) else {return Ok(false);};
+    if !matches!(canvas.blend_mode(),sdl2::render::BlendMode::None|sdl2::render::BlendMode::Blend) {return Ok(false);}
+    let zoom=camera.tile_width().div_euclid(u32::from(TILE_PIXEL_WIDTH));
+    let Some(texture)=textures.hidden_ground_texture((zoom.saturating_mul(density_x),zoom.saturating_mul(density_y)))? else {return Ok(false);};
+    canvas.set_draw_color(Color::RGB(0_u8,0_u8,0_u8));
+    canvas.copy(texture,None,Rect::new(x,y,camera.tile_width(),camera.tile_height())).map_err(runtime_error)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests;
 
 /// Draws fallback ground when original tiles are unavailable.
 fn draw_fallback_tile(

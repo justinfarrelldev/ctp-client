@@ -18,8 +18,8 @@ use crate::gameplay::SinglePlayerLaunchConfig;
 
 use super::{ButtonVisualStyle, MainMenuAction, MainMenuError, MainMenuModel, MenuRect};
 
-/// Delay between menu frames.
-const FRAME_DELAY: Duration = Duration::from_millis(16);
+/// Menus are intentionally uncapped; rendering/presentation must not gain a fixed wait.
+const FRAME_DELAY: Duration = Duration::ZERO;
 /// Texture format matching bytes emitted by the RIM RGBA conversion path.
 const MENU_TEXTURE_FORMAT: PixelFormatEnum = PixelFormatEnum::RGBA32;
 /// Magenta color used by original CTP2 shell button art as a chroma key.
@@ -195,13 +195,17 @@ pub(super) fn run_headless_events_for_test(
     })
 }
 
-/// Runs one SDL test action while holding the process-wide SDL test lock.
+/// Isolates native menu tests under dummy drivers while holding the shared SDL lock.
 #[cfg(test)]
 fn with_sdl_test_lock<T>(
     action: impl FnOnce() -> Result<T, MainMenuError>,
 ) -> Result<T, MainMenuError> {
     let guard = crate::sdl_test_lock::lock_sdl_for_test().map_err(runtime_error)?;
+    // Session/semantic tests call the real visible-window owner. Isolate those
+    // too, rather than relying on a caller exporting dummy drivers in its shell.
+    let environment=crate::gameplay::runtime::test_support::HeadlessSdlEnvironment::apply();
     let result = action();
+    drop(environment);
     drop(guard);
     result
 }

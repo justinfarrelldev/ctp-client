@@ -93,11 +93,22 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
         draw_current_menu(&mut canvas,&texture_creator,&textures,model,&shell_state,mouse_x,mouse_y,frame_font,information.as_mut())?;
         rendered_frames=rendered_frames.saturating_add(1);
         if options.frame_limit.is_some_and(|limit|rendered_frames>=limit){break;}
-        thread::sleep(FRAME_DELAY);
+        wait_between_frames(thread::sleep);
     }
     let action=selected_action.ok_or_else(||runtime_error("menu loop ended without an action".to_owned()))?;
     Ok(action)
 }
+/// The production menu pacing seam permits fileless observation of requested waits.
+fn wait_between_frames(sleep:impl FnOnce(core::time::Duration)) {
+    /* Client performance correction, not a retail layout/LDL change: the former
+     * unconditional16ms wait followed event/render/present work, turning11ms of
+     * work into27ms frames. User requests uncapped menu presentation, not a new
+     * target-FPS guess. Do not call sleep(0): it can still yield on Windows.
+     * Gameplay retains its independent elapsed-work-aware pacing policy.
+     */
+    if !FRAME_DELAY.is_zero() {sleep(FRAME_DELAY);}
+}
+
 /// Setup exposes only safe bounded diagnostics; unrelated resource/transport text stays private.
 #[expect(clippy::pattern_type_mismatch,reason="Borrow safe diagnostics from non-Copy error variants without cloning captured strings")]
 fn safe_message(error:&GameplayError)->String {

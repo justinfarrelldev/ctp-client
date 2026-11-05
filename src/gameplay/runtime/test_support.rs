@@ -5,7 +5,7 @@ use sdl2::video::Window;
 use std::ffi::{OsStr, OsString};
 
 /// Scoped environment changes; callers must hold the shared SDL test lock.
-pub(super) struct HeadlessSdlEnvironment {
+pub struct HeadlessSdlEnvironment {
     /// Previous video driver.
     previous_video_driver: Option<OsString>,
     /// Previous audio driver.
@@ -14,7 +14,7 @@ pub(super) struct HeadlessSdlEnvironment {
 
 impl HeadlessSdlEnvironment {
     /// Applies dummy drivers while the caller holds the SDL test lock.
-    pub(super) fn apply() -> Self {
+    pub(crate) fn apply() -> Self {
         let environment = Self {
             previous_video_driver: std::env::var_os("SDL_VIDEODRIVER"),
             previous_audio_driver: std::env::var_os("SDL_AUDIODRIVER"),
