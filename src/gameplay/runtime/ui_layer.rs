@@ -25,6 +25,13 @@ pub(super) fn raster_extent(extent:(u32,u32),scale:(f32,f32),percent:u16)->Resul
     Ok(((multiply(extent.0)?,multiply(extent.1)?),f32::from(density)))
 }
 
+/// Exact-density copies keep native pixels; fractional copies filter glyph coverage.
+#[expect(clippy::float_arithmetic, reason = "Compare SDL output/UI scale with integer raster density without lossy integer casts")]
+pub(super) fn needs_filter(scale:(f32,f32),percent:u16,density:f32)->bool {
+    let native=(density*100.0_f32).to_bits();
+    (scale.0*f32::from(percent)).to_bits()!=native || (scale.1*f32::from(percent)).to_bits()!=native
+}
+
 /// Paints one overlay and restores renderer state even on a failed paint.
 pub(super) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
     if display::scale().percent()==100_u16 {return paint(canvas,textures);}
@@ -42,6 +49,20 @@ pub(super) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTe
     let restored=canvas.set_scale(previous.0,previous.1).map_err(runtime_error);
     canvas.set_viewport(viewport);canvas.set_clip_rect(clip);
     let (width,height)=display::pixel_point(i32::try_from(extent.0).unwrap_or(i32::MAX),i32::try_from(extent.1).unwrap_or(i32::MAX));
-    let composed=switched.and(result).and(restored).and_then(|()|canvas.copy(&layer,None,Rect::new(0_i32,0_i32,u32::try_from(width).unwrap_or(1_u32),u32::try_from(height).unwrap_or(1_u32))).map_err(runtime_error));
+    /* Released ui/aui_common/aui_textbase.cpp::DrawThisText and
+     * aui_bitmapfont.cpp::DrawString paint source-font coverage; installed
+     * English ctp_template.ldl::CTP2_STANDARD_FONT/controlpanel.ldl::MainMenu
+     * and editqueue.ldl::EditQueue define faces/controls, not nearest-neighbor
+     * magnification. This user-requested quality correction filters the FINAL
+     * fractional UI composite, where nearest sampling still discarded smooth
+     * dense glyph coverage at 175%. Integer rasterization above keeps adjacent
+     * art edges seamless; antialiasing an OUTER edge is not an internal gap.
+     * Reset sampling on cached targets for exact-density copies. No font size,
+     * geometry/input, map sampling, preferences or main-menu changes.
+     */
+    let composed=switched.and(result).and(restored).and_then(|()| {
+        super::frame::texture_sampling(&layer,needs_filter(previous,display::scale().percent(),density))?;
+        canvas.copy(&layer,None,Rect::new(0_i32,0_i32,u32::try_from(width).unwrap_or(1_u32),u32::try_from(height).unwrap_or(1_u32))).map_err(runtime_error)
+    });
     textures.retain_ui_layer(layer);composed
 }

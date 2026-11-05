@@ -129,6 +129,9 @@ mod clipping_tests;
 /// Native output-density glyph regression, with in-memory SDL readback only.
 #[cfg(test)]
 mod resolution_tests;
+/// Fractional final-composite glyph coverage with independent native pixel oracles.
+#[cfg(test)]
+mod fractional_tests;
 
 /// Honors source word-wrapping at the control width, preserving paragraph breaks.
 /// The native font supplies real glyph/kerning metrics; asset-free bitmap tests

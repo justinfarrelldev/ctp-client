@@ -13,7 +13,23 @@ fn ui_scale_fractional_adjacent_quads_never_leave_background_seams() {
                 for x in 0_i32..100_i32 {target.fill_rect(sdl2::rect::Rect::new(x,0_i32,1_u32,16_u32)).map_err(crate::gameplay::runtime_error)?;}Ok(())
             }).map_err(|error|error.to_string())?;
             let pixels=canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)?;
-            for x in 0_usize..usize::from(percent) {let index=x.saturating_mul(4_usize);if pixels[index..index.saturating_add(3_usize)]!=[90_u8,140_u8,190_u8] {return Err(format!("background seam at {percent}% x{x}"));}}
+            // Independent single-rectangle oracle: every pixel must match,
+            // including filtered outer edges and completely untouched landscape.
+            // An antialiased OUTER edge is coverage, not an inter-quad seam.
+            let density=if percent<100_u16 {1_u32} else {2_u32};let extent=display::size();
+            let mut reference=creator.create_texture_target(sdl2::pixels::PixelFormatEnum::RGBA8888,extent.0.saturating_mul(density),extent.1.saturating_mul(density)).map_err(|error|error.to_string())?;
+            reference.set_blend_mode(sdl2::render::BlendMode::Blend);
+            let mut filled=Ok(());
+            canvas.with_texture_canvas(&mut reference,|target| {
+                target.set_draw_color(sdl2::pixels::Color::RGBA(0_u8,0_u8,0_u8,0_u8));target.clear();
+                target.set_draw_color(sdl2::pixels::Color::RGB(90_u8,140_u8,190_u8));
+                filled=target.fill_rect(sdl2::rect::Rect::new(0_i32,0_i32,100_u32.saturating_mul(density),16_u32.saturating_mul(density)));
+            }).map_err(|error|error.to_string())?;filled?;
+            crate::gameplay::runtime::frame::linear_sampling(&reference).map_err(|error|error.to_string())?;
+            canvas.set_draw_color(sdl2::pixels::Color::RGB(3_u8,5_u8,7_u8));canvas.clear();
+            let (width,height)=display::pixel_point(i32::try_from(extent.0).map_err(|error|error.to_string())?,i32::try_from(extent.1).map_err(|error|error.to_string())?);
+            canvas.copy(&reference,None,sdl2::rect::Rect::new(0_i32,0_i32,u32::try_from(width).map_err(|error|error.to_string())?,u32::try_from(height).map_err(|error|error.to_string())?))?;
+            if pixels!=canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)? {return Err(format!("{percent}% adjacent art quads do not match seamless filtered single-rectangle coverage"));}
             let untouched=60_usize.saturating_mul(200_usize).saturating_add(190_usize).saturating_mul(4_usize);if pixels[untouched..untouched.saturating_add(3_usize)]!=[3_u8,5_u8,7_u8] {return Err("transparent overlay changed uncovered landscape".to_owned());}
         }Ok(())
     });assert!(result.is_ok(),"fractional overlay rasterization: {result:?}");

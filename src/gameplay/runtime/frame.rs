@@ -84,8 +84,14 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
 
 /// Downsamples dense vector glyphs/overlay targets without nearest-neighbor steps.
 pub(super) fn linear_sampling(texture:&Texture<'_>)->Result<(),GameplayError> {
+    texture_sampling(texture,true)
+}
+
+/// Sets explicit per-texture sampling, including resetting cached native copies.
+pub(super) fn texture_sampling(texture:&Texture<'_>,linear:bool)->Result<(),GameplayError> {
+    let mode=if linear {sdl2::sys::SDL_ScaleMode::SDL_ScaleModeLinear} else {sdl2::sys::SDL_ScaleMode::SDL_ScaleModeNearest};
     // SAFETY: The borrowed texture is live on this renderer's owning thread.
     // SDL retains no Rust pointer. rust-sdl2 0.37 lacks this SDL 2.0.12 wrapper.
-    let status=unsafe {sdl2::sys::SDL_SetTextureScaleMode(texture.raw(),sdl2::sys::SDL_ScaleMode::SDL_ScaleModeLinear)};
+    let status=unsafe {sdl2::sys::SDL_SetTextureScaleMode(texture.raw(),mode)};
     if status==0_i32 {Ok(())} else {Err(runtime_error(sdl2::get_error()))}
 }
