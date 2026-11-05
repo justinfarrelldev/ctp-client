@@ -3,11 +3,11 @@ use super::text::draw_text;
 use crate::gameplay::model::GameState;
 use crate::gameplay::ui_model::{InGameUiModel, history, management::ManagerKind};
 use crate::gameplay::{GameplayError, runtime_error};
+use crate::gameplay::runtime::fonts::Font;
 use sdl2::{
     pixels::Color,
     rect::{Point, Rect},
     render::Canvas,
-    ttf::Font,
     video::Window,
 };
 

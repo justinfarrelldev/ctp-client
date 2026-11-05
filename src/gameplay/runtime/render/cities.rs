@@ -13,7 +13,8 @@ use crate::gameplay::runtime::{Camera, textures::GameplayTextures};
 use crate::gameplay::server::ServerCityProjection;
 use crate::gameplay::ui_model::InGameUiModel;
 use crate::gameplay::{GameplayError, runtime_error};
-use sdl2::{pixels::Color, rect::Rect, render::Canvas, ttf::Font, video::Window};
+use sdl2::{pixels::Color, rect::Rect, render::Canvas, video::Window};
+use crate::gameplay::runtime::fonts::Font;
 
 /// Exact projected identity; coordinates or a duplicate name are not identity.
 fn source<'state>(state: &'state GameState, city: &City) -> Option<&'state ServerCityProjection> {
@@ -135,7 +136,7 @@ pub(super) fn draw_labels(
             .unwrap_or(1_i32)
             .max(1_i32);
         let y = y.saturating_sub(12_i32.saturating_mul(zoom));
-        let height = u32::try_from(font.map_or(12_i32, Font::height))
+        let height = u32::try_from(font.map_or(12_i32, |font| font.height()))
             .unwrap_or(12_u32)
             .max(10_u32);
         /* Released source under ctp2_source/ctp2_code/:

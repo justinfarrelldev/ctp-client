@@ -165,6 +165,17 @@ pub fn run_headless_smoke_for_test(
     result
 }
 
+/// Honors the same saved resolution as the shell; malformed zero extents use retail minimum.
+const fn requested_window_size(config:&SinglePlayerLaunchConfig)->(u32,u32) {
+    /* Released ui/interface/graphicsresscreen.cpp::graphicsresscreen_acceptPress
+     * saves ScreenResScreen's selected screen dimensions. The client applies
+     * them immediately: standalone gameplay must not silently start at 800x600
+     * while the shared menu/game window honors the saved Graphics resolution.
+     */
+    let resolution=config.graphics.resolution;
+    if resolution.width==0_u32 || resolution.height==0_u32 {(DEFAULT_WINDOW_WIDTH,DEFAULT_WINDOW_HEIGHT)} else {(resolution.width,resolution.height)}
+}
+
 /// Runs the SDL gameplay loop with injectable options.
 fn run_sdl_game_with_options(
     config: &SinglePlayerLaunchConfig,
@@ -172,12 +183,14 @@ fn run_sdl_game_with_options(
 ) -> Result<GameplayOutcome, GameplayError> {
     let sdl = sdl2::init().map_err(runtime_error)?;
     let video = sdl.video().map_err(runtime_error)?;
+    let (width,height)=requested_window_size(config);
     let window = video
         .window(
             "Call to Power II - Game",
-            DEFAULT_WINDOW_WIDTH,
-            DEFAULT_WINDOW_HEIGHT,
+            width,
+            height,
         )
+        .allow_highdpi()
         .position_centered()
         .build()
         .map_err(|error| runtime_error(error.to_string()))?;

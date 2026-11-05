@@ -1,9 +1,9 @@
 //! Render a full-window gameplay surface with native-sized LDL controls.
 //!
 //! Scaling each SDL draw independently drops thin glyph strokes and causes
-//! one-pixel gaps at fractional high-DPI output sizes. A reusable logical-window
+//! one-pixel gaps at fractional high-DPI output sizes. A reusable drawable-sized
 //! target keeps terrain, text, reticles, chrome and hit coordinates in agreement;
-//! it is no longer a fixed800x600 image enlarged on widescreen displays.
+//! window points remain layout coordinates, never the backing pixel resolution.
 
 use super::{
     Camera, MovementInputState, configure_gameplay_canvas, render, textures::GameplayTextures,
@@ -15,22 +15,29 @@ use sdl2::pixels::Color;
 use sdl2::render::{Canvas, Texture, TextureCreator};
 use sdl2::video::{Window, WindowContext};
 
-/// Creates a native logical-window target rather than an enlarged800x600 image.
-pub(super) fn new_target(creator:&TextureCreator<WindowContext>) -> Result<Texture<'_>,GameplayError> {
-    let extent=crate::gameplay::display::map_size();
+/// Physical drawable target, retaining the minimum-size downsampling fallback.
+fn target_extent(canvas:&Canvas<Window>)->Result<(u32,u32),GameplayError> {
+    let output=canvas.output_size().map_err(runtime_error)?;
+    let logical=crate::gameplay::display::map_size();
+    Ok((output.0.max(logical.0),output.1.max(logical.1)))
+}
+/// Creates a real drawable-pixel target, not a magnified window-point raster.
+pub(super) fn new_target<'texture>(creator:&'texture TextureCreator<WindowContext>,canvas:&Canvas<Window>) -> Result<Texture<'texture>,GameplayError> {
+    let extent=target_extent(canvas)?;
     creator.create_texture_target(None,extent.0,extent.1).map_err(|error|runtime_error(error.to_string()))
 }
-/// Reallocates only after actual logical-window resize; unchanged frames reuse it.
-pub(super) fn refresh_target<'texture>(creator:&'texture TextureCreator<WindowContext>,frame:&mut Texture<'texture>) -> Result<(),GameplayError> {
-    let extent=crate::gameplay::display::map_size(); let current=frame.query();
-    if (current.width,current.height)!=extent { *frame=new_target(creator)?; }
+/// Reallocates on drawable/window resize, including DPI-only changes; otherwise reuses it.
+pub(super) fn refresh_target<'texture>(creator:&'texture TextureCreator<WindowContext>,frame:&mut Texture<'texture>,canvas:&Canvas<Window>) -> Result<(),GameplayError> {
+    let extent=target_extent(canvas)?; let current=frame.query();
+    if (current.width,current.height)!=extent { *frame=new_target(creator,canvas)?; }
     Ok(())
 }
 
 /// Composes one full-window frame and uploads it without presenting or file writes.
 #[expect(
     clippy::too_many_arguments,
-    reason = "Borrowed SDL resources and immutable scene state have independent owners"
+    clippy::float_arithmetic,
+    reason = "Independent borrowed rendering owners; SDL transforms require physical-pixel/window-point floating ratios"
 )]
 pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     canvas: &mut Canvas<Window>,
@@ -44,9 +51,24 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
 ) -> Result<(), GameplayError> {
     let font = font.into();
     let mut result = Ok(());
+    let logical=crate::gameplay::display::map_size();
+    let raster=frame.query();
+    let ratio=|pixels:u32,points:u32|->Result<f32,GameplayError> {
+        Ok(f32::from(u16::try_from(pixels).map_err(|error|runtime_error(error.to_string()))?)/f32::from(u16::try_from(points).map_err(|error|runtime_error(error.to_string()))?))
+    };
+    let scale=(ratio(raster.width,logical.0)?,ratio(raster.height,logical.1)?);
+    /* Released ui/aui_common/aui_ui.cpp::aui_UI/CreateScreen and gfx/tilesys/tiledmap.cpp::
+     * TiledMap paint into the screen surface; controlpanel.ldl::MainMenu and
+     * ControlPanelWindow.ControlPanel.ControlTabPanel.UnitTab.TabPanel establish logical controls, not a low-DPI framebuffer limit.
+     * SDL window points can be half the drawable pixels on modern displays.
+     * Preserve existing geometry/input and UI scale, but rasterize the whole
+     * gameplay surface at drawable density. Vector text selects dense faces;
+     * original bitmap terrain/art necessarily retain their source detail.
+     */
     canvas
         .with_texture_canvas(frame, |target| {
             result = configure_gameplay_canvas(target).and_then(|()| {
+                target.set_scale(scale.0,scale.1).map_err(runtime_error)?;
                 render::draw_frame(target, textures, state, ui, camera, input, font)
             });
         })
@@ -55,18 +77,15 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     configure_gameplay_canvas(canvas)?;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.clear();
-    // SAFETY: `frame` owns a live SDL texture on this renderer's thread. This
-    // call only sets its sampling mode; SDL retains no borrowed Rust pointer.
-    // rust-sdl2 0.37 does not yet wrap the SDL 2.0.12 texture filtering API.
-    let status = unsafe {
-        sdl2::sys::SDL_SetTextureScaleMode(
-            frame.raw(),
-            sdl2::sys::SDL_ScaleMode::SDL_ScaleModeLinear,
-        )
-    };
-    if status != 0_i32 {
-        return Err(runtime_error(sdl2::get_error()));
-    }
+    linear_sampling(frame)?;
     let destination = super::viewport::destination(canvas)?;
     canvas.copy(frame, None, destination).map_err(runtime_error)
+}
+
+/// Downsamples dense vector glyphs/overlay targets without nearest-neighbor steps.
+pub(super) fn linear_sampling(texture:&Texture<'_>)->Result<(),GameplayError> {
+    // SAFETY: The borrowed texture is live on this renderer's owning thread.
+    // SDL retains no Rust pointer. rust-sdl2 0.37 lacks this SDL 2.0.12 wrapper.
+    let status=unsafe {sdl2::sys::SDL_SetTextureScaleMode(texture.raw(),sdl2::sys::SDL_ScaleMode::SDL_ScaleModeLinear)};
+    if status==0_i32 {Ok(())} else {Err(runtime_error(sdl2::get_error()))}
 }

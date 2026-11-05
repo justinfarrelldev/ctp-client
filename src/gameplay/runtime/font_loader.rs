@@ -1,7 +1,8 @@
 //! Session font loading shared by live gameplay and fileless native previews.
 use super::fonts::discovery;
 use crate::gameplay::ui_model::management::typography::SourceFont;
-use sdl2::ttf::{Font, Hinting, Sdl2TtfContext};
+use super::fonts::Font;
+use sdl2::ttf::{Hinting, Sdl2TtfContext};
 use std::path::Path;
 /// The original selected-installation face precedes explicit system fallbacks.
 /// Preserve existing body raster size/hinting; discovery never copies font files.
@@ -16,7 +17,7 @@ pub(super) fn load_gameplay_font<'ttf>(
             path.display()
         );
     }
-    let mut font = context.load_font(path, 13_u16).ok()?;
-    font.set_hinting(Hinting::Mono);
+    let mut font = Font::load(context, &path, 13_u16).ok()?;
+    font.set_hinting(&Hinting::Mono);
     Some(font)
 }

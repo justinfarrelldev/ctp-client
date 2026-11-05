@@ -24,12 +24,13 @@ fn ui_scale_overlay_reuses_target_and_restores_renderer_after_paint_failure() {
     let result=crate::gameplay::runtime::test_support::with_canvas((200_u32,120_u32),|canvas| {
         let mut scope=display::Scope::new((200_u32,120_u32));scope.set_ui_scale(UiScale::from_percent(125_u16).ok_or("scale")?);
         let creator=canvas.texture_creator();let mut textures=GameplayTextures::information(Path::new(env!("CARGO_MANIFEST_DIR")),&creator);
-        let layer=textures.take_ui_layer(display::size()).map_err(|error|error.to_string())?;let identity=layer.raw();textures.retain_ui_layer(layer);
+        let extent=crate::gameplay::runtime::ui_layer::raster_extent(display::size(),(2.0_f32,2.0_f32),125_u16).map_err(|error|error.to_string())?.0;
+        let layer=textures.take_ui_layer(extent).map_err(|error|error.to_string())?;let identity=layer.raw();textures.retain_ui_layer(layer);
         canvas.set_scale(2.0_f32,2.0_f32)?;canvas.set_viewport(sdl2::rect::Rect::new(2_i32,3_i32,80_u32,40_u32));canvas.set_clip_rect(sdl2::rect::Rect::new(4_i32,5_i32,20_u32,10_u32));
         let viewport=canvas.viewport();let clip=canvas.clip_rect();
         let failure=crate::gameplay::runtime::ui_layer::draw(canvas,&mut textures,|_target,_textures|Err(crate::gameplay::runtime_error("injected paint failure".to_owned())));
         if failure.is_ok()||canvas.scale().0.to_bits()!=2.0_f32.to_bits()||canvas.viewport()!=viewport||canvas.clip_rect()!=clip||canvas.output_size()? != (200_u32,120_u32) {return Err("failed overlay leaked target/scale/viewport/clip".to_owned());}
-        let retained=textures.take_ui_layer(display::size()).map_err(|error|error.to_string())?;if retained.raw()!=identity {return Err("unchanged UI target was reallocated".to_owned());}textures.retain_ui_layer(retained);
+        let retained=textures.take_ui_layer(extent).map_err(|error|error.to_string())?;if retained.raw()!=identity {return Err("unchanged UI target was reallocated".to_owned());}textures.retain_ui_layer(retained);
         scope.resize((240_u32,150_u32));let resized=textures.take_ui_layer(display::size()).map_err(|error|error.to_string())?;
         if (resized.query().width,resized.query().height)!=display::size() {return Err("UI target did not resize with virtual extent".to_owned());}Ok(())
     });assert!(result.is_ok(),"UI surface reuse/error recovery: {result:?}");
@@ -62,7 +63,7 @@ fn ui_scale_leaves_terrain_units_and_landscape_target_pixel_identical() {
         let mut textures=GameplayTextures::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2"),&creator,true).map_err(|error|error.to_string())?;
         let mut state=GameState::new(24_u16,18_u16,1_u8,42_u64);state.popups.clear();for tile in &mut state.tiles {tile.fog=FogState::Visible;}
         let camera=Camera::centered_on_selected(&state);let input=MovementInputState::default();let mut ui=InGameUiModel::default();
-        let target=crate::gameplay::runtime::frame::new_target(&creator).map_err(|error|error.to_string())?;
+        let target=crate::gameplay::runtime::frame::new_target(&creator,canvas).map_err(|error|error.to_string())?;
         let mut reference=None;let mut composed_reference=None;
         for percent in [25_u16,100_u16,175_u16,200_u16] {
             let selected=UiScale::from_percent(percent).ok_or_else(||"invalid test scale".to_owned())?;screen.set_ui_scale(selected);ui.management.ui_scale=selected;

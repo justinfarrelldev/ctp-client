@@ -6,6 +6,9 @@ use crate::gameplay::{GameplayError, runtime_error};
 
 /// Shared licensed-system/opted-in installation policy for all gameplay text.
 pub(super) mod discovery;
+/// Source metrics plus bounded session-owned output-density faces.
+pub(super) mod density;
+pub(super) use density::Font;
 /// Fileless installation-first/font-name path-boundary regressions.
 #[cfg(test)]
 mod discovery_tests;
@@ -13,7 +16,7 @@ mod discovery_tests;
 #[cfg(test)]
 mod tests;
 use alloc::collections::BTreeMap;
-use sdl2::ttf::{Font, FontStyle, Hinting, Sdl2TtfContext};
+use sdl2::ttf::{FontStyle, Hinting, Sdl2TtfContext};
 
 /// Loaded once per SDL session/capture; lifetimes enforce shutdown before TTF context.
 pub(super) struct ManagementFonts<'ttf> {
@@ -39,10 +42,9 @@ impl<'ttf> ManagementFonts<'ttf> {
                     path.display()
                 );
             }
-            let mut font = context
-                .load_font(&path, key.pixel_size())
+            let mut font = Font::load(context, &path, key.pixel_size())
                 .map_err(runtime_error)?;
-            font.set_hinting(Hinting::Mono);
+            font.set_hinting(&Hinting::Mono);
             let mut style = FontStyle::NORMAL;
             /* Original ctp2_source/ctp2_code/ui/aui_common/aui_textbase.cpp::
              * TextReloadFont passes explicit flags alongside the named face
@@ -129,9 +131,9 @@ impl<'draw, 'ttf, 'rwops> RenderFonts<'draw, 'ttf, 'rwops> {
     /// Identities of live immutable roots held by the typed raster-frame scope.
     pub(super) fn raster_font_keys(self) -> Vec<usize> {
         let mut keys = Vec::new();
-        if let Some(font) = self.body { keys.push(core::ptr::from_ref(font).addr()); }
+        if let Some(font) = self.body { keys.extend(font.raster_keys()); }
         if let Some(fonts) = self.management {
-            keys.extend(fonts.faces.values().map(|font| core::ptr::from_ref(font).addr()));
+            keys.extend(fonts.faces.values().flat_map(Font::raster_keys));
         }
         keys.sort_unstable();
         keys.dedup();

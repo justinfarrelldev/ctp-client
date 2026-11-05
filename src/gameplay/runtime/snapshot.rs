@@ -202,7 +202,7 @@ pub fn render_preview_scene_scaled(root:&Path,size:(u32,u32),menu:Option<MenuCat
     let source_fonts = ManagementFonts::load(&ttf, &ui.management)?;
     source_fonts.measure(&mut ui.management);
     let (camera, input) = scene::preview_presentation(scene, &mut state, &textures, &mut ui);
-    let mut frame_texture = frame::new_target(&creator)?;
+    let mut frame_texture = frame::new_target(&creator,&canvas)?;
     frame::draw_scaled_frame(
         &mut canvas,
         &mut frame_texture,

@@ -1,4 +1,4 @@
-//! Rasterize native UI before one scaled copy, avoiding fractional quad seams.
+//! Rasterize UI at an integer output density before one seamless fitted copy.
 use super::textures::GameplayTextures;
 use crate::gameplay::{display,GameplayError,runtime_error};
 use sdl2::{pixels::Color,rect::Rect,render::Canvas,video::Window};
@@ -8,25 +8,39 @@ use sdl2::{pixels::Color,rect::Rect,render::Canvas,video::Window};
  * from graphics.ldl/sound.ldl. controlpanel.ldl's adjacent panel/art pieces
  * share native integer edges. Our NEW UI scaling must not independently round
  * these pieces: SDL's fractional per-quad scaling left background seams.
- * Paint the same source UI at1x into a transparent UI-only surface, then copy
- * once. No terrain/units/map labels are sampled or scaled. The1x path remains
- * direct and pixel-identical. Cache one surface, reallocating only on reflow;
- * at0.25x its dimensions are4x the window (16x pixels), an explicit memory cost.
+ * Previously this surface was always 1x, magnifying low-resolution text when
+ * UI scale exceeded 100%. Use an INTEGER raster density at least as large as
+ * the UI multiplier times drawable DPI, then copy once. Integer art edges
+ * retain the seam fix; fonts independently rasterize at that density. Logical
+ * controls, hit tests and the unchanged main menu keep their existing sizes.
+ * No terrain/units/map labels are sampled. At 0.25x the existing 16x-window
+ * allocation remains; at enlarged scales the target follows output density.
  */
+/// Integer-density target preserves shared art edges and resolves enlarged glyphs.
+#[expect(clippy::float_arithmetic, reason = "SDL output scale times the user UI multiplier selects an integer raster density")]
+pub(super) fn raster_extent(extent:(u32,u32),scale:(f32,f32),percent:u16)->Result<((u32,u32),f32),GameplayError> {
+    let requested=scale.0.max(scale.1)*f32::from(percent)/100.0_f32;
+    let density=if requested<=1.0_f32 {1_u16} else if requested<=2.0_f32 {2_u16} else if requested<=4.0_f32 {4_u16} else {8_u16};
+    let multiply=|size:u32|size.checked_mul(u32::from(density)).ok_or_else(||runtime_error("UI raster dimensions overflow".to_owned()));
+    Ok(((multiply(extent.0)?,multiply(extent.1)?),f32::from(density)))
+}
+
 /// Paints one overlay and restores renderer state even on a failed paint.
 pub(super) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
     if display::scale().percent()==100_u16 {return paint(canvas,textures);}
-    let extent=display::size();let mut layer=textures.take_ui_layer(extent)?;
+    let extent=display::size();
     let previous=canvas.scale();let viewport=canvas.viewport();let clip=canvas.clip_rect();
+    let (raster_extent,density)=raster_extent(extent,previous,display::scale().percent())?;
+    let mut layer=textures.take_ui_layer(raster_extent)?;
     let mut result=Ok(());
     let switched=canvas.with_texture_canvas(&mut layer,|target| {
         target.set_viewport(None);target.set_clip_rect(None);
-        result=target.set_scale(1.0_f32,1.0_f32).map_err(runtime_error).and_then(|()| {
+        result=target.set_scale(density,density).map_err(runtime_error).and_then(|()| {
             target.set_draw_color(Color::RGBA(0_u8,0_u8,0_u8,0_u8));target.clear();paint(target,textures)
         });
     }).map_err(|error|runtime_error(error.to_string()));
-    canvas.set_viewport(viewport);canvas.set_clip_rect(clip);
     let restored=canvas.set_scale(previous.0,previous.1).map_err(runtime_error);
+    canvas.set_viewport(viewport);canvas.set_clip_rect(clip);
     let (width,height)=display::pixel_point(i32::try_from(extent.0).unwrap_or(i32::MAX),i32::try_from(extent.1).unwrap_or(i32::MAX));
     let composed=switched.and(result).and(restored).and_then(|()|canvas.copy(&layer,None,Rect::new(0_i32,0_i32,u32::try_from(width).unwrap_or(1_u32),u32::try_from(height).unwrap_or(1_u32))).map_err(runtime_error));
     textures.retain_ui_layer(layer);composed

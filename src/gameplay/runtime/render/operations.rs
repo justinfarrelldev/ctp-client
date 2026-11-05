@@ -1,5 +1,6 @@
 //! Native original-art confirmation/input forms above managers and map controls.
-use sdl2::{pixels::Color,rect::{Rect,Point},render::Canvas,ttf::Font,video::Window};
+use crate::gameplay::runtime::fonts::Font;
+use sdl2::{pixels::Color,rect::{Rect,Point},render::Canvas,video::Window};
 use crate::gameplay::{GameplayError,runtime_error};
 use crate::gameplay::model::GameState;
 use crate::gameplay::ui_model::{InGameUiModel,MenuRect,operations::{OperationDialog,InputKind}};

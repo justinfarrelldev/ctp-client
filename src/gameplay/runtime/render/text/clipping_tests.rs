@@ -69,7 +69,7 @@ fn clipped_native_surface_matches_original_copy_pixels_and_preserves_clip() {
                 canvas.set_draw_color(Color::RGB(0, 0, 0));
                 canvas.clear();
                 canvas.set_clip_rect(clip);
-                copy_text_surface(canvas, &surface, origin.0, origin.1).map_err(|error| error.to_string())?;
+                copy_text_surface(canvas, &surface, origin.0, origin.1, 1_u32).map_err(|error| error.to_string())?;
                 assert_eq!(canvas.clip_rect(), Some(clip), "optimization never changes caller clip");
                 let actual = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
                 canvas.set_clip_rect(None);

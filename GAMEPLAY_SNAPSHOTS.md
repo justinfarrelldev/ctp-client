@@ -1,6 +1,6 @@
 # CTP2 gameplay rendering and visual checks
 
-The gameplay renderer composes an **800×600 logical frame**, then uniformly scales the complete frame into the existing SDL window. At 640×480 this reproduces the reference's 80%-sized LDL controls and 94×72 native terrain art. Text and thin borders are scaled with the frame rather than separately rounded. The map centers normally; the accidental pan in the reference is not reproduced. The main-menu renderer is unchanged.
+Gameplay uses the **full window for logical layout and actual SDL drawable pixels for its framebuffer**, including high-DPI outputs. It is not an800×600 image enlarged at high resolutions.800×600 remains the minimum logical layout: at640×480 that minimum is downsampled to preserve reference-sized controls. The UI-scale preference affects overlays only; terrain, sprites, map labels and camera zoom retain their existing logical geometry. Enlarged/HiDPI text uses session-owned higher-density vector fonts with unchanged source-size layout metrics, rather than magnified small glyphs. Integer-density overlay targets preserve adjoining art edges. Original bitmap artwork still has its inherent source detail. The main-menu renderer is unchanged.
 
 ## Offline screenshots
 
@@ -17,7 +17,7 @@ SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
   cargo run --example gameplay-snapshot -- ctp2 images/options.png 640 480 Options terrain
 ```
 
-Replace `ctp2` with the installed game root. Use `800 600` for native-pixel inspection, or a larger 4:3 size to inspect whole-frame scaling. On Windows, omit the shell environment assignments; run with a normal video driver, or set the two variables using the shell's syntax. Optional menu titles are `Empire`, `Cities`, `Units`, `Diplomacy`, `Stats`, `Options`, or `none`.
+Replace `ctp2` with the installed game root. Use `800 600` for minimum-layout inspection, or a larger output size to inspect full-window rendering. Add `--ui-scale=200` to inspect enlarged HUD text without changing map zoom. On Windows, omit the shell environment assignments; run with a normal video driver, or set the two variables using the shell's syntax. Optional menu titles are `Empire`, `Cities`, `Units`, `Diplomacy`, `Stats`, `Options`, or `none`.
 
 **The `terrain` scene is a deliberately hand-built visual fixture.** It mixes biome edges, water, river connections, visible/explored/unknown cells, and a selected stack in one small area. Its visibility is not calculated from the settler's position and is not evidence about server sightlines. Its visibility layout has intentionally been left unchanged. The default scene instead uses the existing deterministic local preview generator. Neither scene is a playable or authoritative game.
 

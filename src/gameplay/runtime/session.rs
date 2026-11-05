@@ -103,7 +103,7 @@ fn bootstrap_state(
 /// Loads source controls once and measures with the actual native gameplay font.
 fn interface(
     config: &SinglePlayerLaunchConfig,
-    font: Option<&sdl2::ttf::Font<'_, '_>>,
+    font: Option<&super::fonts::Font<'_, '_>>,
     audio: Option<&dyn crate::gameplay::audio::options::AudioRuntime>,
 ) -> Result<InGameUiModel, GameplayError> {
     let mut ui = InGameUiModel::default();
@@ -234,7 +234,7 @@ pub(super) fn run_sdl_game_on_canvas(
         &texture_creator,
         config.server.required,
     )?;
-    let mut frame_texture = frame::new_target(&texture_creator)?;
+    let mut frame_texture = frame::new_target(&texture_creator,canvas)?;
     let ttf_context = sdl2::ttf::init().ok();
     let font = ttf_context
         .as_ref()
@@ -306,7 +306,7 @@ pub(super) fn run_sdl_game_on_canvas(
             super::cursor::refresh_map_pointer(&state, &mut ui, &camera, &mut movement);
         }
         super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
-        frame::refresh_target(&texture_creator,&mut frame_texture)?;
+        frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
         measure_operation(&mut ui, fonts);
         frame::draw_scaled_frame(
             canvas,

@@ -3,7 +3,7 @@
 use sdl2::pixels::Color;
 use sdl2::rect::Rect;
 use sdl2::render::Canvas;
-use sdl2::ttf::Font;
+use crate::gameplay::runtime::fonts::Font;
 use sdl2::surface::SurfaceRef;
 use sdl2::video::Window;
 
@@ -54,10 +54,12 @@ pub(super) fn draw_text(
     if let Some(font) = font {
         let clip = native_text_clip(canvas);
         let measured = measure_text_bounds(clip, x, y, || font.size_of(text).ok());
+        let scale = canvas.scale();
+        let (raster_font, density) = font.raster(scale.0.max(scale.1));
         return draw_unless_clipped(clip, measured, || {
-            raster_memo::with_surface(font, text, color, None,
-                || font.render(text).blended(color).map_err(|error| runtime_error(error.to_string())),
-                |surface| copy_text_surface(canvas, surface, x, y))
+            raster_memo::with_surface(raster_font, text, color, None,
+                || raster_font.render(text).blended(color).map_err(|error| runtime_error(error.to_string())),
+                |surface| copy_text_surface(canvas, surface, x, y, density))
         });
     }
     draw_bitmap_text(canvas, text, x, y, color)
@@ -101,18 +103,32 @@ fn draw_unless_clipped(
 }
 
 /// Uses exact native surface dimensions for wrapped text, never guessed line heights.
-fn copy_text_surface(canvas: &mut Canvas<Window>, surface: &SurfaceRef, x: i32, y: i32) -> Result<(), GameplayError> {
+#[expect(clippy::float_arithmetic, reason = "Divide SDL transform by vector raster density without changing logical text geometry")]
+fn copy_text_surface(canvas: &mut Canvas<Window>, surface: &SurfaceRef, x: i32, y: i32, density: u32) -> Result<(), GameplayError> {
     let clip = native_text_clip(canvas);
-    let bounds = positive_text_bounds(x, y, (surface.width(), surface.height()));
+    let bounds = positive_text_bounds(x, y, (surface.width().div_ceil(density), surface.height().div_ceil(density)));
     draw_unless_clipped(clip, bounds, || {
         let creator = canvas.texture_creator();
         let texture = creator.create_texture_from_surface(surface).map_err(|error| runtime_error(error.to_string()))?;
-        canvas.copy(&texture, None, Rect::new(x, y, surface.width(), surface.height())).map_err(runtime_error)
+        let scale = canvas.scale();
+        let old_clip = canvas.clip_rect();
+        let factor = i32::try_from(density).map_err(|error| runtime_error(error.to_string()))?;
+        let divisor = f32::from(u16::try_from(density).map_err(|error| runtime_error(error.to_string()))?);
+        if density>1_u32 && (scale.0.to_bits()!=divisor.to_bits() || scale.1.to_bits()!=divisor.to_bits()) {crate::gameplay::runtime::frame::linear_sampling(&texture)?;}
+        canvas.set_scale(scale.0 / divisor, scale.1 / divisor).map_err(runtime_error)?;
+        canvas.set_clip_rect(old_clip.map(|rect| Rect::new(rect.x().saturating_mul(factor), rect.y().saturating_mul(factor), rect.width().saturating_mul(density), rect.height().saturating_mul(density))));
+        let copied = canvas.copy(&texture, None, Rect::new(x.saturating_mul(factor), y.saturating_mul(factor), surface.width(), surface.height())).map_err(runtime_error);
+        let restored = canvas.set_scale(scale.0, scale.1).map_err(runtime_error);
+        canvas.set_clip_rect(old_clip);
+        copied.and(restored)
     })
 }
 
 #[cfg(test)]
 mod clipping_tests;
+/// Native output-density glyph regression, with in-memory SDL readback only.
+#[cfg(test)]
+mod resolution_tests;
 
 /// Honors source word-wrapping at the control width, preserving paragraph breaks.
 /// The native font supplies real glyph/kerning metrics; asset-free bitmap tests
@@ -128,9 +144,12 @@ pub(super) fn draw_wrapped_text(
         return Ok(());
     }
     if let Some(font) = font {
-        return raster_memo::with_surface(font, text, color, Some(bounds.width()),
-            || font.render(text).blended_wrapped(color, bounds.width()).map_err(|error| runtime_error(error.to_string())),
-            |surface| copy_text_surface(canvas, surface, bounds.x(), bounds.y()));
+        let scale = canvas.scale();
+        let (raster_font, density) = font.raster(scale.0.max(scale.1));
+        let wrap = bounds.width().saturating_mul(density);
+        return raster_memo::with_surface(raster_font, text, color, Some(wrap),
+            || raster_font.render(text).blended_wrapped(color, wrap).map_err(|error| runtime_error(error.to_string())),
+            |surface| copy_text_surface(canvas, surface, bounds.x(), bounds.y(), density));
     }
     let mut y = bounds.y();
     for paragraph in text.split('\n') {

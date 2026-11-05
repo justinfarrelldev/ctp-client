@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use sdl2::pixels::Color;
 use sdl2::rect::{Point, Rect};
 use sdl2::render::Canvas;
-use sdl2::ttf::Font;
+use crate::gameplay::runtime::fonts::Font;
 use sdl2::video::Window;
 
 use super::super::MovementInputState;

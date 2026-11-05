@@ -8,7 +8,8 @@ use super::{
 use crate::gameplay::model::GameState;
 use crate::gameplay::ui_model::{ControlPanelTab, InGameUiModel, MenuRect, messages};
 use crate::gameplay::{GameplayError, runtime_error};
-use sdl2::{pixels::Color, rect::Rect, render::Canvas, ttf::Font, video::Window};
+use sdl2::{pixels::Color, rect::Rect, render::Canvas, video::Window};
+use crate::gameplay::runtime::fonts::Font;
 
 /// Draws only retained own results; historical eye links cannot disclose new cells.
 pub(super) fn draw(

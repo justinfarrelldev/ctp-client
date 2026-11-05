@@ -238,7 +238,7 @@ fn full_window_mouse_events_stay_aligned_after_native_frame_composition() {
             let mut events = sdl.event_pump()?;
             let _screen=crate::gameplay::display::Scope::new((1280_u32,720_u32));
             let creator = canvas.texture_creator();
-            let mut frame = crate::gameplay::runtime::frame::new_target(&creator).map_err(|error|error.to_string())?;
+            let mut frame = crate::gameplay::runtime::frame::new_target(&creator,canvas).map_err(|error|error.to_string())?;
             let mut textures =
                 crate::gameplay::runtime::textures::GameplayTextures::without_assets_for_test();
             let state = GameState::new(24_u16, 18_u16, 1_u8, 42_u64);

@@ -91,11 +91,11 @@ fn responsive_native_panel_radar_and_menu_pixels_are_not_upscaled_on_widescreen(
         let ui=InGameUiModel {active_tab:ControlPanelTab::Unit,..InGameUiModel::default()};
         let camera=Camera::for_test_identity(); let input=MovementInputState::default();
         let mut scope=display::Scope::new((800_u32,600_u32));
-        let mut target=super::frame::new_target(&creator).map_err(|error|error.to_string())?;
+        let mut target=super::frame::new_target(&creator,canvas).map_err(|error|error.to_string())?;
         super::render::draw_frame(canvas,&mut textures,&state,&ui,&camera,&input,None).map_err(|error|error.to_string())?;
         let reference=canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)?;
         scope.resize((1920_u32,1080_u32));
-        super::frame::refresh_target(&creator,&mut target).map_err(|error|error.to_string())?;
+        super::frame::refresh_target(&creator,&mut target,canvas).map_err(|error|error.to_string())?;
         if (target.query().width,target.query().height)!=(1920_u32,1080_u32) {return Err("resized framebuffer is still an800x600 texture".to_owned());}
         super::render::draw_frame(canvas,&mut textures,&state,&ui,&camera,&input,None).map_err(|error|error.to_string())?;
         let wide=canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)?;
