@@ -82,7 +82,40 @@ pub fn canvas(window:Window)->Result<sdl2::render::Canvas<Window>,String> {
      * Do not force SOFTWARE, ACCELERATED-only or vsync; retain existing pacing,
      * logical targets, art sampling and deterministic software test/snapshots.
      */
-    window.into_canvas().build().map_err(|error|error.to_string())
+    after_context_release(release_gtk_context,|| {
+        let canvas=window.into_canvas().build().map_err(|error|error.to_string())?;
+        log::info!("SDL renderer selected: {}",canvas.info().name);
+        Ok(canvas)
+    })
+}
+
+/// Ends GTK's thread-local GL ownership before SDL probes/creates its own context.
+fn release_gtk_context() {
+    /* Released ctp2_source/ctp2_code/ctp/civapp.cpp::InitializeAppUI and
+     * ui/interface/IntroMovieWin.cpp::DisplayIntroMovie -> IntroMovieWindow.cpp::
+     * CloseIntroMovieAction::Execute hand off to the landing menu. Our GTK
+     * installation picker/external movie -> SDL window is a modern adapter,
+     * not a change to intromovie.ldl::IntroMovieWindow.MovieButton or menu art.
+     * GTK can leave its GDK GL context current inside the Play callback. SDL2
+     * X11_GL_InitExtensions temporarily binds a probe context and restores the
+     * previously current native GLX context; handing it a foreign toolkit's
+     * binding risks fatal X_GLXMakeCurrent BadAccess rather than a Rust Result.
+     * Release through the owning toolkit BEFORE SDL backend construction; do
+     * not restore that binding over SDL or change renderer priority/features.
+     * GDK will make its own context current on its next draw after menu return.
+     * GTK-rs requires the GTK owner thread: standalone/headless/non-owner paths
+     * must not call its GL APIs. No foreign context is moved between threads.
+     */
+    if gtk4::is_initialized_main_thread() && gtk4::gdk::GLContext::current().is_some() {
+        gtk4::gdk::GLContext::clear_current();
+        log::info!("Released GTK OpenGL context before SDL renderer initialization");
+    }
+}
+
+/// Ownership handoff seam shared by native construction and fileless regressions.
+fn after_context_release<T>(release:impl FnOnce(),create:impl FnOnce()->Result<T,String>)->Result<T,String> {
+    release();
+    create()
 }
 
 /// Applies presentation without replacing the canvas, textures, audio or session.

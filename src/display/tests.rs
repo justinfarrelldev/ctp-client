@@ -59,6 +59,21 @@ fn display_mode_failure_rolls_back_and_never_maximizes() {
 }
 
 #[test]
+fn renderer_handoff_releases_foreign_context_before_creation_and_keeps_errors() {
+    for fails in [false,true] {
+        let bound=std::cell::Cell::new(true);
+        let releases=std::cell::Cell::new(0_u8);
+        let result=super::after_context_release(|| {bound.set(false);releases.set(releases.get()+1_u8);},|| {
+            assert!(!bound.get(),"SDL must not initialize an accelerated renderer while a foreign GTK GL context remains current");
+            if fails {Err("injected renderer failure".to_owned())}else{Ok(42_u8)}
+        });
+        assert_eq!(releases.get(),1_u8,"release exactly once before either success or failure");
+        assert!(!bound.get(),"never rebind the GTK context over a live SDL renderer or failed handoff");
+        assert_eq!(result,if fails {Err("injected renderer failure".to_owned())}else{Ok(42_u8)},"preserve the actual renderer result, no forced software retry");
+    }
+}
+
+#[test]
 fn display_mode_defaults_migrate_and_roundtrip_without_files() {
     assert_eq!(Ctp2GraphicsOptions::default().display_mode, Ctp2DisplayMode::Fullscreen, "new profiles default to fullscreen");
     let mut old = toml::Value::try_from(Ctp2Options::default()).expect("profile serialization");
