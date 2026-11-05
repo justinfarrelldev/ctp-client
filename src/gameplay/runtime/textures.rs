@@ -266,7 +266,7 @@ impl<'texture> GameplayTextures<'texture> {
         self.slot_color(owner.color_slot(&state.roster),explored)
     }
     /// Shared packed-color expansion and explicit neutral fallback, without frame-time I/O.
-    fn slot_color(&self,slot:Option<u8>,explored:bool)->Color {
+    pub(super) fn slot_color(&self,slot:Option<u8>,explored:bool)->Color {
         let format=self.tiles.as_ref().map_or(crate::gameplay::assets::tile::PixelFormat::Rgb565,|tiles|tiles.format);
         let color=slot.and_then(|slot|self.palette.as_ref()?.color(slot,format,explored));
         let [red,green,blue]=color.unwrap_or(if explored {[64_u8;3_usize]}else{[128_u8;3_usize]});Color::RGB(red,green,blue)
@@ -503,6 +503,11 @@ impl<'texture> GameplayTextures<'texture> {
                 .insert(key.clone(), texture_from_rgba(creator, &image)?);
         }
         Ok(self.dynamic_ui.get(&key))
+    }
+
+    /// Samples an explicit Battle View source action without changing world pose clocks.
+    pub(super) fn battle_unit_texture(&mut self,id:u16,pose:super::animation::ActorPose,action:usize)->Result<Option<units::UnitDraw<'_, 'texture>>,GameplayError> {
+        let Some(creator)=self.creator else{return Ok(None);};self.units.ensure(&self.root,id)?;self.units.battle_sample(creator,id,pose,action)
     }
 
     /// Loads an original portrait or dialog image on demand without copying assets.

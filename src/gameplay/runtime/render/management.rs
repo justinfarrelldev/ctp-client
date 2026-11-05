@@ -529,7 +529,7 @@ fn label_color(widget: &ManagerWidget) -> Color {
 }
 
 /// Maps installed source TGA names to the already-supported RIM/TGA lookup.
-fn art_name(name: &str) -> String {
+pub(super) fn art_name(name: &str) -> String {
     name.to_ascii_lowercase().replace(".tga", ".rim")
 }
 

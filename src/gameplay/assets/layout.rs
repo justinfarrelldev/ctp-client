@@ -142,6 +142,8 @@ impl LayoutBook {
             "civ3.ldl",
             "fancy.ldl",
             "controlpanel.ldl",
+            // BattleViewWindow::InitCommonLdl resolves these source controls/tables.
+            "battleview.ldl",
             /* Source: ctp2_source/ctp2_code/ui/interface/MessageBoxDialog.cpp::
              * MessageBoxDialog calls BuildHierarchyFromRoot("MessageBoxDialog").
              * ctp2/ctp2_data/english/uidata/layouts/messagebox.ldl defines that

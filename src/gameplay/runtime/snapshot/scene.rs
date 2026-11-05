@@ -26,6 +26,13 @@ pub enum PreviewScene {
     },
     /// Source-layout manager over an explicitly synthetic background fixture.
     Manager(ManagerKind),
+    /// Explicit original Battle View fixture, never inferred from game casualties.
+    Battle {
+        /// Monotonic time inside the supplied original SPR action.
+        elapsed_ms:u64,
+        /// Explicit fixture result: only the low-HP defender remains.
+        finished:bool,
+    },
     /// Explicit two-city projection with its original detached selector open.
     CityChooser,
     /// Populated descriptions backed by explicit synthetic public projection data.
@@ -188,7 +195,7 @@ pub(in crate::gameplay::runtime) fn preview_presentation(
             }
         }
         PreviewScene::TerrainInfo => ui.map_info = state.selected_unit().map(|unit| unit.position),
-        PreviewScene::Generated | PreviewScene::Terrain | PreviewScene::Motion { .. } => {}
+        PreviewScene::Battle {..} | PreviewScene::Generated | PreviewScene::Terrain | PreviewScene::Motion { .. } => {}
     }
     if let PreviewScene::Motion { direction, quarter } = scene {
         state.units.truncate(1);

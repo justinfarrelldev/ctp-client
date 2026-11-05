@@ -27,6 +27,11 @@ mod context;
 mod history;
 /// Original source-layout manager windows and controls.
 mod management;
+/// Original Battle View skin and explicit directional presentation frames.
+pub(super) mod battle;
+/// Native original-art/animation/lifecycle checks without capture file writes.
+#[cfg(test)]
+mod battle_tests;
 /// Menu bar, resource counters and weakly-modal dropdowns.
 mod menus;
 /// Native private notification rows and original gold-framed message windows.
@@ -137,6 +142,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         };
         draw_text(canvas, font, message, center_x.saturating_add(10_i32), 31, Color::RGB(255, 230, 140))?;
     }
+    if let Some(view)=ui.battle.as_ref() {battle::draw(canvas,textures,&ui.management.book,view,fonts)?;}
     Ok(())
     })?;
     draw_cursor(canvas, textures, state, ui, input)

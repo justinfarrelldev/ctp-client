@@ -106,6 +106,7 @@ pub(super) fn edge_direction(pointer: Option<(i32, i32)>) -> Option<CursorKind> 
 /// Whether a modal UI owns pointer input and prevents edge scrolling/path cursors.
 pub(super) fn pointer_blocked(state: &GameState, ui: &InGameUiModel) -> bool {
     !state.popups.is_empty()
+        || ui.battle.as_ref().is_some_and(|view|!view.closed())
         || ui.open_menu.is_some()
         || ui.great_library.is_some()
         || ui.context.is_some()

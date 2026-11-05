@@ -17,6 +17,8 @@ use super::model::{GameState, MapPoint};
 pub mod context;
 /// Shared exact-target combat intent and pre-war approval.
 pub mod combat;
+/// Released Battle View layout and explicitly supplied presentation records.
+pub mod battle;
 #[cfg(test)]
 mod context_tests;
 /// Actual own-history metrics and overflow-safe native graph geometry.
@@ -394,6 +396,8 @@ pub struct InGameUiModel {
     pub manager_press: Option<ManagerRowPress>,
     /// Explicit original-style input/target form above any manager.
     pub operation: Option<operations::OperationDialog>,
+    /// Explicit permitted Battle View presentation; never synthesized from casualties.
+    pub battle: Option<battle::View>,
     /// Viewer-authorized message window, never a local reward executor.
     pub messages: messages::MessageLog,
 }
@@ -422,6 +426,7 @@ impl Default for InGameUiModel {
             management: management::ManagementUi::default(),
             manager_press: None,
             operation: None,
+            battle:None,
             messages: messages::MessageLog::default(),
         }
     }

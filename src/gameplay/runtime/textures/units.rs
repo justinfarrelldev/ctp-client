@@ -76,14 +76,30 @@ impl<'texture> UnitTextures<'texture> {
         duration: u64,
         enabled: bool,
     ) -> Result<Option<UnitDraw<'_, 'texture>>, GameplayError> {
+        self.sample_inner(creator,sprite_id,pose,duration,enabled,None)
+    }
+
+    /* battleviewactor.cpp::DrawDirect uses full directional source actions at1x;
+     * ProcessAttack requests UNITACTION_ATTACK, with no invented move animation
+     * standing in for a missing attack. Idle alone may fall back to move.
+     */
+    /// Samples an explicitly requested Battle View action using its own metadata.
+    pub(super) fn battle_sample(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,mut pose:ActorPose,action:usize)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
+        let source=self.assets.get(&sprite_id).and_then(|group|group.actions.iter().find(|candidate|candidate.action_index==action));
+        let requested=source.map_or(2_usize,|candidate| {let duration=u64::from(candidate.animation.playback_time).max(1_u64);if action==1_usize&&pose.elapsed>=duration {pose.elapsed=pose.elapsed.saturating_sub(duration);2_usize}else{action}});
+        self.sample_inner(creator,sprite_id,pose,0_u64,true,Some(requested))
+    }
+
+    /// Shared upload/cache path; world sampling semantics remain unchanged.
+    fn sample_inner(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,pose:ActorPose,duration:u64,enabled:bool,requested:Option<usize>)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
         let Some(group) = self.assets.get(&sprite_id) else {
             return Ok(None);
         };
-        let Some(action) = action_for_pose(group, pose.moving) else {
+        let Some(action) = requested.map_or_else(||action_for_pose(group,pose.moving),|index|group.actions.iter().find(|action|action.action_index==index).or_else(||(index==2_usize).then(||action_for_pose(group,false)).flatten())) else {
             return Ok(None);
         };
         let elapsed = if enabled { pose.elapsed } else { 0 };
-        let cycle = if pose.moving {
+        let cycle = if requested.is_some() {u64::from(action.animation.playback_time).max(1_u64)}else if pose.moving {
             duration
         } else {
             move_duration(action.animation.playback_time, 5, true)
@@ -92,7 +108,7 @@ impl<'texture> UnitTextures<'texture> {
             &action.animation,
             elapsed,
             cycle,
-            !pose.moving && action.animation.animation_type == 1,
+            requested.map_or(!pose.moving,|index|index==2_usize) && action.animation.animation_type == 1,
         );
         let frame = action
             .frame_for_facing(pose.facing.stored(), frame_number)

@@ -244,6 +244,8 @@ mod responsive;
 mod ui_scale;
 /// Native UI rasterization before the single fractional-scale composite.
 mod ui_layer;
+/// Source Battle View modal input, independent of canonical combat execution.
+mod battle_input;
 #[cfg(test)]
 mod responsive_tests;
 use sound_input::handle_event;
@@ -258,6 +260,7 @@ fn dispatch_event(
     mut authority: Option<&mut RuntimeAuthority>,
 ) -> Option<GameplayOutcome> {
     prepare_pointer_event(event, state, ui, movement);
+    if battle_input::consume(event,ui) {return None;}
     if operation_input::consume(event, state, ui, authority.as_deref_mut()) {
         return None;
     }

@@ -181,6 +181,7 @@ fn measure_inputs(ui:&mut InGameUiModel,fonts:RenderFonts<'_, '_, '_>) {
  */
 /// Services the same audio owner throughout the blocking gameplay loop.
 fn service_audio(audio: &mut Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>, ui: &mut InGameUiModel) {
+    if let Some(view)=ui.battle.as_mut() {ui.sound_requests.extend(view.take_sounds());}
     if let Some(backend) = audio.as_deref_mut() {
         backend.frame(&ui.management.audio, ui.management.audio_track.take());
         backend.effects(&ui.management.audio, &ui.sound_requests);
