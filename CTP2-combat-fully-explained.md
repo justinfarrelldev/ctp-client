@@ -26,7 +26,7 @@ The ordinary battle is **an attacking army versus the defending cell's units**, 
 | S14 | `ui/interface/UnitControlPanel.cpp::HealthBarActionCallback`930; `ui/interface/unitmanager.cpp::{UpdateTacticalList,DrawHealthBar}`380/782; installed `controlpanel.ldl` and `unitmanager.ldl::Health` |
 | S15 | `gs/gameobj/terrainutil.cpp::terrainutil_GetDefenseBonus`576; `gs/gameobj/unitutil.cpp::{unitutil_GetAverageDefenseBonus,unitutil_GetCityInfo}`140/182 |
 | S16 | `gs/gameobj/Unit.cpp::{GetAttackSoundID,GetDeathSoundID}`1020/1042; installed `default/gamedata/Units.txt`, `sounds.txt`; `sound/soundmanager.cpp` implementation |
-| S17 | Installed `default/gamedata/Units.txt::UNIT_SETTLER`3128, `UNIT_WARRIOR`4082; `gs/gameobj/ArmyData.cpp::Fight` civilian/no-battle branch |
+| S17 | Installed `default/gamedata/Units.txt`: complete civilian/noncombat-specialist inventory in section1, including `UNIT_SETTLER`3128, `UNIT_URBAN_PLANNER`3961 and comparison `UNIT_WARRIOR`4082; installed `english/gamedata/gl_str.txt` unit-name entries; `gs/gameobj/ArmyData.cpp::Fight` civilian/no-battle branch6644–6682 |
 | S18 | Installed `default/gamedata/script.slc::110CantAttackAllies/110bCantAttackHaveTreaty`; `ui/interface/messagemodal.cpp` response construction; `english/uidata/layouts/messagebox.ldl::ModalWindow` |
 | S19 | `gs/gameobj/Player.cpp::InsertUnitReference`, `gs/world/cellunitlist.cpp`;  `gs/gameobj/CityData.cpp::DestroyRandomBuilding`, `CellUnitList::DoVictoryEnslavement`, `Player::GetSlaveCity` |
 | S20 | `gfx/spritesys/action.cpp` and `Anim.cpp`: action/animation playback; `gfx/spritesys/UnitSpriteGroup.cpp`: action sprites, directional frames and shield points |
@@ -41,11 +41,45 @@ Line ranges are navigation aids; **the named symbol and its compiled branch are 
 4. In the normal enemy branch, all-cloaked defenders or the special PacMan flag have their own removal path. Single-use attackers also have a separate attack-position/bombard/kill path; an all-single-use attacking force does not take the same normal battle-event route. These are not general-purpose ways to bypass eligibility. [S1]
 5. `Fight` marks both cohorts as having fought, forces their visibility to the other player for the turn, chooses top presentation actors, runs attack triggers and arranges the combat/aftermath events. This visibility grant matters: the original battle renderer has participant information that a privacy-limited multiplayer projection might not supply. [S1]
 
-### Settlers and the word “instant”
+### Non-combat overruns: Settlers, Urban Planners and the word “instant”
 
 The installed Settler has `Attack 0`, `Defense 10`, `ZBRangeAttack 0`, `Firepower 1`, `Armor 1`, `MaxHP 10`, and the explicit `Civilian` and `IsSpecialForces` flags. It is **not an unattackable military unit**. [S17]
 
 The released `ArmyData::Fight` shortcut tests whether **every defender has `GetAttack() <= 0`**. When so and the chosen top attacker remains valid, it queues the attack presentation, a non-real-battle aftermath and defender kill events instead of constructing the normal zoomed field battle. Thus a lone ordinary Settler follows an immediate-loss path in this source, subject to the earlier eligibility/consent checks. “Instant” means this branch avoids the ordinary probabilistic field rounds, not that the client may delete a unit before server authorization. [S1, S17]
+
+#### Explicit installed non-combat roster — not just Settlers
+
+**Urban Planners and Sea Engineers are included, not exceptions.** The following is the complete set of records with the explicit `Civilian` flag in this installed `Units.txt`. All ten also have `IsSpecialForces`, `Attack 0`, `Defense 10` and `ZBRangeAttack 0`. English display names come from the corresponding `gl_str.txt` entries. Each row identifies its exact original data record/start line. [S17]
+
+| Unit | Original installed record in `default/gamedata/Units.txt` |
+|---|---|
+| Abolitionist | `UNIT_ABOLITIONIST`, line2 |
+| Cleric | `UNIT_CLERIC`, line808 |
+| Corporate Branch | `UNIT_CORPORATE_BRANCH`, line884 |
+| Diplomat | `UNIT_DIPLOMAT`, line1198 |
+| Empathic Diplomat | `UNIT_EMPATHIC_DIPLOMAT`, line1420 |
+| Lawyer | `UNIT_LAWYER`, line2205 |
+| Sea Engineer | `UNIT_SEA_ENGINEER`, line3075 |
+| Settler | `UNIT_SETTLER`, line3128 |
+| Televangelist | `UNIT_TELEVANGELIST`, line3831 |
+| Urban Planner | `UNIT_URBAN_PLANNER`, line3961 |
+
+Each of these therefore satisfies the released `Fight` shortcut's zero-attack test when it is the lone defender; a cell containing only such units also satisfies the **all-defenders** test. Defense10 does not prevent that branch. The settler-family differences are city founding, not combat immunity: Settler declares `SettleCityType UNIT_CITY`/`SettleSize 1`, Urban Planner declares `UNIT_CITY`/`SettleSize 3`, and Sea Engineer declares `SettleCityType UNIT_OCEAN_CITY`. Their different founding capabilities do not alter `Fight`'s predicate. Earlier attack-domain, visibility and diplomacy rules still apply; this is an eligible overrun, not a universal remote-delete action. [S1, S17]
+
+**The `Civilian` flag is not an exhaustive list of non-combat specialists.** These six additional installed `UNIT_CATEGORY_SPECIAL`/`IsSpecialForces` records also have attack/defense/ranged0/10/0, but **do not** declare `Civilian`: [S17]
+
+| Specialist | Original installed record in `default/gamedata/Units.txt` |
+|---|---|
+| Cyber Ninja | `UNIT_CYBER_NINJA`, line1058 |
+| Eco-Ranger | `UNIT_ECO_RANGER`, line1306 |
+| Eco-Terrorist | `UNIT_ECO_TERRORIST`, line1359 |
+| Infector | `UNIT_INFECTOR`, line1920 |
+| Slaver | `UNIT_SLAVER`, line3240 |
+| Spy | `UNIT_SPY`, line3410 |
+
+The released shortcut does not test `Civilian`, category or special-forces flags: these specialists likewise meet its zero-attack condition if they reach this combat branch as the sole/all-zero-attack defending force. Their special actions or concealment do not turn their database melee attack into positive military attack. A corrected authoritative non-combat policy must account for these records explicitly rather than fixing only Settlers/Urban Planners or assuming `Civilian` alone covers every specialist. This statement identifies source behavior and the data inventory, not permission for the client to reveal or attack an unseen specialist. [S1, S17]
+
+**Inventory boundary:** zero attack alone is still not a safe general classifier. The same installed file contains zero-attack transports such as Carrack, Coracle (`UNIT_CATAMARAN`), Cargo Helicopter, Crawler, Longship, Space Plane and Troop Ship, as well as city/trade representations. For example, `UNIT_CARAVAN`430 has `IsTrader`/`MovementType: Trade`; `UNIT_CITY`754, `UNIT_OCEAN_CITY`2786 and `UNIT_SPACE_CITY`3303 have `HasPopAndCanBuild`. Those records must not be presented as ordinary exposed civilian field units merely because a stats scan finds zero attack. Their lifecycle/domain rules and any corrected military policy require separate treatment. The two tables above are an explicit audit of civilian-flagged units and non-combat special-forces specialists, not a blanket zero-attack kill list or an exhaustive list of every record the original over-broad test could catch. [S1, S17]
 
 **Do not generalize this shortcut to every zero-melee defender.** As written it also sweeps in zero-melee defensive/ranged units; that is an over-broad source predicate, not justification for deleting military defenders. A mixed force containing a positive-attack defender goes through the ordinary battle route; a Settler inside that cell cannot be independently chosen as an easy kill. A corrected authoritative implementation must distinguish actual civilian/noncombat policy from this faulty blanket test. [S1, S3, S17]
 
@@ -288,11 +322,13 @@ The following is explicitly **integration status**, verified against this client
 - A live human defending against AI also needs viewer-authorized presentation delivery; its HP change or a missing unit alone does not prove a particular attack/death sequence. A sound/animation event must have an authorized cause, not a disappearance heuristic. [S5–S8]
 - Interactive retail retreat requires a server-owned unresolved-battle decision point. The existing atomic combat command/aggregate result is not permission to submit a retroactive retreat. Closing playback can remain presentation-only. [S3, S9]
 
-### Concrete Settler fast-path mismatch in the current server worktree
+### Concrete non-combat fast-path mismatch in the audited server worktree
 
 The imported Settler's defense10 means `cellCombatKindForUnit` in `internal/gameplay/engine/cell_combat_command.go` classifies it as `cellGround`: only attack<1 **and** defense<1 **and** ranged<1 yields `cellNoncombat`. Later the same file's fast path requires every member to be `cellNoncombat`. Thus the source-data Settler is not admitted to the immediate-loss path by this implementation. This is a static code/data mismatch, not proof of the cause of a particular live request rejection. Compare the original `ArmyData::Fight` branch and `UNIT_SETTLER` above. [S1, S17]
 
-Required server-owner action: preserve the deliberate fix that protects zero-melee defensive/ranged military units, but explicitly bind the imported civilian/Settler classification for the authoritative overrun path, cover its legal quote through execution/receipt, and verify mixed civilian/military cells do not become instant kills. The client already accepts an advertised Settler tile target without requiring a defender army; it cannot change server eligibility, run the overrun locally or infer missing private participants. No server file was modified for this audit.
+This is not Settler-specific: all sixteen civilian/specialist records listed in section1 have defense10, so the same all-three-stats-below1 predicate excludes them from `cellNoncombat`; the subsequent physical combat kind depends on their domain. Urban Planner and Sea Engineer must not be omitted, nor should the six non-`Civilian` specialists be lost behind a flag-only fix. This extends the static imported-data audit; it is not evidence of a reproduced live rejection for every unit. [S17]
+
+Required server-owner action: preserve the deliberate fix that protects zero-melee defensive/ranged military units, but explicitly bind the full imported civilian/non-combat-specialist policy for the authoritative overrun path, cover its legal quote through execution/receipt, and verify mixed civilian/military cells do not become instant kills. The client already accepts an advertised Settler tile target without requiring a defender army; it cannot change server eligibility, run the overrun locally or infer missing private participants. No server file was modified for this audit.
 
 ### Minimum missing presentation contract (proposal, not an existing API)
 
@@ -302,6 +338,6 @@ An explicit-input source-layout foundation is now implemented in `src/gameplay/u
 
 This foundation is **not** a wired/verified live combat screen. The source5px recessed viewport bevel is now an art-derived cached ring (`runtime/textures/battle_bevel.rs`), with native packed565 pixel checks and transparent-interior/cache/clip tests. An explicit `battle-formation` diagnostic exercises twelve actors per side across front/ranged/air/noncombat roles using installed sprites; its mixed-era roster/slots are synthetic, not a formation predicted by a client combat engine. Neither diagnostic certifies every formation/scenery combination.
 
-Explicit single-actor death presentation is now supported: `ui_model/battle.rs::Action::Death`, `runtime/textures/units.rs::death_spec/battle_death_sample` and the Battle View renderer use the S7/S8 HasDeath+VICTORY rule or raw-image-zero/zero-motion15-step1500ms fallback, then retire only that rendered actor/herald. Original Warrior `SOUND_DEATH_WARRIOR` resolves to `GUV239.WAV` through the shared SFX path. Native/injected tests cover actual completed-death pixels, alpha/cache isolation, duration/metadata boundaries and the fact that zero HP alone is not a death event; `battle-death 750` is a synthetic inspection fixture, not a live battle. These are client implementation facts; the historical basis remains S6/S8 and installed Units.txt/sounds.txt.
+Explicit single-actor death presentation is now supported: `ui_model/battle.rs::Action::Death`, `runtime/textures/units.rs::death_spec/battle_death_sample` and the Battle View renderer use the S7/S8 HasDeath+VICTORY rule or raw-image-zero/zero-motion15-step1500ms fallback, then retire only that rendered actor/herald. Original Warrior `SOUND_DEATH_WARRIOR` resolves to `GUV239.WAV` through the shared SFX path. Native/injected tests cover actual completed-death pixels, alpha/cache isolation, duration/metadata boundaries and the fact that zero HP alone is not a death event; `battle-death 750` is a synthetic inspection fixture, not a live battle. These are client implementation facts; the historical basis remains S7/S8 and installed Units.txt/sounds.txt.
 
 Ordered event/effect/death sequencing, viewer-relative outcome audio, complete formation/animation visual certification, the reference-only extra bonus rows and live retreat remain unaccepted. No participant or death is inferred from aggregate casualties. Preserve this distinction in `PLAN.md` and its linked acceptance checklist. [S5–S10]
