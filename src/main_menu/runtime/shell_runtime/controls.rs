@@ -2,15 +2,16 @@
 
 use sdl2::pixels::Color;
 use sdl2::rect::Rect as SdlRect;
-use sdl2::render::{Canvas, TextureCreator};
-use sdl2::video::{Window, WindowContext};
+use sdl2::render::Canvas;
+use sdl2::video::Window;
 
 use crate::main_menu::shell::text_field::ShellTextFieldStyle;
 use crate::main_menu::shell::{ShellControl, ShellImageSet};
-use crate::main_menu::{MainMenuError, MainMenuModel, MenuRect};
+use crate::main_menu::{MainMenuError, MenuRect};
 
 use super::super::text::{LeftTextStyle, draw_left_centered_text};
-use super::{create_texture_for_ldl_asset, draw_centered_text, runtime_error, to_sdl_rect};
+use super::{draw_centered_text, runtime_error, to_sdl_rect};
+use super::super::image_cache::ImageCache;
 
 /// Draws a disabled button fallback.
 pub(super) fn draw_disabled_button(
@@ -118,8 +119,7 @@ fn draw_inset_bevel(
 )]
 pub(super) fn draw_slider(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     _font: Option<&sdl2::ttf::Font<'_, '_>>,
     rect: &MenuRect,
     _label: &str,
@@ -142,7 +142,7 @@ pub(super) fn draw_slider(
         .checked_div(range)
         .map_or(0_i32, |computed| computed);
     let thumb_rect = MenuRect::new(rect.x.saturating_add(offset), rect.y, 9, rect.height);
-    if let Ok(texture) = create_texture_for_ldl_asset(texture_creator, model, "upba2513.tga") {
+    if let Ok(texture) = image_cache.ldl("upba2513.tga") {
         canvas
             .copy(&texture, None, to_sdl_rect(&thumb_rect))
             .map_err(runtime_error)?;
@@ -156,14 +156,9 @@ pub(super) fn draw_slider(
 }
 
 /// Draws a switch with its label.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Switch rendering combines state, original art, and SDL resources."
-)]
 pub(super) fn draw_switch(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     font: Option<&sdl2::ttf::Font<'_, '_>>,
     rect: &MenuRect,
     label: &str,
@@ -171,7 +166,7 @@ pub(super) fn draw_switch(
     images: Option<ShellImageSet>,
 ) -> Result<(), MainMenuError> {
     if let Some(image_set) = images {
-        draw_shell_image(canvas, texture_creator, model, rect, image_set, enabled)?;
+        draw_shell_image(canvas, image_cache, rect, image_set, enabled)?;
         return draw_centered_text(canvas, font, rect, label);
     }
 
@@ -187,14 +182,9 @@ pub(super) fn draw_switch(
 }
 
 /// Draws a patterned dropdown/list item.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "List rendering combines optional original art and SDL resources."
-)]
 pub(super) fn draw_list_item(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     font: Option<&sdl2::ttf::Font<'_, '_>>,
     rect: &MenuRect,
     control: &ShellControl,
@@ -202,7 +192,7 @@ pub(super) fn draw_list_item(
     selected: bool,
 ) -> Result<(), MainMenuError> {
     if let Some(image_set) = images {
-        draw_shell_image(canvas, texture_creator, model, rect, image_set, selected)?;
+        draw_shell_image(canvas, image_cache, rect, image_set, selected)?;
         return draw_centered_text(canvas, font, rect, control.label());
     }
 
@@ -216,14 +206,13 @@ pub(super) fn draw_list_item(
 /// Draws one original single-image shell control.
 fn draw_shell_image(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     rect: &MenuRect,
     image_set: ShellImageSet,
     selected: bool,
 ) -> Result<(), MainMenuError> {
     let image_name = image_set.image_for_state(selected, true);
-    if let Ok(texture) = create_texture_for_ldl_asset(texture_creator, model, image_name) {
+    if let Ok(texture) = image_cache.ldl(image_name) {
         canvas
             .copy(&texture, None, to_sdl_rect(rect))
             .map_err(runtime_error)

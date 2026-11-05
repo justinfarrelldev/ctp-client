@@ -35,6 +35,8 @@ const BUTTON_FONT_POINT_SIZE: u16 = 10;
 
 /// Original CTP2 RIM/ZFS asset loading.
 mod assets;
+/// Renderer-owned original image textures, including immutable failed lookups.
+mod image_cache;
 /// SDL_mixer-backed menu audio helpers.
 mod audio;
 /// Original CTP2 button art loading and rendering.
@@ -100,10 +102,12 @@ impl RuntimeLoopOptions {
     }
 }
 
-/// Texture cache for all original-art menu resources used in one frame.
+/// Original-art resources retained across frames and shell navigation.
 struct MenuTextures<'texture> {
     /// Optional original landing-page background.
     background: Option<Texture<'texture>>,
+    /// Lazy renderer/installation-bound shell backgrounds, patterns and controls.
+    images:image_cache::ImageCache<'texture>,
     /// Optional blue/gold button textures.
     blue_large: Option<button_art::ButtonStateTextures<'texture>>,
     /// Optional stone button textures.
@@ -579,6 +583,7 @@ fn load_menu_textures<'texture>(
     model: &MainMenuModel,
 ) -> MenuTextures<'texture> {
     MenuTextures {
+        images:image_cache::ImageCache::new(texture_creator,&model.installation_root),
         background: load_background_texture(texture_creator, model).ok(),
         blue_large: button_art::load_button_state_textures(
             texture_creator,

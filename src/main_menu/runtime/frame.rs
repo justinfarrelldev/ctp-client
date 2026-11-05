@@ -45,7 +45,6 @@ pub(super) fn draw_current_menu<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     draw_menu_art_to_frame(
         canvas,
         &mut frame_texture,
-        texture_creator,
         textures,
         model,
         shell_state,
@@ -69,14 +68,9 @@ pub(super) fn draw_current_menu<'draw, 'ttf: 'draw, 'rwops: 'draw>(
 }
 
 /// Draws the low-resolution original-art frame into a texture before final scaling.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The render-target pass must borrow SDL resources and current shell state."
-)]
 fn draw_menu_art_to_frame(
     canvas: &mut Canvas<Window>,
     frame_texture: &mut Texture<'_>,
-    texture_creator: &TextureCreator<WindowContext>,
     textures: &MenuTextures<'_>,
     model: &MainMenuModel,
     shell_state: &shell_runtime::ShellRuntimeState,
@@ -88,7 +82,6 @@ fn draw_menu_art_to_frame(
         .with_texture_canvas(frame_texture, |frame_canvas| {
             frame_result = draw_menu_art_frame(
                 frame_canvas,
-                texture_creator,
                 textures,
                 model,
                 shell_state,
@@ -103,7 +96,6 @@ fn draw_menu_art_to_frame(
 /// Draws one complete original-size frame without text into the active render target.
 fn draw_menu_art_frame(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
     textures: &MenuTextures<'_>,
     model: &MainMenuModel,
     shell_state: &shell_runtime::ShellRuntimeState,
@@ -120,9 +112,7 @@ fn draw_menu_art_frame(
     } else {
         shell_state.draw(
             canvas,
-            texture_creator,
             textures,
-            model,
             mouse_x,
             mouse_y,
             None,
@@ -293,10 +283,10 @@ pub(super) fn to_sdl_rect(rect: &MenuRect) -> SdlRect {
 }
 
 /// Selects cached textures for a button style.
-pub(super) const fn textures_for_style<'texture>(
-    textures: &'texture MenuTextures<'texture>,
+pub(super) const fn textures_for_style<'borrow, 'texture>(
+    textures: &'borrow MenuTextures<'texture>,
     style: ButtonStyleId,
-) -> Option<&'texture button_art::ButtonStateTextures<'texture>> {
+) -> Option<&'borrow button_art::ButtonStateTextures<'texture>> {
     match style {
         ButtonStyleId::BlueLarge => textures.blue_large.as_ref(),
         ButtonStyleId::StoneLarge => textures.stone_large.as_ref(),

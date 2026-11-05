@@ -1,8 +1,8 @@
 //! SDL rendering and interaction for CTP2 shell screens below the landing page.
 
 use sdl2::rect::Rect as SdlRect;
-use sdl2::render::{Canvas, Texture, TextureCreator};
-use sdl2::video::{Window, WindowContext};
+use sdl2::render::{Canvas, Texture};
+use sdl2::video::Window;
 
 #[cfg(not(test))]
 use crate::config::AppConfig;
@@ -12,13 +12,12 @@ use crate::main_menu::shell::{
     self, ShellAction, ShellControlKind, ShellFlowOutcome, ShellOptionField, ShellScreen,
     ShellScreenId, SinglePlayerShellModel,
 };
-use crate::main_menu::{MainMenuAction, MainMenuError, MainMenuModel, MenuRect};
+use crate::main_menu::{MainMenuAction, MainMenuError, MenuRect};
 
 use super::frame::to_sdl_rect;
 use super::text::draw_centered_text;
 use super::{
-    BUTTON_CHROMA_KEY, MenuTextures, SHELL_ART_ARCHIVE, create_texture_from_rgba,
-    load_rim_rgba_entry, parse_resolution_label, runtime_error,
+    MenuTextures, parse_resolution_label, runtime_error,
 };
 
 /// Individual shell control drawing helpers.
@@ -478,16 +477,10 @@ impl ShellRuntimeState {
     }
 
     /// Draws the current shell screen.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "The renderer keeps SDL objects borrowed separately to avoid hidden ownership."
-    )]
     pub(super) fn draw(
         &self,
         canvas: &mut Canvas<Window>,
-        texture_creator: &TextureCreator<WindowContext>,
         textures: &MenuTextures<'_>,
-        model: &MainMenuModel,
         mouse_x: i32,
         mouse_y: i32,
         font: Option<&sdl2::ttf::Font<'_, '_>>,
@@ -495,9 +488,7 @@ impl ShellRuntimeState {
         let screen = current_screen(&self.model);
         render::draw_shell_screen(
             canvas,
-            texture_creator,
             textures,
-            model,
             &screen,
             mouse_x,
             mouse_y,
@@ -676,35 +667,6 @@ fn slider_value_at(rect: &MenuRect, kind: ShellControlKind, point_x: i32) -> i32
         .checked_div(width)
         .map_or(0_i32, |value| value);
     min.saturating_add(scaled).clamp(min, max)
-}
-
-/// Creates a texture for one LDL image name from the original shell archive.
-fn create_texture_for_ldl_asset<'texture>(
-    texture_creator: &'texture TextureCreator<WindowContext>,
-    model: &MainMenuModel,
-    ldl_asset_name: &str,
-) -> Result<Texture<'texture>, MainMenuError> {
-    let entry_name = ldl_asset_entry_name(ldl_asset_name);
-    let image = load_rim_rgba_entry(
-        &model.installation_root,
-        SHELL_ART_ARCHIVE,
-        &entry_name,
-        Some(BUTTON_CHROMA_KEY),
-    )?;
-    create_texture_from_rgba(texture_creator, &image)
-}
-
-/// Converts an LDL shell image name to the packed RIM entry name.
-fn ldl_asset_entry_name(ldl_asset_name: &str) -> String {
-    let lower_name = ldl_asset_name.to_ascii_lowercase();
-    lower_name
-        .strip_suffix(".tga")
-        .map_or(lower_name.clone(), |stem| {
-            let mut entry = String::with_capacity(stem.len().saturating_add(4_usize));
-            entry.push_str(stem);
-            entry.push_str(".rim");
-            entry
-        })
 }
 
 /// Tiles one texture inside the destination rectangle.

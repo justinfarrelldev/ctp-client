@@ -15,6 +15,28 @@ use core::cell::Cell;
 use std::io::{Error, ErrorKind};
 use std::path::Path;
 
+#[test]
+fn gameplay_picture_sources_decode_once_across_frames_variants_and_missing_art() {
+    let source=sources(&[],&[]).expect("inert source inventory");
+    let loads=Cell::new(0_u8);
+    for _frame in 0_u8..5_u8 {
+        let mut image=source.cached_using("pattern.rim",|_|Err(asset_error("unexpected loose file".to_owned())),|_| {
+            loads.set(loads.get()+1_u8);
+            Ok(RgbaImage {width:1_u32,height:1_u32,pitch:4_usize,data:vec![12_u8,34_u8,56_u8,255_u8]})
+        }).expect("cached original source");
+        assert_eq!(image.data,[12_u8,34_u8,56_u8,255_u8],"derived size/bevel mutation cannot damage original source");
+        image.data[0_usize]=99_u8;
+    }
+    assert_eq!(loads.get(),1_u8,"no archive/RIM decode for each frame or derived control size");
+    for _frame in 0_u8..5_u8 {
+        let result=source.cached_using("missing.rim",|_|Err(asset_error("unexpected loose file".to_owned())),|_| {
+            loads.set(loads.get()+1_u8);Err(asset_error("missing source".to_owned()))
+        });
+        assert_eq!(result,Err(asset_error("missing source".to_owned())),"preserve strict error/optional fallback identity");
+    }
+    assert_eq!(loads.get(),2_u8,"failed source decode also runs only once");
+}
+
 /// Creates directory listings entirely in memory; never creates/probes files.
 fn sources(english: &[&str], default: &[&str]) -> Result<PictureSources, GameplayError> {
     PictureSources::from_reader(Path::new("fake-install"), |directory| {

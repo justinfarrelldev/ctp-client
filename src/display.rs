@@ -1,5 +1,8 @@
 //! Shared same-window SDL presentation transitions; no rendering-scale changes.
 
+/// Session-local immutable decoded/uploaded asset memoization.
+pub mod asset_memo;
+
 /// Bounded exact-pixel text textures shared by menu and gameplay on one renderer.
 pub mod text_cache;
 

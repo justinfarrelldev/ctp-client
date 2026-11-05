@@ -1,6 +1,7 @@
 //! Unit tests for shell runtime effect queuing.
 
 use std::path::PathBuf;
+use crate::main_menu::MainMenuModel;
 
 use super::sound::ShellRuntimeSound;
 use super::*;

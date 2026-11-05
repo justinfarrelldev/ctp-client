@@ -2,8 +2,8 @@
 //!
 //! CivPaths::FindFile checks localized/default loose art before project archives.
 //! Original Windows lookup is case-insensitive: Linux must not mistake a real
-//! mixed-case TGA for missing RIM art. Only filenames are indexed; decoded/uploaded
-//! images remain in GameplayTextures' existing caches. No directory scans occur
+//! mixed-case TGA for missing RIM art. Source decoding is memoized independently
+//! of GameplayTextures' uploaded/derived texture caches. No directory scans occur
 //! on painting, hover, or a newly encountered management picture.
 
 extern crate alloc;
@@ -11,6 +11,8 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use alloc::collections::btree_map::Entry;
 use alloc::vec::Vec;
+use core::cell::RefCell;
+use crate::display::asset_memo::Memo;
 use sdl2::image::LoadSurface;
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::surface::Surface;
@@ -40,6 +42,8 @@ pub(super) struct PictureSources {
     /// First source layer's actual filename; None marks an ambiguous case collision.
     /// A missing key alone means no loose source. Never select an arbitrary neighbor.
     loose: BTreeMap<String, Option<PathBuf>>,
+    /// Immutable decoded sources/failures shared across derived sizes and warm frames.
+    decoded:RefCell<Memo<RgbaImage,GameplayError>>,
 }
 
 impl PictureSources {
@@ -56,6 +60,7 @@ impl PictureSources {
         let mut sources = Self {
             root: root.to_path_buf(),
             loose: BTreeMap::new(),
+            decoded:RefCell::new(Memo::default()),
         };
         for relative in DIRECTORIES {
             let directory = root.join(relative);
@@ -121,7 +126,7 @@ impl PictureSources {
 
     /// Decodes exact selected loose art, otherwise the existing565/555 archives.
     pub(super) fn load(&self, name: &str) -> Result<RgbaImage, GameplayError> {
-        self.load_using(name, decode_tga, |entry| {
+        self.cached_using(name, decode_tga, |entry| {
             // Map icons use magenta as destination-shadow ink, not a chroma key.
             let icon = entry
                 .get(..4_usize)
@@ -136,6 +141,23 @@ impl PictureSources {
                 )
             })
         })
+    }
+
+    /// Bounded source reuse across derived textures; clones isolate mutable bevel recipes.
+    fn cached_using(&self,name:&str,loose:impl FnOnce(&Path)->Result<RgbaImage,GameplayError>,archive:impl FnOnce(&str)->Result<RgbaImage,GameplayError>)->Result<RgbaImage,GameplayError> {
+        /* Released ctp2_source/ctp2_code/ui/aui_common/aui_ui.h::LoadImage and
+         * aui_imagelist.cpp::aui_ImageList::aui_ImageListInfo::Load retain source image resources;
+         * english/uidata/layouts/ctp_template.ldl image/pattern nodes remain the
+         * authority. Existing loose-TGA-before-ZFS precedence/chroma and exact
+         * per-size bevel/slider recipes are unchanged. Gameplay's GPU maps already
+         * retain warm textures; this source memo additionally prevents archive
+         * decode on derived-size reuse and repeated missing optional art. Keys
+         * belong to this immutable installation inventory, not world revision.
+         * Return an independent CPU image so tint/bevel recipes cannot mutate
+         * the shared original. Session recreation invalidates successes/errors;
+         * bounded eviction/oversized sources use ordinary cold loading again.
+         */
+        self.decoded.try_borrow_mut().map_err(|error|asset_error(error.to_string()))?.get(name.to_ascii_lowercase(),||self.load_using(name,loose,archive),|image|image.data.len()).map(|image|(*image).clone())
     }
 
     /// Injected decoders prove precedence/errors without files, SDL or archives.

@@ -2,12 +2,13 @@
 
 use sdl2::pixels::Color;
 use sdl2::rect::Rect as SdlRect;
-use sdl2::render::{Canvas, Texture, TextureCreator};
-use sdl2::video::{Window, WindowContext};
+use sdl2::render::{Canvas, Texture};
+use sdl2::video::Window;
 
-use crate::main_menu::{MainMenuError, MainMenuModel, MenuRect};
+use crate::main_menu::{MainMenuError, MenuRect};
 
-use super::{create_texture_for_ldl_asset, runtime_error, tile_texture, to_sdl_rect};
+use super::{runtime_error, tile_texture, to_sdl_rect};
+use super::super::image_cache::ImageCache;
 
 /// Width reserved by `CTP2_LISTBOX.rangery`.
 const SCROLLBAR_WIDTH: u32 = 15;
@@ -31,20 +32,18 @@ const BORDER_ASSETS: [[&str; 3]; 3] = [
 /// Draws original CTP2 listbox chrome plus its always-visible vertical ranger.
 pub(super) fn draw_listbox_chrome(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     rect: &MenuRect,
     scroll_offset: usize,
     item_count: usize,
     visible_rows: usize,
 ) -> Result<(), MainMenuError> {
-    if draw_original_listbox(canvas, texture_creator, model, rect).is_err() {
+    if draw_original_listbox(canvas, image_cache, rect).is_err() {
         draw_fallback_listbox(canvas, rect)?;
     }
     if draw_original_scrollbar(
         canvas,
-        texture_creator,
-        model,
+        image_cache,
         rect,
         scroll_offset,
         item_count,
@@ -60,8 +59,7 @@ pub(super) fn draw_listbox_chrome(
 /// Draws the nine-piece `CTP2_BORDER_BOX` backing used by `CTP2_LISTBOX`.
 fn draw_original_listbox(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     rect: &MenuRect,
 ) -> Result<(), MainMenuError> {
     let left = rect.x;
@@ -98,7 +96,7 @@ fn draw_original_listbox(
     for (row_index, row) in BORDER_ASSETS.iter().enumerate() {
         for (column_index, asset_name) in row.iter().enumerate() {
             let destination = destinations[row_index][column_index];
-            let texture = create_texture_for_ldl_asset(texture_creator, model, asset_name)?;
+            let texture = image_cache.ldl(asset_name)?;
             if row_index == 1 || column_index == 1 {
                 tile_texture(canvas, &texture, destination)?;
             } else {
@@ -112,8 +110,7 @@ fn draw_original_listbox(
 /// Draws the original listbox vertical ranger assets.
 fn draw_original_scrollbar(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &ImageCache<'_>,
     rect: &MenuRect,
     scroll_offset: usize,
     item_count: usize,
@@ -121,10 +118,10 @@ fn draw_original_scrollbar(
 ) -> Result<(), MainMenuError> {
     let scrollbar = scrollbar_rect(rect);
     let track = scrollbar_track_rect(&scrollbar);
-    let track_texture = create_texture_for_ldl_asset(texture_creator, model, "uptg04e.tga")?;
+    let track_texture = image_cache.ldl("uptg04e.tga")?;
     tile_texture(canvas, &track_texture, track)?;
 
-    let button_texture = create_texture_for_ldl_asset(texture_creator, model, "upbt13.tga")?;
+    let button_texture = image_cache.ldl("upbt13.tga")?;
     copy_texture(
         canvas,
         &button_texture,
@@ -146,7 +143,7 @@ fn draw_original_scrollbar(
 
     draw_scrollbar_arrow_glyphs(canvas, &scrollbar)?;
 
-    let thumb = create_texture_for_ldl_asset(texture_creator, model, "upbt14.tga")?;
+    let thumb = image_cache.ldl("upbt14.tga")?;
     copy_texture(
         canvas,
         &thumb,

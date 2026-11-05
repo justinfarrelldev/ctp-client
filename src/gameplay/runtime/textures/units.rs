@@ -41,6 +41,8 @@ struct BattleSample {
 pub(super) struct UnitTextures<'texture> {
     /// Decoded actions and animation tables for supported unit art.
     assets: BTreeMap<u16, SpriteGroupAsset>,
+    /// Failed immutable source lookups; optional art must not be decoded each frame.
+    failures:BTreeMap<u16,GameplayError>,
     /// Lazy uploads keyed by sprite, action, stored facing and image frame.
     frames: BTreeMap<(u16, usize, u8, u16), UnitTexture<'texture>>,
 }
@@ -50,12 +52,9 @@ impl<'texture> UnitTextures<'texture> {
     pub(super) fn load(root: &Path, strict: bool) -> Result<Self, GameplayError> {
         let mut result = Self::default();
         for id in [2_u16, 3_u16] {
-            match load_unit_sprite(root, id) {
-                Ok(asset) => {
-                    result.assets.insert(id, asset);
-                }
+            match result.ensure(root,id) {
                 Err(error) if strict => return Err(error),
-                Err(_) => {}
+                Ok(()) | Err(_) => {}
             }
         }
         Ok(result)
@@ -63,10 +62,17 @@ impl<'texture> UnitTextures<'texture> {
 
     /// Lazily loads an installed retail actor exactly once, irrespective of owner.
     pub(super) fn ensure(&mut self, root: &Path, id: u16) -> Result<(), GameplayError> {
-        if let Entry::Vacant(entry) = self.assets.entry(id) {
-            entry.insert(load_unit_sprite(root, id)?);
+        self.ensure_using(id,||load_unit_sprite(root,id))
+    }
+
+    /// One source attempt per sprite/session, including failures; never mutates world facts.
+    fn ensure_using(&mut self,id:u16,load:impl FnOnce()->Result<SpriteGroupAsset,GameplayError>)->Result<(),GameplayError> {
+        if self.assets.contains_key(&id) {return Ok(());}
+        if let Some(error)=self.failures.get(&id) {return Err(error.clone());}
+        match load() {
+            Ok(asset)=>{self.assets.insert(id,asset);Ok(())},
+            Err(error)=>{self.failures.insert(id,error.clone());Err(error)},
         }
-        Ok(())
     }
 
     /// One leg and one animation cycle use the identical speed-scaled duration.

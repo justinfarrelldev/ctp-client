@@ -2,13 +2,13 @@
 
 use sdl2::pixels::Color;
 use sdl2::rect::Rect as SdlRect;
-use sdl2::render::{Canvas, Texture, TextureCreator};
-use sdl2::video::{Window, WindowContext};
+use sdl2::render::{Canvas, Texture};
+use sdl2::video::Window;
 
 use crate::main_menu::shell::{
     ShellControl, ShellControlKind, ShellLabelLayout, ShellScreen, ShellTextAlignment,
 };
-use crate::main_menu::{MainMenuError, MainMenuModel, MenuAssetReference, MenuRect};
+use crate::main_menu::{MainMenuError, MenuAssetReference, MenuRect};
 
 use super::super::frame::{
     button_render_geometry, draw_fallback_background, draw_fallback_button, textures_for_style,
@@ -16,7 +16,7 @@ use super::super::frame::{
 };
 use super::super::text::{draw_centered_text, draw_text_at};
 use super::super::{
-    MenuTextures, button_art, create_texture_from_rgba, load_rim_rgba, runtime_error,
+    MenuTextures, button_art, runtime_error,
 };
 use super::controls::{
     draw_disabled_button, draw_list_item, draw_slider, draw_switch, draw_text_field,
@@ -25,23 +25,17 @@ use super::controls::{
 use super::listbox::draw_listbox_chrome;
 use super::screen_rect;
 
-/// Draws one modeled CTP2 shell screen.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The renderer keeps SDL objects borrowed separately to avoid hidden ownership."
-)]
+/// Draws one modeled CTP2 shell screen using session-owned original artwork.
 pub(super) fn draw_shell_screen(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
     textures: &MenuTextures<'_>,
-    model: &MainMenuModel,
     screen: &ShellScreen,
     mouse_x: i32,
     mouse_y: i32,
     font: Option<&sdl2::ttf::Font<'_, '_>>,
 ) -> Result<(), MainMenuError> {
-    draw_shell_background(canvas, texture_creator, model, screen)?;
-    draw_shell_pattern(canvas, texture_creator, model, screen)?;
+    draw_shell_background(canvas, &textures.images, screen)?;
+    draw_shell_pattern(canvas, &textures.images, screen)?;
 
     for control in screen
         .controls()
@@ -50,9 +44,7 @@ pub(super) fn draw_shell_screen(
     {
         draw_shell_control(
             canvas,
-            texture_creator,
             textures,
-            model,
             screen,
             control,
             mouse_x,
@@ -67,9 +59,7 @@ pub(super) fn draw_shell_screen(
     {
         draw_shell_control(
             canvas,
-            texture_creator,
             textures,
-            model,
             screen,
             control,
             mouse_x,
@@ -189,15 +179,14 @@ const fn draws_in_text_overlay_pass(control: &ShellControl) -> bool {
 /// Draws either the screen background or the single-player hub underlay for popups.
 fn draw_shell_background(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &super::super::image_cache::ImageCache<'_>,
     screen: &ShellScreen,
 ) -> Result<(), MainMenuError> {
     let background = screen.background().unwrap_or(MenuAssetReference {
         archive_relative_path: "ctp2_data/default/graphics/pictures/pic565.zfs",
         entry_name: "upsg002.rim",
     });
-    match create_texture_for_asset(texture_creator, model, &background) {
+    match image_cache.asset(&background) {
         Ok(texture) => canvas
             .copy(
                 &texture,
@@ -217,15 +206,14 @@ fn draw_shell_background(
 /// Draws the screen's tiled popup pattern when one exists.
 fn draw_shell_pattern(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    model: &MainMenuModel,
+    image_cache: &super::super::image_cache::ImageCache<'_>,
     screen: &ShellScreen,
 ) -> Result<(), MainMenuError> {
     let Some(pattern) = screen.pattern() else {
         return Ok(());
     };
     let destination = screen.rect();
-    if let Ok(texture) = create_texture_for_asset(texture_creator, model, &pattern) {
+    if let Ok(texture) = image_cache.asset(&pattern) {
         tile_texture(canvas, &texture, destination)
     } else {
         canvas.set_draw_color(Color::RGB(160, 145, 108));
@@ -236,15 +224,9 @@ fn draw_shell_pattern(
 }
 
 /// Draws one shell control in screen coordinates.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Control rendering needs SDL texture resources and current mouse state."
-)]
 fn draw_shell_control(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
     textures: &MenuTextures<'_>,
-    model: &MainMenuModel,
     screen: &ShellScreen,
     control: &ShellControl,
     mouse_x: i32,
@@ -297,8 +279,7 @@ fn draw_shell_control(
             visible_rows,
         } => draw_listbox_chrome(
             canvas,
-            texture_creator,
-            model,
+            &textures.images,
             &rect,
             scroll_offset,
             item_count,
@@ -306,8 +287,7 @@ fn draw_shell_control(
         ),
         ShellControlKind::Slider { min, max, value } => draw_slider(
             canvas,
-            texture_creator,
-            model,
+            &textures.images,
             font,
             &rect,
             control.label(),
@@ -317,8 +297,7 @@ fn draw_shell_control(
         ),
         ShellControlKind::Switch { enabled, images } => draw_switch(
             canvas,
-            texture_creator,
-            model,
+            &textures.images,
             font,
             &rect,
             control.label(),
@@ -327,8 +306,7 @@ fn draw_shell_control(
         ),
         ShellControlKind::ListItem { images, selected } => draw_list_item(
             canvas,
-            texture_creator,
-            model,
+            &textures.images,
             font,
             &rect,
             control,
@@ -351,16 +329,6 @@ fn draw_label(
         ShellTextAlignment::Center => draw_centered_text(canvas, font, &text_rect, label),
         ShellTextAlignment::LeftTop => draw_text_at(canvas, font, &text_rect, label),
     }
-}
-
-/// Creates a texture for a menu asset.
-fn create_texture_for_asset<'texture>(
-    texture_creator: &'texture TextureCreator<WindowContext>,
-    model: &MainMenuModel,
-    asset: &MenuAssetReference,
-) -> Result<Texture<'texture>, MainMenuError> {
-    let image = load_rim_rgba(&model.installation_root, asset)?;
-    create_texture_from_rgba(texture_creator, &image)
 }
 
 /// Tiles one texture inside the destination rectangle.

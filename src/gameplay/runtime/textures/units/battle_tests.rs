@@ -9,6 +9,18 @@ fn action(index:usize)->SpriteActionAsset {
 /// Supplied source-style metadata, not a combat result or data repair.
 fn group()->SpriteGroupAsset {SpriteGroupAsset {version:0_u32,file_type:SpriteFileType::Unit,actions:vec![action(2_usize)],has_death:false,has_directional:false,shield_points:vec![]}}
 #[test]
+fn gameplay_sprites_load_once_for_living_frames_and_missing_optional_art() {
+    let mut textures=UnitTextures::default();
+    let calls=core::cell::Cell::new(0_u8);
+    for _frame in 0_u8..5_u8 {
+        textures.ensure_using(3_u16,|| {calls.set(calls.get()+1_u8);Ok(group())}).expect("inert sprite");
+        let missing=textures.ensure_using(999_u16,|| {calls.set(calls.get()+1_u8);Err(crate::gameplay::asset_error("missing sprite".to_owned()))});
+        assert_eq!(missing,Err(crate::gameplay::asset_error("missing sprite".to_owned())),"strict error/optional fallback unchanged");
+    }
+    assert_eq!(calls.get(),2_u8,"one installed decode and one failed decode, not per-frame archive reads");
+}
+
+#[test]
 fn battle_view_death_policy_requires_both_source_flag_and_actual_animation() {
     let mut asset=group();assert_eq!(death_spec(&asset),(None,1500_u64),"original fake-death fallback");asset.actions.push(action(3_usize));assert_eq!(death_spec(&asset),(None,1500_u64),"VICTORY slot alone is not permission to treat a victory as death");asset.has_death=true;assert_eq!(death_spec(&asset),(Some(3_usize),400_u64),"original ProcessDeath uses VICTORY only with HasDeath");asset.actions[1_usize].animation.frames.clear();assert_eq!(death_spec(&asset),(None,1500_u64),"missing death animation must fade safely");
 }
