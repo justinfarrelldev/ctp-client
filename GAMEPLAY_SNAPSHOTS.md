@@ -2,6 +2,8 @@
 
 Gameplay uses the **full window for logical layout and actual SDL drawable pixels for its framebuffer**, including high-DPI outputs. It is not an800×600 image enlarged at high resolutions.800×600 remains the minimum logical layout: at640×480 that minimum is downsampled to preserve reference-sized controls. The UI-scale preference affects overlays only; terrain, sprites, map labels and camera zoom retain their existing logical geometry. Enlarged/HiDPI text uses session-owned higher-density vector fonts with unchanged source-size layout metrics, rather than magnified small glyphs. Integer-density overlay targets preserve adjoining art edges. Original bitmap artwork still has its inherent source detail. The main-menu renderer is unchanged.
 
+The live menu-to-game transition borrows the menu's existing SDL_ttf owner; a standalone preview initializes its own. Reinitializing SDL_ttf while the menu cache is alive fails in rust-sdl2 and previously caused silent emergency5x7 gameplay text. Memory-only same-window game-loop regressions now compare actual100%/175% output with source-font pixels and verify repeated launch/return ownership. A crisp standalone screenshot alone is not evidence that the live font handoff works.
+
 ## Offline screenshots
 
 These commands invoke the actual gameplay renderer with deterministic, explicitly synthetic data. They never construct a server client, change settings, or launch the intro. The example is an **explicit file-writing diagnostic**, not a test.

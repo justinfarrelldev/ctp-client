@@ -10,6 +10,9 @@ use sdl2::keyboard::TextInputUtil;
 /// Native text-input scope regressions using only isolated SDL memory state.
 #[cfg(test)]
 mod tests;
+/// Same-window shell-owned SDL_ttf lifetime and actual gameplay glyph regressions.
+#[cfg(test)]
+mod font_handoff_tests;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 
@@ -216,7 +219,8 @@ fn configured_movement(config: &SinglePlayerLaunchConfig) -> MovementInputState 
     movement
 }
 
-/// Runs gameplay on the existing canvas, preserving the main menu's window.
+/// Runs gameplay with borrowed menu fonts or a standalone-owned TTF lifetime.
+#[expect(clippy::too_many_arguments, reason = "The same-window owner lends independent canvas, input, audio, preferences and TTF resources")]
 pub(super) fn run_sdl_game_on_canvas(
     config: &SinglePlayerLaunchConfig,
     canvas: &mut Canvas<Window>,
@@ -225,6 +229,7 @@ pub(super) fn run_sdl_game_on_canvas(
     mut audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
     ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
+    shared_ttf: Option<&sdl2::ttf::Sdl2TtfContext>,
 ) -> Result<GameplayOutcome, GameplayError> {
     configure_gameplay_canvas(canvas)?;
     let mut screen = crate::gameplay::display::Scope::new(super::viewport::logical_size(canvas)?);
@@ -235,14 +240,25 @@ pub(super) fn run_sdl_game_on_canvas(
         config.server.required,
     )?;
     let mut frame_texture = frame::new_target(&texture_creator,canvas)?;
-    let ttf_context = sdl2::ttf::init().ok();
-    let font = ttf_context
-        .as_ref()
-        .and_then(|context| load_gameplay_font(context, Some(&config.installation_root)));
+    /* Released ui/aui_common/aui_textbase.cpp::TextReloadFont/DrawThisText
+     * obtains source fonts through the shared g_ui resource owner; installed
+     * English ctp_template.ldl::CTP2_STANDARD_FONT and controlpanel.ldl::MainMenu
+     * /ControlPanelWindow.ControlPanel.ControlTabPanel establish gameplay faces.
+     * Our SDL menu keeps its font cache alive across spnewgamescreen.cpp::
+     * spnewgamescreen_startPress's launch/return equivalent. rust-sdl2 0.37
+     * rejects a second ttf::init as AlreadyInitialized: discarding that error
+     * silently selected the emergency 5x7 bitmap font for the entire live game.
+     * Borrow the shell owner instead. Only standalone gameplay initializes and
+     * drops TTF here; all game fonts drop before either owner. Real init/load
+     * failures are recoverable errors, never apparently successful bitmap UI.
+     */
+    let owned_ttf=shared_ttf.is_none().then(sdl2::ttf::init).transpose().map_err(|error|runtime_error(format!("Gameplay font initialization failed: {error}")))?;
+    let ttf_context=shared_ttf.or(owned_ttf.as_ref()).ok_or_else(||runtime_error("Gameplay font context unavailable".to_owned()))?;
+    let font=load_gameplay_font(ttf_context,Some(&config.installation_root)).ok_or_else(||runtime_error("No usable gameplay body font".to_owned()))?;
     let (mut authority, mut state) = bootstrap(config)?;
-    let mut ui = interface(config, font.as_ref(), audio.as_deref())?;
-    let management_fonts = load_management_fonts(ttf_context.as_ref(), &mut ui)?;
-    let fonts=RenderFonts {body:font.as_ref(),management:management_fonts.as_ref()};
+    let mut ui = interface(config, Some(&font), audio.as_deref())?;
+    let management_fonts = load_management_fonts(Some(ttf_context), &mut ui)?;
+    let fonts=RenderFonts {body:Some(&font),management:management_fonts.as_ref()};
     let mut movement = configured_movement(config);
     let mut camera = Camera::centered_on_selected(&state);
     let cursor_guard = SoftwareCursorGuard::new()?;

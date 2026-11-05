@@ -695,6 +695,7 @@ fn headless_gameplay_reuses_existing_sdl_window_and_scales_to_viewport() {
             None,
             &mut crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen,
             &mut crate::config::ctp2_options::ui_scale::UiScale::default(),
+            None,
         )
         .expect("gameplay should run on a menu-owned window");
 

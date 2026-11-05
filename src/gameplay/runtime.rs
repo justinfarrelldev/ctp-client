@@ -165,17 +165,6 @@ pub fn run_headless_smoke_for_test(
     result
 }
 
-/// Honors the same saved resolution as the shell; malformed zero extents use retail minimum.
-const fn requested_window_size(config:&SinglePlayerLaunchConfig)->(u32,u32) {
-    /* Released ui/interface/graphicsresscreen.cpp::graphicsresscreen_acceptPress
-     * saves ScreenResScreen's selected screen dimensions. The client applies
-     * them immediately: standalone gameplay must not silently start at 800x600
-     * while the shared menu/game window honors the saved Graphics resolution.
-     */
-    let resolution=config.graphics.resolution;
-    if resolution.width==0_u32 || resolution.height==0_u32 {(DEFAULT_WINDOW_WIDTH,DEFAULT_WINDOW_HEIGHT)} else {(resolution.width,resolution.height)}
-}
-
 /// Runs the SDL gameplay loop with injectable options.
 fn run_sdl_game_with_options(
     config: &SinglePlayerLaunchConfig,
@@ -183,7 +172,7 @@ fn run_sdl_game_with_options(
 ) -> Result<GameplayOutcome, GameplayError> {
     let sdl = sdl2::init().map_err(runtime_error)?;
     let video = sdl.video().map_err(runtime_error)?;
-    let (width,height)=requested_window_size(config);
+    let (width,height)=viewport::requested_window_size(config);
     let window = video
         .window(
             "Call to Power II - Game",
@@ -208,7 +197,7 @@ fn run_sdl_game_with_options(
     let mut event_pump = sdl.event_pump().map_err(runtime_error)?;
     let mut display_mode = config.graphics.display_mode;
     let mut ui_scale=config.graphics.ui_scale;
-    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None, &mut display_mode, &mut ui_scale)
+    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None, &mut display_mode, &mut ui_scale, None)
 }
 
 /// Runs gameplay on an existing SDL window/canvas owned by the menu runtime.
@@ -223,12 +212,13 @@ pub(crate) fn run_sdl_game_on_existing_window(
     audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
     ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
+    ttf_context: Option<&sdl2::ttf::Sdl2TtfContext>,
 ) -> Result<GameplayOutcome, GameplayError> {
     canvas
         .window_mut()
         .set_title("Call to Power II - Game")
         .map_err(|error| runtime_error(error.to_string()))?;
-    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio, display_mode, ui_scale)
+    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio, display_mode, ui_scale, ttf_context)
 }
 
 /// Uniformly scales the reference game frame with minimal aspect-ratio borders.

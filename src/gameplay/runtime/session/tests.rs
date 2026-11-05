@@ -96,7 +96,7 @@ fn in_game_music_actual_gameplay_loop_services_menu_owned_audio_on_every_frame()
         audio.options.sound.music_volume = 3_i32;
         let sdl = canvas.window().subsystem().sdl();
         let mut events = sdl.event_pump()?;
-        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio), &mut crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen, &mut crate::config::ctp2_options::ui_scale::UiScale::default()).map_err(|error| error.to_string())?;
+        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio), &mut crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen, &mut crate::config::ctp2_options::ui_scale::UiScale::default(), None).map_err(|error| error.to_string())?;
         assert_eq!(outcome, crate::gameplay::GameplayOutcome::Closed, "bounded in-memory game");
         assert_eq!(audio.frames, 3_u32, "blocking gameplay must not suspend menu-owned completion checks");
         Ok(())

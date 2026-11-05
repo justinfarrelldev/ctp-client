@@ -6,6 +6,17 @@
 use crate::gameplay::{GameplayError, runtime_error};
 use sdl2::{event::Event, rect::Rect, render::Canvas, video::Window};
 
+/// Honors the same saved resolution as the shell; malformed zero extents use retail minimum.
+pub(super) const fn requested_window_size(config:&crate::gameplay::SinglePlayerLaunchConfig)->(u32,u32) {
+    /* Released ui/interface/graphicsresscreen.cpp::graphicsresscreen_acceptPress
+     * saves ScreenResScreen's selected screen dimensions. The client applies
+     * them immediately: standalone gameplay must not silently start at 800x600
+     * while the shared menu/game window honors the saved Graphics resolution.
+     */
+    let resolution=config.graphics.resolution;
+    if resolution.width==0_u32 || resolution.height==0_u32 {(super::DEFAULT_WINDOW_WIDTH,super::DEFAULT_WINDOW_HEIGHT)} else {(resolution.width,resolution.height)}
+}
+
 /// Full-window gameplay transform; high DPI does not enlarge logical UI controls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Viewport {

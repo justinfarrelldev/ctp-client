@@ -30,7 +30,7 @@ fn standalone_gameplay_honors_requested_resolution_with_safe_zero_fallback() {
     };
     for (width,height,expected) in [(1920_u32,1080_u32,(1920_u32,1080_u32)),(3840_u32,2160_u32,(3840_u32,2160_u32)),(0_u32,1080_u32,(800_u32,600_u32)),(1920_u32,0_u32,(800_u32,600_u32))] {
         config.graphics.resolution=crate::config::ctp2_options::Ctp2Resolution {width,height};
-        assert_eq!(super::requested_window_size(&config),expected,"startup must honor requested physical resolution, not always use 800x600");
+        assert_eq!(super::viewport::requested_window_size(&config),expected,"startup must honor requested physical resolution, not always use 800x600");
     }
 }
 
