@@ -29,6 +29,9 @@ mod labels;
 mod layers;
 /// Platform-independent native search editing visuals.
 mod text_field;
+/// Source hypertext pane clipping at native and dense output (memory-only).
+#[cfg(test)]
+mod word_clip_tests;
 
 /// Draws an open manager after the map/panel and before the software cursor.
 pub(super) fn draw_management<'draw, 'ttf: 'draw, 'rwops: 'draw>(
@@ -79,6 +82,13 @@ pub(super) fn draw_widget(
             canvas.viewport().width(),
             bounds.height().saturating_add(1_u32),
         )
+    } else if widget.node.field("richtext") == Some("true") {
+        /* aui_HyperTextBase::DrawThisHyperText (released ui/aui_common/) uses
+         * the parent hypertext clip, not each hyperstatic's advance rectangle.
+         * articles::append_widgets preserves that content bound and unchanged
+         * science.ldl/other original pane geometry beside the shared descriptors.
+         */
+        content_clip(&widget.node).unwrap_or(bounds)
     } else {
         bounds
     };

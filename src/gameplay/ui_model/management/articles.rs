@@ -56,6 +56,25 @@ pub(super) fn append_widgets(
         let mut fields = BTreeMap::new();
         fields.insert("richtext".to_owned(), "true".to_owned());
         fields.insert("just".to_owned(), "left".to_owned());
+        /* Released ctp2_source/ctp2_code/ui/aui_common/aui_hypertextbase.cpp::
+         * DrawThisHyperText passes each hyperstatic's bound for placement but
+         * the WHOLE hypertext clipRect to aui_BitmapFont::DrawString. Installed
+         * science.ldl::SciAdvanceScreen.Background.{Message,GlStats} and inherited
+         * ctp_template.ldl::CTP2_HYPER_TEXT_BOX own the unchanged pane/font.
+         * A word's advance/hit rectangle is not its ink clip: dense SDL_ttf faces
+         * can overhang the original logical advance. Clipping every word there
+         * cut the final t in Aqueduct and letters in the completion paragraph.
+         * Retain exact hit/wrap geometry; allow ink only inside this content pane,
+         * further intersected with the caller's clip. No padding/scale adjustment.
+         */
+        for (key, value) in [
+            ("clip-x", rect.x.saturating_add(margin).to_string()),
+            ("clip-y", rect.y.saturating_add(margin).to_string()),
+            ("clip-width", rect.width.saturating_sub(inset(node).saturating_mul(2_u32)).to_string()),
+            ("clip-height", rect.height.saturating_sub(inset(node).saturating_mul(2_u32)).to_string()),
+        ] {
+            fields.insert(key.to_owned(), value);
+        }
         for key in ["fontname", "fontsize", "boldfont", "italicfont"] {
             if let Some(value) = node.field(key) {
                 fields.insert(key.to_owned(), value.to_owned());
