@@ -34,6 +34,12 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
     while selected_action.is_none() {
         let event_output_size=canvas_output_size(&canvas);
         for event in event_pump.poll_iter() {
+            /* Released aui_common/aui_ui.cpp::HandleWindowsMessage/AltTabIn
+             * services activation independently of messagebox.ldl::
+             * MessageBoxDialog input. Accept only the explicit SDL WM offer,
+             * before an information dialog can consume the window event.
+             */
+            crate::display::focus::handle(canvas.window(), &event);
             if let Some(dialog)=information.as_mut() {
                 if matches!(event,Event::Quit {..}|Event::Window {win_event:WindowEvent::Close,..}){selected_action=Some(MainMenuAction::Quit);}else{
                     let logical=match event {Event::MouseButtonDown {x,y,..}|Event::MouseButtonUp {x,y,..}=>output_point_to_menu_point(event_output_size.0,event_output_size.1,x,y),_=>None};

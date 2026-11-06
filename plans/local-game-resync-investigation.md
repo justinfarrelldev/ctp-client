@@ -2,6 +2,15 @@
 
 Parent: immediate-live-play-recovery.md and oct-22-2026-ui-followups.md; added explicitly at user request. Remains tracked alongside P0 fixes, **without displacing the latest UI-screen/original-input/all33 reference priority**. Do not equate old regression fixes with live resolution.
 
+## November 6 window-manager focus-offer workflow
+
+Bounded client protocol repair; full desktop-switch recovery remains unaccepted until native foreground/input ownership is proven, not just an SDL return code.
+
+- [x] Trace released `ui/aui_common/aui_ui.cpp::aui_UI::{HandleWindowsMessage,AltTabIn,AltTabOut}` and SDL2 release2.26.5 `src/video/x11/SDL_x11events.c` WM_TAKE_FOCUS forwarding. Installed SDL_video.h explicitly asks the receiving window to SetWindowInputFocus. Both client loops previously ignored this event; menu Information also swallowed window events. No retail LDL/control/geometry changes are needed for this platform adapter.
+- [x] Missing-offer API RED. Shared current-window-only gate acknowledges each explicit TakeFocus once, before game transforms/modals and menu Information; unrelated/foreign/loss/gain/hover/expose/restore/quit do nothing. Rejection stays rejection, never retry/raise/resize/mode switch or fake FocusGained/camera ownership. One reviewed FFI call is required because rust-sdl2 0.37 lacks this wrapper; live Window pointer/video thread lifetime documented beside unsafe. Tests use only injected closures, never a real desktop.
+- [x] Two new fileless focus-gate tests plus28 relevant display/menu/game session checks GREEN; current matching LLVM mappings/retained valid fresh baseline88.22% lines>=80/no warnings. Required lint-fix/strict lint and source/privacy/FFI review pass. Changed modules<800, no server/assets/scale/rules/hook modifications or file-writing/service/desktop-mutating tests. Normal unchanged hooks enforce full tests/dedicated native build at bounded protocol commit; parent recovery remains open.
+- [ ] Native foreground acceptance: controlled external SDL2/X11 WM-offer probe at1920x1200 preserves dimensions/fullscreen flags for Windowed/Desktop/True. Ignored offer stays unfocused; explicit SDL_SetWindowInputFocus returns0 and emits FocusGained, but this WSLg compositor then returns focus to the other window. Repeating RaiseWindow or pager EWMH activation did not establish lasting ownership; rejected as success evidence. Do NOT loop/steal foreground or claim this protocol repair resolves all WSLg/platform behavior. External WSLg issue959 describes raised-but-unfocused windows, but is contextual evidence, not proof of this user's exact cause. Continue native/user-level ownership investigation separately from the proven ignored-offer defect.
+
 ## November 6 native audio prebuffering and negotiated-rate workflow
 
 - [x] Confirm SDL_mixer already mixes on a native audio thread. Pulse playback-underflow instrumentation (outside the worktree) caught a real post-startup underrun with the old 512/44,100 Hz (11.6 ms) chunk. Merely moving frame polling to another thread would not fix this. No real-time file I/O/allocation/locks or new mixer worker added.

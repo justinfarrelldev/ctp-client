@@ -1,5 +1,8 @@
 //! Shared same-window SDL presentation transitions; no rendering-scale changes.
 
+/// Window-manager-authorized focus offers shared by menu and gameplay.
+pub mod focus;
+
 /// Default-off presentation-rate badge and shared native preference handoff.
 pub mod fps;
 

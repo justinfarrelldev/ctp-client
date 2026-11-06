@@ -279,6 +279,12 @@ pub(super) fn run_sdl_game_on_canvas(
         let mut capture_requested = false;
         super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
         for window_event in event_pump.poll_iter() {
+            /* Released aui_common/aui_ui.cpp::HandleWindowsMessage/AltTabIn
+             * handles native activation outside controlpanel/messagebox.ldl
+             * consumers. The shared WM-offer adapter runs before transforms or
+             * game modals; it changes no camera, input-held state or game facts.
+             */
+            crate::display::focus::handle(canvas.window(), &window_event);
             super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
             let Some(event) = super::viewport::map_event(canvas, &window_event)? else {
                 ui.pointer = None;
