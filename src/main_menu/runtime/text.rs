@@ -3,6 +3,7 @@
 use super::typography::ShellTypography;
 use crate::gameplay::ui_model::management::typography::SourceFont;
 use alloc::collections::BTreeMap;
+use alloc::rc::{Rc,Weak};
 use std::path::{Path, PathBuf};
 
 use sdl2::pixels::Color;
@@ -31,6 +32,8 @@ pub(super) struct MenuFontCache<'ttf> {
     point_size: Option<u16>,
     /// Fonts loaded only on first frame or physical-size change.
     faces: BTreeMap<SourceFont, Font<'ttf, 'static>>,
+    /// Non-ABA owner/size identity for retained native menu pixels.
+    epoch:Rc<()>,
 }
 
 impl<'ttf> MenuFontCache<'ttf> {
@@ -61,6 +64,7 @@ impl<'ttf> MenuFontCache<'ttf> {
             standard_key: SourceFont::default(),
             point_size: None,
             faces: BTreeMap::new(),
+            epoch:Rc::new(()),
         }
     }
 
@@ -69,6 +73,7 @@ impl<'ttf> MenuFontCache<'ttf> {
         let requested = point_size.max(1_u16);
         if self.point_size != Some(requested) {
             self.faces.clear();
+            self.epoch=Rc::new(());
             if let Some(context) = self.context {
                 for (key, resolved) in &self.paths {
                     if let Ok(mut font) =
@@ -93,6 +98,7 @@ impl<'ttf> MenuFontCache<'ttf> {
             standard: self.faces.get(&self.standard_key),
             typography: Some(&self.typography),
             faces: Some(&self.faces),
+            epoch:Some(&self.epoch),
         }
     }
 }
@@ -124,6 +130,8 @@ pub(super) struct MenuFonts<'draw, 'ttf, 'rwops> {
     typography: Option<&'draw ShellTypography>,
     /// Production faces, kept alive by the owning cache through painting.
     faces: Option<&'draw BTreeMap<SourceFont, Font<'ttf, 'static>>>,
+    /// Borrowed owner keeps identities valid only for this font resource generation.
+    epoch:Option<&'draw Rc<()>>,
 }
 
 impl<'draw, 'ttf, 'rwops> From<Option<&'draw Font<'ttf, 'rwops>>>
@@ -134,11 +142,16 @@ impl<'draw, 'ttf, 'rwops> From<Option<&'draw Font<'ttf, 'rwops>>>
             standard,
             typography: None,
             faces: None,
+            epoch:None,
         }
     }
 }
 
 impl<'draw, 'ttf, 'rwops> MenuFonts<'draw, 'ttf, 'rwops> {
+    /// Explicit foreign native fonts lack a lifetime epoch and must repaint.
+    pub(super) const fn can_retain(self)->bool {self.epoch.is_some() || self.standard.is_none()}
+    /// Weak allocation identity prevents font-address ABA after cache/size recreation.
+    pub(super) fn cache_epoch(self)->Option<Weak<()>> {self.epoch.map(Rc::downgrade)}
     /// Landing labels retain the original standard Times Bold face.
     pub(super) const fn standard(self) -> Option<&'draw Font<'ttf, 'rwops>> {
         self.standard

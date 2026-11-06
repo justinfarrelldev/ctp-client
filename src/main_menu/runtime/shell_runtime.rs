@@ -12,9 +12,9 @@ use crate::main_menu::shell::{
     self, ShellAction, ShellControlKind, ShellFlowOutcome, ShellOptionField, ShellScreen,
     ShellScreenId, SinglePlayerShellModel,
 };
-use crate::main_menu::{MainMenuAction, MainMenuError, MenuRect};
+use crate::main_menu::{MainMenuAction, MainMenuError, MainMenuModel,MenuRect};
 
-use super::frame::to_sdl_rect;
+use super::frame::{to_sdl_rect,button_render_geometry};
 use super::text::draw_centered_text;
 use super::{
     MenuTextures, parse_resolution_label, runtime_error,
@@ -505,6 +505,16 @@ impl ShellRuntimeState {
         )
     }
 
+    /// Actual paint inputs; queued effects/capture bookkeeping are not visual state.
+    pub(super) const fn render_model(&self)->&SinglePlayerShellModel {&self.model}
+    /// Exact rendered button hover states, not irrelevant within-button pointer pixels.
+    pub(super) fn render_hover(&self,model:&MainMenuModel,point:(i32,i32))->Vec<bool> {
+        if self.is_landing() {return model.buttons.iter().map(|button|button_render_geometry(button.rect,button.style.id,true,point.0,point.1).hovered()).collect();}
+        let screen=current_screen(&self.model);
+        screen.controls().iter().filter_map(|control| {
+            if let ShellControlKind::Button(style)=control.kind() {Some(button_render_geometry(screen_rect(&screen,control.rect()),style,control.enabled(),point.0,point.1).hovered())} else {None}
+        }).collect()
+    }
     /// Draws sharp shell text over the final physically scaled frame.
     pub(super) fn draw_text_overlay(
         &self,

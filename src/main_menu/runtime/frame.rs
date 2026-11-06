@@ -17,10 +17,10 @@ use super::{MenuTextures, button_art, runtime_error, shell_runtime};
     clippy::too_many_arguments,
     reason = "The menu frame renderer borrows SDL resources explicitly."
 )]
-pub(super) fn draw_current_menu<'draw, 'ttf: 'draw, 'rwops: 'draw>(
+pub(super) fn draw_current_menu<'texture,'draw, 'ttf: 'draw, 'rwops: 'draw>(
     canvas: &mut Canvas<Window>,
-    texture_creator: &TextureCreator<WindowContext>,
-    textures: &MenuTextures<'_>,
+    texture_creator: &'texture TextureCreator<WindowContext>,
+    textures: &MenuTextures<'texture>,
     model: &MainMenuModel,
     shell_state: &shell_runtime::ShellRuntimeState,
     mouse_x: i32,
@@ -35,33 +35,22 @@ pub(super) fn draw_current_menu<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         return Ok(());
     }
 
-    let mut frame_texture = texture_creator
-        .create_texture_target(
-            texture_creator.default_pixel_format(),
-            super::super::MAIN_MENU_WIDTH,
-            super::super::MAIN_MENU_HEIGHT,
-        )
-        .map_err(|error| runtime_error(error.to_string()))?;
-    draw_menu_art_to_frame(
-        canvas,
-        &mut frame_texture,
-        textures,
-        model,
-        shell_state,
-        mouse_x,
-        mouse_y,
-    )?;
-    canvas.set_viewport(None);
-    canvas.set_scale(1.0_f32, 1.0_f32).map_err(runtime_error)?;
-    canvas
-        .copy(&frame_texture, None, to_sdl_rect(&viewport))
-        .map_err(runtime_error)?;
-
-    if shell_state.is_landing() {
-        draw_menu_text_overlay(canvas, textures, model, mouse_x, mouse_y, fonts.standard())?;
-    } else {
-        shell_state.draw_text_overlay(canvas, textures, mouse_x, mouse_y, fonts)?;
-    }
+    /* Released aui_common/aui_ui.cpp::aui_UI and aui_bitmapfont.cpp::DrawString
+     * paint retained UI surfaces; spnewgame.ldl/graphics.ldl and the source
+     * checkbox/button templates still supply original layout/art. Keep the
+     * existing800x600 ART raster/fitted viewport, then paint text at FULL native
+     * output exactly as before. Retaining that completed surface avoids per-frame
+     * FBO allocation, art resubmission, font rasterization and uploads; it is NOT
+     * a lower-resolution text raster or scaling change. Modal and FPS paint last.
+     */
+    let key=super::composition::Key::capture(canvas,model,shell_state,(mouse_x,mouse_y),fonts);
+    textures.composition.try_borrow_mut().map_err(|error|runtime_error(error.to_string()))?.draw(canvas,texture_creator,key,|canvas,frame_texture| {
+        draw_menu_art_to_frame(canvas,frame_texture,textures,model,shell_state,mouse_x,mouse_y)?;
+        canvas.set_viewport(None);canvas.set_scale(1.0_f32,1.0_f32).map_err(runtime_error)?;
+        canvas.copy(frame_texture,None,to_sdl_rect(&viewport)).map_err(runtime_error)?;
+        if shell_state.is_landing() {draw_menu_text_overlay(canvas,textures,model,mouse_x,mouse_y,fonts.standard())}
+        else {shell_state.draw_text_overlay(canvas,textures,mouse_x,mouse_y,fonts)}
+    })?;
     if let Some(information)=information {information.draw(canvas,to_sdl_rect(&viewport)).map_err(|error|runtime_error(error.to_string()))?;}
     let mut fps=textures.fps.try_borrow_mut().map_err(|error|runtime_error(error.to_string()))?;
     fps.draw(canvas,shell_state.show_fps()).map_err(runtime_error)?;
