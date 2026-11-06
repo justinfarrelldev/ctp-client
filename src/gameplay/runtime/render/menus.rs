@@ -13,6 +13,9 @@ use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use crate::gameplay::runtime::fonts::Font;
 use sdl2::video::Window;
+/// Fileless native balance/availability pixels and actual retained receipt updates.
+#[cfg(test)]
+mod tests;
 
 /* Released ui/aui_ctp2/ctp2_menubar.cpp::{InitCommon,AddChild,DrawThis}
  * spans g_ScreenWidth, packs menu buttons from x0 and non-menu counters from
@@ -85,6 +88,36 @@ pub(super) fn draw_top_menu(
     Ok(())
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/DomesticControlPanel.cpp::
+ * DomesticControlPanel constructor/Update/UpdateGoldPW binds static (not clickable)
+ * MainMenu.GoldStatic/PWStatic to Player::GetGold/GetMaterialsStored. Installed
+ * english/uidata/layouts/controlpanel.ldl::MainMenu keeps82px numeric fields,
+ *36px meters and upic34/33/36 icons. Server visibility.go::diplomacyProjection
+ * emits the SAME own Nation.Gold/PublicWorks balances; omitted omitempty zeros
+ * inside a PRESENT diplomacy object are valid zeros. An absent object establishes
+ * no known balance; never fall back to scores, city income or hidden data.
+ * Retain literal server balance, native source style and ordinary receipt-cache
+ * invalidation; unknown uses source-style ASCII--- as a modern protocol fallback.
+ *
+ * domesticcontrolpanel_PollutionDrawCallback uses GLOBAL current pollution /
+ * GetNextTrigger, not local visible tile pollution or own city output. Current
+ * server333ca878 visibility.Projection exposes neither global getter. Explicitly
+ * show an unavailable marker rather than the old hard-coded black/known-zero
+ * meter; never reconstruct the world/trigger from hidden tiles or static rules.
+ * Its white--- over original black meter is an intentional availability signal,
+ * not a claimed retail metric/value or added server contract. The required
+ * versioned global getter handoff remains in the linked interaction checklist.
+ */
+/// Explicit kind prevents absent monetary data being confused with a zero meter.
+enum Readout {
+    /// Current known balance, or no admitted own-nation envelope.
+    Balance(Option<i32>),
+    /// Existing source-color meter, independent of numeric monetary labels.
+    Meter(Color),
+    /// Global pollution authority is absent in the current server contract.
+    UnavailableMeter,
+}
+
 /// Mirrors `ctp2_MenuBar::AddChild`: counters and icons fill from the right.
 fn draw_resources(
     canvas: &mut Canvas<Window>,
@@ -93,11 +126,12 @@ fn draw_resources(
     font: Option<&Font<'_, '_>>,
 ) -> Result<(), GameplayError> {
     let mut right = display::signed().0;
-    for (icon, width, label, meter) in [
-        ("upic36.rim", 36_u32, None, Some(Color::RGB(0, 0, 0))),
-        ("upic35.rim", 36_u32, None, Some(Color::RGB(255, 255, 0))),
-        ("upic33.rim", 82_u32, Some(state.public_works), None),
-        ("upic34.rim", 82_u32, Some(state.gold), None),
+    let balances_known=!state.authoritative||state.viewer.as_ref().is_some_and(|viewer|viewer.diplomacy.is_some());
+    for (icon, width, readout) in [
+        ("upic36.rim", 36_u32, Readout::UnavailableMeter),
+        ("upic35.rim", 36_u32, Readout::Meter(Color::RGB(255, 255, 0))),
+        ("upic33.rim", 82_u32, Readout::Balance(balances_known.then_some(state.public_works))),
+        ("upic34.rim", 82_u32, Readout::Balance(balances_known.then_some(state.gold))),
     ] {
         right = right.saturating_sub(i32::try_from(width).map_or(0_i32, |v| v));
         tiled_ui(canvas,textures,"uptb02.rim",Rect::new(right,0_i32,width,24_u32))?;
@@ -108,6 +142,7 @@ fn draw_resources(
             );
             draw_art(canvas, textures, "uptb03.rim", cap_x, 0)?;
         }
+        let meter=match readout {Readout::Meter(color)=>Some(color),Readout::UnavailableMeter=>Some(Color::BLACK),Readout::Balance(_)=>None};
         if let Some(color) = meter {
             canvas.set_draw_color(color);
             canvas
@@ -119,15 +154,10 @@ fn draw_resources(
                 ))
                 .map_err(runtime_error)?;
         }
-        if let Some(value) = label {
-            draw_centered_text(
-                canvas,
-                font,
-                &value.to_string(),
-                Rect::new(right, 0, width, 24),
-                Color::RGB(50, 50, 50),
-                false,
-            )?;
+        match readout {
+            Readout::Balance(value)=>draw_centered_text(canvas,font,&value.map_or_else(||"---".to_owned(),|amount|amount.to_string()),Rect::new(right,0_i32,width,24_u32),Color::RGB(50_u8,50_u8,50_u8),false)?,
+            Readout::UnavailableMeter=>draw_centered_text(canvas,font,"---",Rect::new(right,0_i32,width,24_u32),Color::WHITE,false)?,
+            Readout::Meter(_)=>{},
         }
         if let Some(texture) = textures.ui_texture(icon) {
             let size = texture.query();

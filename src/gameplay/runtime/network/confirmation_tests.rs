@@ -1,4 +1,6 @@
 //! Original Build questions/queue guards with inert bounded command channels.
+/// Own treasury/material reconciliation through actual command and receipt dispatch.
+mod resource_tests;
 /// Original saved-file browser/preview/confirmed-load journeys, with fake storage.
 mod saved_load_tests;
 /// Source custom-mode editing is local, never an authoritative queue operation.
