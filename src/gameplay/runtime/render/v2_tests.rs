@@ -19,6 +19,37 @@ use sdl2::{
 use serde_json::json;
 use std::path::Path;
 
+/// Actual popup body must render the installed ambush string, not the generic
+/// unavailable paragraph. The independent expected frame uses only original art
+/// and localization, with no files written or gameplay commands dispatched.
+#[test]
+fn barbarian_ruin_popup_renders_original_ambush_paragraph() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let creator = canvas.texture_creator();
+        let mut textures = GameplayTextures::load(&root, &creator, true).map_err(|error| error.to_string())?;
+        let projection: ServerProjection = serde_json::from_value(json!({"revision":4_i64,"turn":3_u32,"notifications":[{"id":"ruin:a","kind":"ruin.explored","turn":3_u32,"tile_id":"a","reward_kind":"barbarians"}]})).map_err(|error| error.to_string())?;
+        let state = GameState::from_server_projection(&projection, 1_u8, 1_u64);
+        let mut ui = InGameUiModel { management: ManagementUi::new(LayoutBook::load(&root).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?, ..InGameUiModel::default() };
+        ui.messages.ingest(&projection.interface.notifications);
+        ui.messages.open("ruin:a");
+        let context = sdl2::ttf::init().map_err(|error| error.to_string())?;
+        let font = crate::gameplay::runtime::load_gameplay_font(&context, Some(&root)).ok_or("source gameplay font")?;
+        let window = ui.messages.window();
+        let body = Rect::new(window.x.saturating_add(22_i32), window.y.saturating_add(40_i32), window.width.saturating_sub(44_u32), 92_u32);
+        super::messages::draw(canvas, &mut textures, &state, &ui, Some(&font)).map_err(|error| error.to_string())?;
+        let actual = canvas.read_pixels(Some(body), PixelFormatEnum::RGBA32)?;
+        super::context::draw_gold_frame(canvas, &textures, Rect::new(window.x, window.y, window.width, window.height)).map_err(|error| error.to_string())?;
+        canvas.set_clip_rect(body);
+        super::text::draw_wrapped_text(canvas, Some(&font), ui.management.book.label("BESET_BY_VANDALS"), body, Color::RGB(35_u8, 35_u8, 35_u8)).map_err(|error| error.to_string())?;
+        canvas.set_clip_rect(None);
+        let expected = canvas.read_pixels(Some(body), PixelFormatEnum::RGBA32)?;
+        assert_eq!(actual.iter().zip(&expected).position(|(left, right)| left != right), None, "every body pixel matches installed ambush prose");
+        Ok(())
+    });
+    assert!(result.is_ok(), "barbarian popup native readback: {result:?}");
+}
+
 #[test]
 fn observed_ruin_art_matches_original_hut_and_remembered_pixels_without_hidden_leaks() {
     let result = with_canvas((800, 600), |canvas| {

@@ -46,6 +46,27 @@ fn unknown_ruin_rewards_are_unavailable_not_fabricated_empty_results() {
     );
 }
 
+/// The server explicitly distinguishes an ambush from an empty ruin; no inference
+/// from newly observed units or their private origin is needed.
+#[test]
+fn barbarian_ruin_notice_uses_installed_ambush_text_without_mutating_rewards() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+    let book = crate::gameplay::assets::layout::LayoutBook::load(&root).expect("read-only installed localization");
+    let projection: crate::gameplay::server::ServerProjection = serde_json::from_value(serde_json::json!({
+        "revision": 4_i64, "turn": 3_u32,
+        "notifications": [{"id":"ruin:a","kind":"ruin.explored","turn":3_u32,"tile_id":"a","reward_kind":"barbarians"}]
+    })).expect("exact server ruins.go Notification wire fields");
+    let state = crate::gameplay::model::GameState::from_server_projection(&projection, 1_u8, 1_u64);
+    let notice = &projection.interface.notifications[0_usize];
+    assert_ne!(book.label("BESET_BY_VANDALS"), "BESET_BY_VANDALS", "original installed string exists");
+    assert_eq!(super::messages::text(notice, &state, &book), book.label("BESET_BY_VANDALS"), "explicit ambush is not an unavailable reward");
+    let mut log = MessageLog::default();
+    assert_eq!(log.ingest(core::slice::from_ref(notice)).len(), 1_usize, "one presentation");
+    log.open(&notice.id);
+    assert!(log.ingest(core::slice::from_ref(notice)).is_empty(), "resync cannot replay ambush");
+    assert_eq!(super::messages::text(notice, &state, &crate::gameplay::assets::layout::LayoutBook::default()), "The ruins have been explored; reward details are unavailable.", "missing localization must not expose an internal key or invent an outcome");
+}
+
 #[test]
 fn notices_deduplicate_receipts_resyncs_and_retry_without_replaying_rewards() {
     let mut log = MessageLog::default();

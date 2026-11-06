@@ -183,6 +183,22 @@ pub fn text(notice: &Notification, state: &GameState, book: &LayoutBook) -> Stri
             "unit" => format!("A {content} has joined your civilization."),
             "city" => "The inhabitants have joined your civilization as a city.".to_owned(),
             "empty" => "The ruins have been explored; nothing was found.".to_owned(),
+            /* Released ctp2_source/ctp2_code/gs/gameobj/GoodyHuts.cpp::
+             * GoodyHut::OpenGoody(GOODY_BARBARIANS) executes 84BesetByVandals
+             * only when AddBarbarians succeeds; failure executes 93BesetByNothing.
+             * Installed default/gamedata/script.slc::84BesetByVandals selects
+             * english/gamedata/info_str.txt::BESET_BY_VANDALS and Close/Kill.
+             * The existing fancy.ldl-derived popup/eye/date/Close geometry and
+             * shared native/accessible MessageLog lifecycle are unchanged.
+             * Server internal/gameplay/engine/ruins.go::exploreRuin explicitly projects "barbarians"
+             * on successful spawning and "empty" otherwise. Trust that outcome,
+             * not nearby units, hidden roster/origin, or local reward simulation.
+             * Missing installed localization retains honest unavailable prose;
+             * never leak a string ID as apparently successful original wording.
+             */
+            "barbarians" if book.label("BESET_BY_VANDALS") != "BESET_BY_VANDALS" => {
+                book.label("BESET_BY_VANDALS").to_owned()
+            }
             _ => "The ruins have been explored; reward details are unavailable.".to_owned(),
         },
         "order.rejected" => {
