@@ -10,6 +10,9 @@ use std::path::Path;
 use super::database::{field, records};
 use crate::gameplay::{GameplayError, asset_error};
 
+/// Canonical topic-to-icon database joins, including nonmatching retail names.
+mod associations;
+
 /// Original per-topic sections used by library, science and production descriptions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LibrarySection {
@@ -194,6 +197,19 @@ impl LibraryCatalog {
                     },
                 );
             }
+        }
+        let icon_art = catalog.art.clone();
+        for (file, field) in [
+            ("Units.txt", "DefaultIcon"), ("Advance.txt", "Icon"),
+            ("buildings.txt", "DefaultIcon"), ("Wonder.txt", "DefaultIcon"),
+            ("govern.txt", "Icon"), ("tileimp.txt", "Icon"),
+            ("terrain.txt", "Icon"), ("goods.txt", "Icon"),
+            ("concept.txt", "CONCEPT_DEFAULT_ICON"), ("Orders.txt", "DefaultIcon"),
+        ] {
+            let database_path = root.join("ctp2_data/default/gamedata").join(file);
+            let source = std::fs::read(&database_path)
+                .map_err(|error| asset_error(format!("{}: {error}", database_path.display())))?;
+            associations::bind(&mut catalog.art, &icon_art, &super::text::decode(&source), field);
         }
         Ok(catalog)
     }

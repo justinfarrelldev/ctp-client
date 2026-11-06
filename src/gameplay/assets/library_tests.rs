@@ -62,6 +62,35 @@ fn malformed_sections_and_markup_fail_safely_without_any_script_execution() {
     assert!(!text.is_empty(), "malformed markup does not hang or panic");
 }
 
+/// Exhaust the installed canonical topic records, not just examples that happen
+/// to share spelling with their icon IDs. The original fields are the oracle.
+#[test]
+fn all_installed_canonical_topics_have_their_explicit_original_portrait_associations() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+    let data = root.join("ctp2_data/default/gamedata");
+    let catalog = LibraryCatalog::load(&root).expect("read-only library");
+    let icons = super::database::records(&std::fs::read_to_string(data.join("uniticon.txt")).expect("installed icon records")).into_iter().collect::<alloc::collections::BTreeMap<_, _>>();
+    let mut missing = Vec::new();
+    let mut checked = 0_usize;
+    for (file, field) in [("Units.txt", "DefaultIcon"), ("Advance.txt", "Icon"), ("buildings.txt", "DefaultIcon"), ("Wonder.txt", "DefaultIcon"), ("govern.txt", "Icon"), ("tileimp.txt", "Icon"), ("terrain.txt", "Icon"), ("goods.txt", "Icon"), ("concept.txt", "CONCEPT_DEFAULT_ICON"), ("Orders.txt", "DefaultIcon")] {
+        for (id, fields) in super::database::records(&std::fs::read_to_string(data.join(file)).expect("read-only topic records")) {
+            let icon = super::database::field(&fields, field).expect("explicit source icon field");
+            let expected = icons.get(icon).expect("referenced original icon exists");
+            checked = checked.saturating_add(1_usize);
+            if let Some(art) = catalog.art.get(&id) {
+                for (key, actual) in [("FirstFrame", &art.first_frame), ("Icon", &art.icon), ("SmallIcon", &art.small_icon)] {
+                    let image = super::database::field(expected, key).filter(|value| !value.eq_ignore_ascii_case("null")).map(|value| value.to_ascii_lowercase().replace(".tga", ".rim"));
+                    assert_eq!(*actual, image, "{id} follows {icon}.{key}, not a similarly named record");
+                }
+            } else {
+                missing.push(id);
+            }
+        }
+    }
+    assert_eq!(checked, 476_usize, "all ten installed topic databases are audited");
+    assert!(missing.is_empty(), "canonical topics without source portrait association: {missing:?}");
+}
+
 #[test]
 fn installed_articles_cover_categories_and_retail_reference_topics_without_copying_text() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
@@ -75,6 +104,10 @@ fn installed_articles_cover_categories_and_retail_reference_topics_without_copyi
         Some("upap012l.rim"),
         "active all-category uniticon, not the obsolete advanceicon table"
     );
+    let coracle = catalog.art.get("UNIT_CATAMARAN").expect("Units.txt DefaultIcon association, not guessed ICON_ prefix");
+    assert_eq!(coracle.first_frame.as_deref(), Some("upup007l.rim"), "Coracle original large portrait from ICON_UNIT_CATAMARANS");
+    assert_eq!(coracle.small_icon.as_deref(), Some("upup007b.rim"), "same exact association supplies Army/Unit small icons");
+    assert_eq!(coracle.summary.as_deref(), Some("UNIT_CATAMARAN_SUMMARY"), "summary does not inherit pluralized icon identity");
     assert!(
         catalog
             .document(

@@ -19,7 +19,7 @@ fn city_and_empire_progress_pictures_match_original_art_in_source_panel_coordina
         let creator = canvas.texture_creator();
         let mut textures =
             GameplayTextures::load(&root, &creator, true).map_err(|error| error.to_string())?;
-        let state = preview_state(PreviewScene::Panel {
+        let mut state = preview_state(PreviewScene::Panel {
             tab: ControlPanelTab::City,
             populated: true,
         });
@@ -30,10 +30,20 @@ fn city_and_empire_progress_pictures_match_original_art_in_source_panel_coordina
             .map_err(|error| error.to_string())?,
             ..InGameUiModel::default()
         };
-        for (tab, art) in [
-            (ControlPanelTab::City, "upup008l.rim"),
-            (ControlPanelTab::Domestic, "upap012l.rim"),
+        for (tab, art, content) in [
+            (ControlPanelTab::City, "upup008l.rim", Some("UNIT_HOPLITE")),
+            (ControlPanelTab::City, "upup007l.rim", Some("UNIT_CATAMARAN")),
+            (ControlPanelTab::City, "upip029l.rim", Some("UNIT_Z_FREIGHT_TRANSPORT")),
+            (ControlPanelTab::City, "upwp015l.rim", Some("WONDER_CENTRAL_MATTER_DECOMPILER")),
+            (ControlPanelTab::City, "upwp016l.rim", Some("WONDER_GLOBAL_SURVEILLANCE_CENTER")),
+            (ControlPanelTab::City, "upwp022l.rim", Some("WONDER_ZERO_CRIME_BILL")),
+            (ControlPanelTab::Domestic, "upap012l.rim", None),
         ] {
+            if let Some(content) = content {
+                let head = &mut state.viewer.as_mut().ok_or("viewer")?.cities.first_mut().ok_or("city")?.facts["queue"][0_usize];
+                head["id"] = serde_json::json!(content);
+                head["kind"] = serde_json::json!(if content.starts_with("UNIT_") { "unit" } else { "wonder" });
+            }
             ui.active_tab = tab;
             canvas.set_draw_color(Color::RGB(0_u8, 0_u8, 0_u8));
             canvas.clear();

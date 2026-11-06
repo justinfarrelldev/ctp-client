@@ -6,6 +6,43 @@ use crate::gameplay::runtime::test_support::with_canvas;
 use sdl2::pixels::Color;
 use std::path::Path;
 
+/// Enumerate every declared still/portrait through the real native loader;
+/// optional source NULL entries are not manufactured pictures or test writes.
+#[test]
+fn installed_portrait_references_load_and_paint_nonempty_pixels() {
+    let result = with_canvas((64_u32, 64_u32), |canvas| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+        let catalog = crate::gameplay::assets::library::LibraryCatalog::load(&root).map_err(|error| error.to_string())?;
+        let creator = canvas.texture_creator();
+        let mut textures = GameplayTextures::load(&root, &creator, true).map_err(|error| error.to_string())?;
+        let mut failures = Vec::new();
+        let mut checked = alloc::collections::BTreeSet::new();
+        let mut absent = Vec::new();
+        for (id, art) in &catalog.art {
+            let Some(name) = art.first_frame.as_ref().or(art.icon.as_ref()) else { absent.push(id); continue; };
+            if !checked.insert(name) { continue; }
+            canvas.set_draw_color(Color::RGB(255_u8, 0_u8, 255_u8));
+            canvas.clear();
+            match textures.dynamic_ui(name) {
+                Ok(Some(image)) => {
+                    canvas.copy(image, None, None)?;
+                    let pixels = canvas.read_pixels(None, sdl2::pixels::PixelFormatEnum::RGBA32)?;
+                    if !pixels.chunks_exact(4_usize).any(|pixel| pixel[..3_usize] != [255_u8, 0_u8, 255_u8]) { failures.push(format!("{id}: {name} is transparent")); }
+                }
+                Ok(None) => failures.push(format!("{id}: {name} missing")),
+                Err(error) => failures.push(format!("{id}: {name}: {error}")),
+            }
+        }
+        // Advance.txt explicitly redirects Subneural Ads to ICON_ADVANCE_DEFAULT;
+        // its obsolete UPAP096L icon record is no longer a catalogued portrait.
+        assert_eq!(checked.len(), 435_usize, "every distinct correctly associated still/portrait was loaded and painted");
+        assert!(absent.is_empty(), "this installed icon database declares a still for every entry; unexpected NULL portraits: {absent:?}");
+        assert!(failures.is_empty(), "broken original portrait references: {failures:?}");
+        Ok(())
+    });
+    assert!(result.is_ok(), "complete installed native portrait inventory: {result:?}");
+}
+
 #[test]
 fn shore_art_uses_known_land_only_and_never_changes_authoritative_terrain() {
     let mut state = GameState::new(24_u16, 18_u16, 5_u8, 42_u64);
