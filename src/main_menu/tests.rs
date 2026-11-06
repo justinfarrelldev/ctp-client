@@ -529,8 +529,8 @@ fn shell_runtime_effect_helpers_match_original_option_scales() {
         "random startup should not always replay the persisted first track"
     );
     assert!(
-        runtime::mixer_chunk_size_for_test() <= 512_i32,
-        "UI SFX should use a low-latency SDL_mixer chunk size"
+        runtime::mixer_chunk_size_for_test() <= 2205_i32,
+        "portable base stays below50ms at44100Hz; the Pulse adapter separately covers larger target latency"
     );
     assert!(
         runtime::mixer_allocated_channels_for_test() >= 8_i32,

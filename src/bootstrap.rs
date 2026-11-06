@@ -11,6 +11,8 @@ use std::sync::Once;
 
 /// Asset preparation's native adapter and injectable orchestration.
 mod assets;
+/// Pure startup audio-buffer policy; the binary applies it before native threads.
+pub mod audio;
 /// The original non-extraction startup cases, now compiled only in the library.
 #[cfg(test)]
 mod tests;

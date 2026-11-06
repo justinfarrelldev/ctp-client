@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sdl2::AudioSubsystem;
 use sdl2::mixer::{
-    self, Chunk, DEFAULT_CHANNELS, DEFAULT_FORMAT, InitFlag, LoaderRWops, Music, Sdl2MixerContext,
+    self, Chunk, InitFlag, LoaderRWops, Music, Sdl2MixerContext,
 };
 use sdl2::rwops::RWops;
 
@@ -16,14 +16,36 @@ use crate::gameplay::audio::options::{AudioOptions, AudioRuntime};
 mod playback;
 /// Original per-unit gameplay effects share this mixer and its chunk lifetime.
 mod effects;
+/// Fillable native buffering and sample-rate negotiation with a mocked adapter.
+mod device;
+/// Minimum sample-budget regressions, independent of end-to-end device latency.
+#[cfg(test)]
+mod tests;
 use playback::{MusicOutput, Playback};
 use crate::main_menu::runtime::shell_runtime::ShellRuntimeEffects;
 use crate::main_menu::{MainMenuError, MainMenuModel, MainMenuMusicBackend, MenuMusicPolicy};
 
 /// Audio frequency requested from `SDL_mixer` for menu music.
 const MIXER_FREQUENCY: i32 = 44_100;
-/// Mixer chunk size chosen to keep UI sound effects responsive.
-const MIXER_CHUNK_SIZE: i32 = 512;
+/* SDL_mixer's existing native audio callback already mixes off the UI thread;
+ * moving frame polling to another thread would not repair an output underrun.
+ * SDL2 release-2.26.5 src/audio/pulseaudio/SDL_pulseaudio.c::PULSEAUDIO_OpenDevice
+ * requests tlength=spec.size, and PlayDevice waits for the server: 512 samples
+ * at 44100 Hz provided only 11.6 ms against measured ~23 ms callback gaps. Actual
+ * Pulse stream underflow instrumentation reproduced a post-startup underrun.
+ * Request at least 2048 power-of-two samples: 46.4 ms at the existing rate.
+ * device.rs additionally covers an explicit Pulse prebuffer target at the actual
+ * negotiated rate (the executable's Linux startup defaults to 64 ms, requiring
+ * 4096 samples at 44.1 kHz). A prebuffer larger than chunk can stall this SDL backend;
+ * neither a constant nor a chunk duration guarantees end-to-end device latency.
+ * The base request is portable SDL policy, not a NVIDIA-specific setting,
+ * frame cap, muted effect, second mixer or a user-volume/playlist change.
+ * Released ctp2_source/ctp2_code/sound/soundmanager.cpp::Process/ProcessRedbook
+ * and ui/interface/soundscreen.cpp controls retain existing playback/options;
+ * the modern SDL output-buffer policy is not an original LDL visual rule.
+ */
+/// Minimum frame count; the device adapter expands it to cover Pulse targets.
+const MIXER_CHUNK_SIZE: i32 = 2048;
 /// Number of mixer channels reserved for overlapping UI SFX.
 const MIXER_CHANNEL_COUNT: i32 = 8;
 /// Maximum `SDL_mixer` volume value.
@@ -84,13 +106,9 @@ impl SdlMenuMusicBackend {
             .map_err(|message| MainMenuError::Music { message })?;
         let mixer_context =
             mixer::init(InitFlag::OGG).map_err(|message| MainMenuError::Music { message })?;
-        mixer::open_audio(
-            MIXER_FREQUENCY,
-            DEFAULT_FORMAT,
-            DEFAULT_CHANNELS,
-            MIXER_CHUNK_SIZE,
-        )
-        .map_err(|message| MainMenuError::Music { message })?;
+        let pulse_latency = std::env::var_os("PULSE_LATENCY_MSEC");
+        device::open(audio.current_audio_driver(), pulse_latency.as_deref())
+            .map_err(|message| MainMenuError::Music { message })?;
         mixer::allocate_channels(MIXER_CHANNEL_COUNT);
         mixer::reserve_channels(1_i32);
 

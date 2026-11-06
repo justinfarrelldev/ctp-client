@@ -420,6 +420,14 @@ Policy checkpoint validation: lint-fix/strict lint, **445 library + 463 binary +
 
 Encoding blocker evidence: the injected production reader first failed on `Units.txt: invalid utf-8 sequence`, and a second test reproduced lost `gl_str.txt` I/O context. All four unit-art metadata reads now accept original ANSI comments; CP1252 punctuation/accents and UTF-8 mod labels survive unchanged. Audit repaired the same strict-UTF-8 assumption in goods/audio. No original file is rewritten or re-encoded, and tests create no files or server calls. Strict lint, **468 library + 486 binary + 19 integration = 973 executions**, dedicated Linux build and **84.51%** overall LLVM line coverage pass. The required fast script remains absent; Windows checking stops in GObject/GLib/GTK dependencies before client compilation because cross-compiling pkg-config/sysroots are unconfigured.
 
+## November 6 added camera/minimap workflow
+
+- [ ] Audit released TiledMap scroll/key dispatch and RadarMap map/view projection plus installed Graphics/controlpanel LDL; preserve public topology and knowledge. Downward screen pan must produce downward minimap rectangle motion, not a sideways/diagonal projection artifact.
+- [ ] Focused RED map/radar directional pixel and camera-coordinate cases, including wrapping, nonzero bounds, zoom and current UI scale. Implement one coherent projection fix without changing canonical map coordinates or game authority.
+- [ ] Persist an acceleration toggle using original source-themed controls and adjacent provenance marking this user-requested option. Default OFF: immediate constant full-speed edge and arrow scrolling. Optional ON retains acceleration; source navigation, visible/hidden/disabled states and saved-profile migration must agree.
+- [ ] Fake-clock/native/accessibility tests cover all arrow directions, held/released keys, focus loss, modal/manager/editor ownership, diagonal input, option changes and no map orders/commands from camera keys. Existing pointer/radar dragging must remain functional; no ad-hoc UI scaling.
+- [ ] Relevant GREEN/valid>=80% LLVM, required lint-fix/strict lint, native pixel/presentation verification, FIXES/main evidence and normal hooks/native build/atomic workflow commit. Do not mark whole performance/audio/focus/gameplay goal complete from this camera delivery.
+
 ## November 6 canonical portrait associations and complete inventory
 
 - [x] Inspect `nov-6-2026-coracle-icon-not-visible-in-city-tab.png`; source trace released `CityControlPanel.cpp::UpdateBuildItem/GetBuildIcon` -> UnitRecord::GetDefaultIcon/GetLargeIcon and unchanged `controlpanel.ldl::CityTab.TabPanel.BuildProgress`/`ctp_template.ldl::CTP2_PROGRESS_DISPLAY`. Installed UNIT_CATAMARAN names ICON_UNIT_CATAMARANS; name stripping had lost the portrait. Catalogue and native panel pixel REDs observed.
