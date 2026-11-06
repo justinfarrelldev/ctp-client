@@ -2,6 +2,65 @@
 use super::draw;
 use sdl2::pixels::{Color,PixelFormatEnum};
 use crate::gameplay::{model::{GameState,NetworkStatus,TerrainKind},runtime::{Camera,test_support::with_canvas,textures::GameplayTextures}};
+/// A local exploration/terrain receipt must not rebuild every warm chunk.
+#[test]
+fn one_changed_cell_retains_unrelated_and_offscreen_world_chunks() {
+    let result = with_canvas((1920_u32, 1080_u32), |canvas| {
+        let _screen = crate::gameplay::display::Scope::new((1920_u32, 1080_u32));
+        let creator = canvas.texture_creator();
+        let mut textures = GameplayTextures::with_creator_for_test(&creator);
+        let mut state = GameState::new(64_u16, 48_u16, 1_u8, 42_u64);
+        for tile in &mut state.tiles { tile.fog = crate::gameplay::model::FogState::Visible; }
+        let mut camera = Camera::centered_on_selected(&state);
+        camera.center_on(crate::gameplay::model::MapPoint::new(30_u16, 22_u16));
+        let mut paints = 0_usize;
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| { paints = paints.saturating_add(1_usize); Ok(()) }).map_err(|error| error.to_string())?;
+        let initial = paints;
+        assert!(initial > 16_usize, "full native viewport spans many chunks");
+        state.tiles[0_usize].terrain = TerrainKind::Desert;
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| { paints = paints.saturating_add(1_usize); Ok(()) }).map_err(|error| error.to_string())?;
+        assert_eq!(paints, initial, "offscreen damage does not rebuild the visible world");
+        let center = 22_usize.saturating_mul(64_usize).saturating_add(30_usize);
+        state.tiles[center].fog = crate::gameplay::model::FogState::Explored;
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| { paints = paints.saturating_add(1_usize); Ok(()) }).map_err(|error| error.to_string())?;
+        let local = paints.saturating_sub(initial);
+        assert_eq!(local, 4_usize, "this cell's original cropped quads/neighborhood cross exactly two columns/two rows, not unrelated halo-only chunks ({initial} total)");
+        assert_eq!(textures.retained.landscape.creations, initial, "dirty chunks reuse their owned native targets instead of destroying/reallocating them on receipts");
+        let warm = paints;
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| { paints = paints.saturating_add(1_usize); Ok(()) }).map_err(|error| error.to_string())?;
+        assert_eq!(paints, warm, "changed snapshot becomes the new exact comparison root");
+        Ok(())
+    });
+    assert!(result.is_ok(), "local source damage retention: {result:?}");
+}
+
+/// Dirty retained targets never become apparently warm after an interrupted paint.
+#[test]
+fn dirty_chunk_failure_retries_before_copying_and_then_becomes_warm() {
+    let result = with_canvas((800_u32, 600_u32), |canvas| {
+        let _screen = crate::gameplay::display::Scope::new((800_u32, 600_u32));
+        let creator = canvas.texture_creator();
+        let mut textures = GameplayTextures::with_creator_for_test(&creator);
+        let mut state = GameState::new(24_u16, 18_u16, 1_u8, 42_u64);
+        for tile in &mut state.tiles { tile.fog = crate::gameplay::model::FogState::Visible; }
+        let camera = Camera::centered_on_selected(&state);
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| Ok(())).map_err(|error| error.to_string())?;
+        let point = state.selected_unit().ok_or("selected unit")?.position;
+        let index = usize::from(point.y).saturating_mul(usize::from(state.width)).saturating_add(usize::from(point.x));
+        state.tiles[index].fog = crate::gameplay::model::FogState::Explored;
+        let failed = draw(canvas, &mut textures, &state, &camera, |_, _, _| Err(crate::gameplay::runtime_error("injected cold draw failure".to_owned())));
+        assert!(failed.is_err(), "real failed terrain repaint propagates");
+        let mut paints = 0_usize;
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| { paints = paints.saturating_add(1_usize); Ok(()) }).map_err(|error| error.to_string())?;
+        assert!(paints > 0_usize, "same unchanged root must retry every still-dirty chunk, not copy obsolete pixels");
+        let warm = paints;
+        draw(canvas, &mut textures, &state, &camera, |_, _, _| { paints = paints.saturating_add(1_usize); Ok(()) }).map_err(|error| error.to_string())?;
+        assert_eq!(paints, warm, "only completed repaint publishes clean retained pixels");
+        Ok(())
+    });
+    assert!(result.is_ok(), "dirty target failure recovery: {result:?}");
+}
+
 #[test]
 fn world_chunks_equal_original_depth_order_pixels_through_pan_zoom_and_revisit() {
     let result=with_canvas((800_u32,600_u32),|canvas| {
@@ -63,9 +122,11 @@ fn pending_build_receipts_do_not_dirty_unchanged_terrain() {
             draw(canvas,&mut textures,&state,&camera,|_,_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
         }
         assert_eq!(paints,initial,"queued Add/acknowledgement/economy metadata is not terrain damage");
-        state.tiles[0_usize].terrain=TerrainKind::Desert;
+        let point=state.selected_unit().ok_or("visible selected unit")?.position;
+        let index=usize::from(point.y).saturating_mul(usize::from(state.width)).saturating_add(usize::from(point.x));
+        state.tiles[index].terrain=if state.tiles[index].terrain==TerrainKind::Desert {TerrainKind::Plains}else{TerrainKind::Desert};
         draw(canvas,&mut textures,&state,&camera,|_,_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
-        assert!(paints>initial,"real same-revision terrain changes must repaint");Ok(())
+        assert!(paints>initial,"real visible same-revision terrain changes must repaint; unrelated offscreen cells now correctly stay warm");Ok(())
     });
     assert!(result.is_ok(),"nonterrain receipts: {result:?}");
 }

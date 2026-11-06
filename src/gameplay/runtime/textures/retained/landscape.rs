@@ -1,5 +1,5 @@
 //! World-aligned native terrain retention; camera motion is not terrain damage.
-use alloc::collections::{BTreeMap,VecDeque};
+use alloc::collections::{BTreeMap,BTreeSet,VecDeque};
 use super::{super::GameplayTextures,Transform};
 use crate::gameplay::{GameplayError,runtime_error,display,model::{GameState,MapPoint},runtime::Camera,server::{ServerProjection,ServerTileProjection,observations}};
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect,render::{Canvas,Texture,BlendMode},video::Window};
@@ -9,6 +9,8 @@ const SIDE:u32=256_u32;
 const MAX_BYTES:usize=64_usize*1024_usize*1024_usize;
 /// Hard entry bound, including metadata.
 const MAX_CHUNKS:usize=256_usize;
+/// Exact local receipt damage and per-chunk canonical input footprints.
+mod damage;
 /// Integer zoom plus signed world-pixel chunk coordinates.
 type Key=(u32,i32,i32);
 /// Renderer-owned bounded world-chunk storage.
@@ -20,6 +22,13 @@ pub(super) struct Cache<'texture> {
     domains:BTreeMap<u32,Camera>,
     /// Full-native opaque chunks; None proves unknown black without GPU allocation.
     chunks:BTreeMap<Key,Option<Texture<'texture>>>,
+    /// Cropped ground-quad/neighborhood inputs for each retained black/image chunk.
+    dependencies:BTreeMap<Key,BTreeSet<MapPoint>>,
+    /// Retained targets that must be repainted before their next visible copy.
+    dirty:BTreeSet<Key>,
+    /// Actual chunk-target creations, without depending on recycled native pointers.
+    #[cfg(test)]
+    creations:usize,
     /// Least-recently-used keys; no unbounded camera history.
     order:VecDeque<Key>,
     /// Temporary halo target avoids changing line/hat clipping at inner seams.
@@ -27,12 +36,29 @@ pub(super) struct Cache<'texture> {
     /// Keep cold chunk construction off the native window until the batch ends.
     batch:Option<Texture<'texture>>,
 }
-impl Cache<'_> {
+impl<'texture> Cache<'texture> {
     /// A black metadata entry obeys the same conservative count/byte budget.
     fn reserve(&mut self) {
         while self.chunks.len()>=MAX_CHUNKS || self.chunks.len().saturating_add(1_usize).saturating_mul(256_usize*256_usize*4_usize)>MAX_BYTES {
-            if let Some(old)=self.order.pop_front() {self.chunks.remove(&old);}else{break;}
+            if let Some(old)=self.order.pop_front() {self.chunks.remove(&old);self.dependencies.remove(&old);self.dirty.remove(&old);}else{break;}
         }
+    }
+    /// Preserve exact unaffected chunks across local observations, not revision guesses.
+    fn refresh(&mut self,state:&GameState) {
+        if self.state.as_ref().is_some_and(|old|same_world(old,state)) {return;}
+        if let Some(points)=self.state.as_ref().and_then(|old|damage::changed(old,state)) {
+            self.dirty.extend(self.chunks.keys().filter(|key|self.dependencies.get(key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))).copied());
+        } else {
+            self.chunks.clear();self.domains.clear();self.dirty.clear();
+        }
+        self.dependencies.retain(|key,_|self.chunks.contains_key(key));
+        self.order.retain(|key|self.chunks.contains_key(key));
+        self.state=Some(state.clone());
+    }
+    /// Own the old target until repaint rather than flushing/destroying it on a receipt.
+    fn take_image(&mut self,key:Key)->Option<Texture<'texture>> {
+        self.dependencies.remove(&key);self.dirty.remove(&key);self.order.retain(|old|*old!=key);
+        self.chunks.remove(&key).flatten()
     }
 }
 /// Exact overlay recipe read by render/observations.rs; unrelated planning/yields are not damage.
@@ -69,14 +95,14 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
     if xs.1.saturating_sub(xs.0).saturating_add(1_i32).saturating_mul(ys.1.saturating_sub(ys.0).saturating_add(1_i32))>192_i32 {return super::ground(canvas,textures,state,camera,|target,textures|paint(target,textures,camera));}
     let mut cache=core::mem::take(&mut textures.retained.landscape);
     let result=(|| {
-        if !cache.state.as_ref().is_some_and(|old|same_world(old,state)) {cache.chunks.clear();cache.order.clear();cache.domains.clear();cache.state=Some(state.clone());}
+        cache.refresh(state);
         let zoom=camera.tile_width();let domain=camera.render_domain();
-        if cache.domains.get(&zoom).is_some_and(|old|*old!=domain) {cache.chunks.retain(|key,_|key.0!=zoom);cache.order.retain(|key|key.0!=zoom);}
+        if cache.domains.get(&zoom).is_some_and(|old|*old!=domain) {cache.chunks.retain(|key,_|key.0!=zoom);cache.dependencies.retain(|key,_|key.0!=zoom);cache.dirty.retain(|key|key.0!=zoom);cache.order.retain(|key|key.0!=zoom);}
         cache.domains.insert(zoom,domain);
         // Protect already-visible members before cold preparation evicts old
         // offscreen history; at most192 visible chunks fit the256-entry budget.
         for y in ys.0..=ys.1 {for x in xs.0..=xs.1 {let key=(zoom,x,y);if cache.chunks.contains_key(&key) {if let Some(index)=cache.order.iter().position(|old|*old==key) {cache.order.remove(index);}cache.order.push_back(key);}}}
-        let missing:Vec<_>=(ys.0..=ys.1).flat_map(|y|(xs.0..=xs.1).map(move|x|(zoom,x,y))).filter(|key|!cache.chunks.contains_key(key)).collect();
+        let missing:Vec<_>=(ys.0..=ys.1).flat_map(|y|(xs.0..=xs.1).map(move|x|(zoom,x,y))).filter(|key|!cache.chunks.contains_key(key)||cache.dirty.contains(key)).collect();
         if !missing.is_empty() {
             /* SDL restores native-window drawable metrics on every target
              * return. Batch cold scratch/crop targets inside a tiny offscreen
@@ -109,8 +135,8 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
                 // black clear, hidden black diamonds cannot change any pixel.
                 // Prove this over the whole halo, not just chunk center/terrain
                 // revision, before representing a fog-only chunk without pixels.
-                let black={let _scope=display::Scope::new((side,side));local.visible_tiles(state).into_iter().all(|(point,_)|state.tile(point).is_none_or(|tile|tile.fog==crate::gameplay::model::FogState::Hidden&&(state.filters.fog_of_war||state.authoritative)))};
-                if black {cache.reserve();cache.chunks.insert(key,None);cache.order.push_back(key);continue;}
+                let (black,dependencies)={let _scope=display::Scope::new((side,side));let visible=local.visible_tiles(state);let black=visible.iter().all(|&(point,_)|state.tile(point).is_none_or(|tile|tile.fog==crate::gameplay::model::FogState::Hidden&&(state.filters.fog_of_war||state.authoritative)));(black,damage::footprint(state,&visible,halo))};
+                if black {drop(cache.take_image(key));cache.reserve();cache.dependencies.insert(key,dependencies);cache.chunks.insert(key,None);cache.order.push_back(key);continue;}
                 if cache.scratch.as_ref().is_none_or(|image|image.query().width!=side) {cache.scratch=Some(creator.create_texture_target(PixelFormatEnum::RGBA8888,side,side).map_err(|error|runtime_error(error.to_string()))?);}
                 let scratch=cache.scratch.as_mut().ok_or_else(||runtime_error("missing terrain scratch".to_owned()))?;scratch.set_blend_mode(BlendMode::None);
                 let mut painted=Ok(());
@@ -119,14 +145,15 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
                     painted=target.set_scale(1.0_f32,1.0_f32).map_err(runtime_error).and_then(|()| {target.set_viewport(None);target.set_clip_rect(None);target.set_blend_mode(transform.blend);target.set_draw_color(Color::RGB(0_u8,0_u8,0_u8));target.clear();paint(target,textures,&local)});
                 }).map_err(|error|runtime_error(error.to_string()));
                 let restored=transform.apply(canvas);switched.and(painted).and(restored)?;
-                let mut image=creator.create_texture_target(PixelFormatEnum::RGBA8888,SIDE,SIDE).map_err(|error|runtime_error(error.to_string()))?;image.set_blend_mode(BlendMode::None);
+                let mut image=if let Some(image)=cache.take_image(key) {image}else{#[cfg(test)] {cache.creations=cache.creations.saturating_add(1_usize);}creator.create_texture_target(PixelFormatEnum::RGBA8888,SIDE,SIDE).map_err(|error|runtime_error(error.to_string()))?};image.set_blend_mode(BlendMode::None);
+                let source_scratch=cache.scratch.as_ref().ok_or_else(||runtime_error("missing completed terrain scratch".to_owned()))?;
                 let mut cropped=Ok(());
                 let crop_switch=canvas.with_texture_canvas(&mut image,|target| {
-                    cropped=target.set_scale(1.0_f32,1.0_f32).map_err(runtime_error).and_then(|()| {target.set_viewport(None);target.set_clip_rect(None);target.copy(scratch,Rect::new(i32::try_from(halo).unwrap_or(0_i32),i32::try_from(halo).unwrap_or(0_i32),SIDE,SIDE),None).map_err(runtime_error)});
+                    cropped=target.set_scale(1.0_f32,1.0_f32).map_err(runtime_error).and_then(|()| {target.set_viewport(None);target.set_clip_rect(None);target.copy(source_scratch,Rect::new(i32::try_from(halo).unwrap_or(0_i32),i32::try_from(halo).unwrap_or(0_i32),SIDE,SIDE),None).map_err(runtime_error)});
                 }).map_err(|error|runtime_error(error.to_string()));
                 let crop_restore=transform.apply(canvas);crop_switch.and(cropped).and(crop_restore)?;
                 cache.reserve();
-                cache.chunks.insert(key,Some(image));cache.order.push_back(key);
+                cache.dependencies.insert(key,dependencies);cache.chunks.insert(key,Some(image));cache.order.push_back(key);
                 }Ok(())
                 })();
             }).map_err(|error|runtime_error(error.to_string()));
@@ -149,3 +176,6 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
 }
 #[cfg(test)]
 mod tests;
+/// Original installed terrain/overlay/SPR-shadow equality through local damage.
+#[cfg(test)]
+mod source_tests;
