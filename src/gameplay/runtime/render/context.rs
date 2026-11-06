@@ -6,7 +6,7 @@ use sdl2::render::Canvas;
 use crate::gameplay::runtime::fonts::Font;
 use sdl2::video::Window;
 
-use super::chrome::{draw_art_rect, draw_dropdown_chrome, tile_texture};
+use super::chrome::{draw_art_rect, draw_dropdown_chrome, tiled_ui};
 use super::text::{draw_centered_text, draw_text};
 use crate::gameplay::model::{FogState, GameState};
 use crate::gameplay::runtime::context_input::map_info_close_rect;
@@ -168,16 +168,7 @@ pub(super) fn draw_gold_frame(
     textures: &GameplayTextures<'_>,
     rect: Rect,
 ) -> Result<(), GameplayError> {
-    if let Some(pattern) = textures.ui_texture("uptg20e.rim") {
-        tile_texture(
-            canvas,
-            pattern,
-            rect.x(),
-            rect.y(),
-            rect.width(),
-            rect.height(),
-        )?;
-    }
+    tiled_ui(canvas,textures,"uptg20e.rim",rect)?;
     let right = rect.right().saturating_sub(17);
     let bottom = rect.bottom().saturating_sub(17);
     for (name, x, y, width, height) in [
@@ -214,9 +205,7 @@ pub(super) fn draw_gold_frame(
             rect.height().saturating_sub(34),
         ),
     ] {
-        if let Some(texture) = textures.ui_texture(name) {
-            tile_texture(canvas, texture, x, y, width, height)?;
-        }
+        tiled_ui(canvas,textures,name,Rect::new(x,y,width,height))?;
     }
     Ok(())
 }

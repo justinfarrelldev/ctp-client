@@ -3,10 +3,10 @@ use alloc::rc::{Rc,Weak};
 
 /// Replaced whenever a loaded font's raster-affecting style/hinting changes.
 #[derive(Default)]
-pub(super) struct Epoch(Rc<()>);
+pub(in crate::gameplay::runtime) struct Epoch(Rc<()>);
 impl Epoch {
     /// The weak allocation stays unique while any layer retains its old key.
-    pub(super) fn stamp(&self)->Stamp {Stamp(Rc::downgrade(&self.0))}
+    pub(in crate::gameplay::runtime) fn stamp(&self)->Stamp {Stamp(Rc::downgrade(&self.0))}
 }
 /// A non-owning immutable font epoch; it cannot keep `SDL_ttf` resources alive.
 #[derive(Clone)]

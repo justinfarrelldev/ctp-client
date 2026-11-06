@@ -56,16 +56,7 @@ pub(super) fn draw_dropdown_chrome(
     let border = i32::try_from(MENU_DROPDOWN_BORDER).map_or(0_i32, |value| value);
     let inner_width = width.saturating_sub(MENU_DROPDOWN_BORDER.saturating_mul(2));
     let inner_height = height.saturating_sub(MENU_DROPDOWN_BORDER.saturating_mul(2));
-    if let Some(texture) = textures.ui_texture("uptg01e.rim") {
-        tile_texture(
-            canvas,
-            texture,
-            x.saturating_add(border),
-            y.saturating_add(border),
-            inner_width,
-            inner_height,
-        )?;
-    }
+    tiled_ui(canvas,textures,"uptg01e.rim",Rect::new(x.saturating_add(border),y.saturating_add(border),inner_width,inner_height))?;
     if let (Some(left), Some(center), Some(right)) = (
         textures.ui_texture("uptg05a.rim"),
         textures.ui_texture("uptg05b.rim"),
@@ -81,8 +72,13 @@ pub(super) fn draw_dropdown_chrome(
     Ok(())
 }
 
+/// Exact immutable UI pattern expansion, independent of current labels/queue values.
+pub(super) fn tiled_ui(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,name:&str,rect:Rect)->Result<(),GameplayError> {crate::gameplay::runtime::textures::retained::patterns::draw(canvas,textures,crate::gameplay::runtime::textures::retained::patterns::Source::Ui(name),rect)}
+/// Exact immutable lazy-picture expansion with a distinct source namespace.
+pub(super) fn tiled_dynamic(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,name:&str,rect:Rect)->Result<(),GameplayError> {crate::gameplay::runtime::textures::retained::patterns::draw(canvas,textures,crate::gameplay::runtime::textures::retained::patterns::Source::Dynamic(name),rect)}
+
 /// Tiles a texture across a rectangle.
-pub(super) fn tile_texture(
+pub(in crate::gameplay::runtime) fn tile_texture(
     canvas: &mut Canvas<Window>,
     texture: &Texture<'_>,
     x: i32,

@@ -7,7 +7,7 @@ use sdl2::mouse::MouseButton;
 use sdl2::rect::Rect;
 
 /// Retail-style rectangular map-view bounds and supported seam splitting.
-mod viewport;
+pub(super) mod viewport;
 
 /// One complete public domain occupying the entire unchanged radar interior.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

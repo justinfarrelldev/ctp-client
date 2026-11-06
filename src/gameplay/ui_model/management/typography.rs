@@ -134,8 +134,8 @@ pub(super) fn keys(ui: &ManagementUi) -> BTreeSet<SourceFont> {
     for root in ui
         .layouts
         .values()
-        .chain(core::iter::once(&ui.chart))
-        .chain(core::iter::once(&ui.panel))
+        .chain(core::iter::once(ui.chart.as_ref()))
+        .chain(core::iter::once(ui.panel.as_ref()))
         .chain(ui.row_templates.values())
         .chain(ui.advisor_layouts.values())
         /* Source: MessageBoxDialog.cpp::constructor (original ui/interface/)
@@ -143,7 +143,7 @@ pub(super) fn keys(ui: &ManagementUi) -> BTreeSet<SourceFont> {
          * retain declared inherited font faces/sizes, warmed with other source
          * controls once, never replaced with the generic form's body font.
          */
-        .chain(ui.confirmation_layout.iter())
+        .chain(ui.confirmation_layout.as_deref())
     {
         collect(root, &mut keys);
     }
@@ -188,7 +188,7 @@ pub(super) fn measure(
             );
         }
     }
-    ui.font_metrics = keys(ui)
+    ui.font_metrics = alloc::sync::Arc::new(keys(ui)
         .into_iter()
         .map(|font| {
             let metrics = FontMetrics {
@@ -200,5 +200,5 @@ pub(super) fn measure(
             };
             (font, metrics)
         })
-        .collect();
+        .collect());
 }

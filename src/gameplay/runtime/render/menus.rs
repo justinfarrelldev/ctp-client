@@ -1,6 +1,6 @@
 //! Original 24px menu bar and right-to-left resource layout.
 
-use super::chrome::{draw_art, draw_dropdown_chrome, tile_texture};
+use super::chrome::{draw_art, draw_dropdown_chrome, tiled_ui};
 use super::text::{draw_centered_text, draw_text};
 use super::{DROPDOWN_DISABLED_TEXT_COLOR, DROPDOWN_ENABLED_TEXT_COLOR, TOP_MENU_TEXT_COLOR};
 use crate::gameplay::model::GameState;
@@ -30,21 +30,10 @@ pub(super) fn draw_top_menu(
     ui: &InGameUiModel,
     font: Option<&Font<'_, '_>>,
 ) -> Result<(), GameplayError> {
-    if let Some(texture) = textures.ui_texture("uptb00.rim") {
-        tile_texture(canvas, texture, 0, 0, display::size().0, MENU_BAR_HEIGHT)?;
-    }
+    tiled_ui(canvas,textures,"uptb00.rim",Rect::new(0_i32,0_i32,display::size().0,MENU_BAR_HEIGHT))?;
     for button in &ui.menu_buttons {
         let rect = Rect::new(button.x, 0, button.width, MENU_BAR_HEIGHT);
-        if let Some(texture) = textures.ui_texture("uptbtest.rim") {
-            tile_texture(
-                canvas,
-                texture,
-                rect.x(),
-                rect.y(),
-                rect.width(),
-                rect.height(),
-            )?;
-        }
+        tiled_ui(canvas,textures,"uptbtest.rim",rect)?;
         draw_centered_text(canvas, font, button.label, rect, TOP_MENU_TEXT_COLOR, true)?;
     }
     draw_resources(canvas, textures, state, font)?;
@@ -111,9 +100,7 @@ fn draw_resources(
         ("upic34.rim", 82_u32, Some(state.gold), None),
     ] {
         right = right.saturating_sub(i32::try_from(width).map_or(0_i32, |v| v));
-        if let Some(body) = textures.ui_texture("uptb02.rim") {
-            tile_texture(canvas, body, right, 0, width, 24)?;
-        }
+        tiled_ui(canvas,textures,"uptb02.rim",Rect::new(right,0_i32,width,24_u32))?;
         if let Some(cap) = textures.ui_texture("uptb03.rim") {
             let size = cap.query();
             let cap_x = right.saturating_add(

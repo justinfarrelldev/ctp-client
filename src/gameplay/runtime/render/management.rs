@@ -15,7 +15,7 @@ use sdl2::render::Canvas;
 use crate::gameplay::runtime::fonts::Font;
 use sdl2::video::Window;
 
-use super::chrome::tile_texture;
+use super::chrome::tiled_dynamic;
 use super::context::draw_gold_frame;
 use crate::gameplay::model::GameState;
 use crate::gameplay::runtime::textures::GameplayTextures;
@@ -175,14 +175,7 @@ fn paint_widget(
                     )
                     .map_err(runtime_error)?;
             } else {
-                tile_texture(
-                    canvas,
-                    texture,
-                    bounds.x(),
-                    bounds.y(),
-                    bounds.width(),
-                    bounds.height(),
-                )?;
+                tiled_dynamic(canvas,textures,&art_name(pattern),bounds)?;
             }
         }
     }
@@ -472,14 +465,7 @@ fn copy_image(
     }
     if let Some(texture) = textures.dynamic_ui(&art_name(name))? {
         if tiled {
-            tile_texture(
-                canvas,
-                texture,
-                bounds.x(),
-                bounds.y(),
-                bounds.width(),
-                bounds.height(),
-            )?;
+            tiled_dynamic(canvas,textures,&art_name(name),bounds)?;
         } else {
             let size = texture.query();
             let x = if centered {

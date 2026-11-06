@@ -1,4 +1,4 @@
-//! Owned raster reuse only while a typed frame scope holds immutable font roots.
+//! Owned raster reuse across frames only under immutable, non-ABA font epochs.
 use alloc::{collections::VecDeque, rc::Rc};
 use core::cell::{Cell, RefCell};
 use sdl2::{pixels::Color, surface::{Surface, SurfaceRef}, ttf::Font};
@@ -7,7 +7,7 @@ use crate::gameplay::{GameplayError, runtime::fonts::RenderFonts};
 /// Bound retained text and native surface payload; fixed entry metadata is additional.
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 /// FIFO bounds independent of input label cardinality.
-const MAX_ENTRIES: usize = 64;
+const MAX_ENTRIES: usize = 256;
 
 /// Owning pixels may outlive a cache eviction, never a borrowed map entry.
 type Raster = Rc<Surface<'static>>;
@@ -18,12 +18,16 @@ struct Probe {
     identity: Rc<Cell<bool>>,
     /// Immutable pixels already owned by this same frame.
     hit: Option<Raster>,
+    /// Non-ABA immutable resource proof for cross-frame pixel ownership.
+    epoch:Option<crate::gameplay::runtime::fonts::retention::Stamp>,
 }
 
 /// One immutable, fully keyed raster artifact; no renderer or world is retained.
 struct Entry {
     /// Approved live font identity; never dereferenced or persisted across scopes.
     font: usize,
+    /// None is allowed only for deliberately frame-local unmanaged test scopes.
+    epoch:Option<crate::gameplay::runtime::fonts::retention::Stamp>,
     /// Complete UTF-8 input, not a hash or revision hint.
     text: String,
     /// Exact requested text color, including alpha.
@@ -42,6 +46,8 @@ struct Cache {
     identity: Rc<Cell<bool>>,
     /// Only fonts frozen by the current typed scope may reuse pixels.
     approved: Vec<usize>,
+    /// Resource epochs qualify addresses; dead/changed fonts cannot alias stored pixels.
+    epochs:Vec<(usize,crate::gameplay::runtime::fonts::retention::Stamp)>,
     /// Bounded insertion order, not a global lifetime cache.
     entries: VecDeque<Entry>,
     /// Sum of retained pixel/input payload.
@@ -65,19 +71,26 @@ pub(in crate::gameplay::runtime::render) struct RasterScope<'frame, 'ttf: 'frame
 impl<'frame, 'ttf: 'frame, 'rwops: 'frame> RasterScope<'frame, 'ttf, 'rwops> {
     /// Nested scopes discard outer entries; never restore a possibly expired owner.
     pub(in crate::gameplay::runtime::render) fn new(fonts: RenderFonts<'frame, 'ttf, 'rwops>) -> Self {
-        Self::start(fonts, fonts.raster_font_keys())
+        Self::start_epochs(fonts, fonts.raster_font_keys(),fonts.raster_epoch_keys())
     }
 
-    /// Starts one explicit owner; failed/reentrant TLS access simply disables reuse.
-    fn start(fonts: RenderFonts<'frame, 'ttf, 'rwops>, approved: Vec<usize>) -> Self {
+    /// Safe cross-frame epoch seam; legacy address-only test scopes stay frame-local.
+    fn start_epochs(fonts:RenderFonts<'frame,'ttf,'rwops>,approved:Vec<usize>,epochs:Vec<(usize,crate::gameplay::runtime::fonts::retention::Stamp)>)->Self {
         let identity = (!approved.is_empty()).then(|| Rc::new(Cell::new(true)));
         let _entered = ACTIVE.try_with(|active| {
             if let Ok(mut slot) = active.try_borrow_mut() {
-                *slot = identity.as_ref().map(|identity| Cache { identity: Rc::clone(identity), approved, entries: VecDeque::new(), bytes: 0 });
+                let mut entries=slot.take().map_or_else(VecDeque::new,|cache|cache.entries);
+                entries.retain(|entry|entry.epoch.as_ref().is_some_and(|epoch|epochs.iter().any(|binding|binding.0==entry.font && &binding.1==epoch)));
+                let bytes=entries.iter().map(|entry|entry.bytes).sum();
+                *slot = identity.as_ref().map(|identity| Cache { identity: Rc::clone(identity), approved, epochs, entries, bytes });
             }
         });
         Self { _fonts: fonts, identity }
     }
+
+    /// Legacy fake addresses have no epoch and deliberately remain frame-local.
+    #[cfg(test)]
+    fn start(fonts:RenderFonts<'frame,'ttf,'rwops>,approved:Vec<usize>)->Self {Self::start_epochs(fonts,approved,Vec::new())}
 }
 
 impl Drop for RasterScope<'_, '_, '_> {
@@ -86,7 +99,7 @@ impl Drop for RasterScope<'_, '_, '_> {
         if let Some(identity) = self.identity.as_ref() { identity.set(false); }
         let _cleared = ACTIVE.try_with(|active| {
             if let Ok(mut slot) = active.try_borrow_mut() {
-                if slot.as_ref().is_some_and(|cache| self.identity.as_ref().is_some_and(|identity| Rc::ptr_eq(identity, &cache.identity))) { *slot = None; }
+                if slot.as_ref().is_some_and(|cache| self.identity.as_ref().is_some_and(|identity| Rc::ptr_eq(identity, &cache.identity)) && cache.epochs.is_empty()) { *slot = None; }
             }
         });
     }
@@ -120,10 +133,11 @@ fn with_identity(
     let probe = if text.len() > MAX_BYTES { None } else {
         ACTIVE.try_with(|active| {
             let mut slot = active.try_borrow_mut().ok()?;
-            if slot.as_ref().is_some_and(|cache| !cache.identity.get()) { *slot = None; }
-            let cache = slot.as_ref().filter(|cache| cache.identity.get() && cache.approved.contains(&font))?;
-            let hit = cache.entries.iter().find(|entry| entry.font == font && entry.text == text && entry.color == color && entry.wrap == wrap).map(|entry| Rc::clone(&entry.surface));
-            Some(Probe { identity: Rc::clone(&cache.identity), hit })
+            let cache = slot.as_mut().filter(|cache| cache.identity.get() && cache.approved.contains(&font))?;
+            let epoch=cache.epochs.iter().find(|binding|binding.0==font).map(|binding|binding.1.clone());
+            let index=cache.entries.iter().position(|entry| entry.font == font && entry.epoch==epoch && entry.text == text && entry.color == color && entry.wrap == wrap);
+            let hit=index.and_then(|index|{let entry=cache.entries.remove(index)?;let retained=Rc::clone(&entry.surface);cache.entries.push_back(entry);Some(retained)});
+            Some(Probe { identity: Rc::clone(&cache.identity), hit,epoch })
         }).ok().flatten()
     };
     let Some(probe) = probe else { let surface = raster()?; return draw(&surface); };
@@ -138,7 +152,7 @@ fn with_identity(
                 let Some(evicted) = cache.entries.pop_front() else { break; };
                 cache.bytes = cache.bytes.saturating_sub(evicted.bytes);
             }
-            cache.entries.push_back(Entry { font, text: text.to_owned(), color, wrap, surface: Rc::clone(&surface), bytes });
+            cache.entries.push_back(Entry { font, epoch:probe.epoch.clone(),text: text.to_owned(), color, wrap, surface: Rc::clone(&surface), bytes });
             cache.bytes = cache.bytes.saturating_add(bytes);
         });
     }

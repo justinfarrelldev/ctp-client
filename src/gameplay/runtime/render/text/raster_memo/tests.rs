@@ -13,6 +13,22 @@ fn raster() -> Result<Surface<'static>, GameplayError> {
 }
 
 #[test]
+fn immutable_font_epochs_reuse_rasters_across_frames_but_replacement_and_unscoped_calls_do_not() {
+    let owner=crate::gameplay::runtime::fonts::retention::Epoch::default();let calls=Cell::new(0_usize);
+    for _frame in 0_u8..3_u8 {
+        let _scope=RasterScope::start_epochs(RenderFonts::from(None),vec![1_usize],vec![(1_usize,owner.stamp())]);
+        with_identity(1_usize,"static city header",[1_u8,2_u8,3_u8,255_u8],None,||{calls.set(calls.get().saturating_add(1_usize));raster()},|_|Ok(())).expect("epoch-bound raster");
+    }
+    assert_eq!(calls.get(),1_usize,"UI damage/queue changes must not rerasterize unchanged labels every frame");
+    let replacement=crate::gameplay::runtime::fonts::retention::Epoch::default();
+    {let _scope=RasterScope::start_epochs(RenderFonts::from(None),vec![1_usize],vec![(1_usize,replacement.stamp())]);
+    with_identity(1_usize,"static city header",[1_u8,2_u8,3_u8,255_u8],None,||{calls.set(calls.get().saturating_add(1_usize));raster()},|_|Ok(())).expect("replacement raster");}
+    assert_eq!(calls.get(),2_usize,"reused native addresses cannot alias another font epoch");
+    with_identity(1_usize,"static city header",[1_u8,2_u8,3_u8,255_u8],None,||{calls.set(calls.get().saturating_add(1_usize));raster()},|_|Ok(())).expect("unscoped ordinary raster");
+    assert_eq!(calls.get(),3_usize,"owned old pixels never authorize calls outside a live typed frame");
+}
+
+#[test]
 fn typed_frame_reuses_duplicate_native_raster_without_skipping_draws() {
     let _scope = RasterScope::start(RenderFonts::from(None), vec![1]);
     let rasters = Cell::new(0_usize);

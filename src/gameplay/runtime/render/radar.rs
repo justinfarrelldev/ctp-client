@@ -5,7 +5,7 @@
     reason = "Radar frame offsets are original fixed i32 pixel coordinates"
 )]
 
-use super::chrome::{draw_art, draw_art_rect, tile_texture};
+use super::chrome::{draw_art, draw_art_rect, tiled_ui};
 use super::tile_color;
 use crate::gameplay::model::{FogState, GameState};
 use crate::gameplay::runtime::layout::{RADAR_TOOLBAR_HEIGHT, radar_rect};
@@ -33,16 +33,7 @@ pub(super) fn draw_radar(
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.fill_rect(rect).map_err(runtime_error)?;
     let inner = crate::gameplay::runtime::layout::radar_map_rect();
-    if let Some(background) = textures.ui_texture("uptb00.rim") {
-        tile_texture(
-            canvas,
-            background,
-            12,
-            rect.y().saturating_add(12_i32),
-            174,
-            RADAR_TOOLBAR_HEIGHT.saturating_sub(12_u32),
-        )?;
-    }
+    tiled_ui(canvas,textures,"uptb00.rim",Rect::new(12,rect.y().saturating_add(12_i32),174,RADAR_TOOLBAR_HEIGHT.saturating_sub(12_u32)))?;
     for (name, target) in [
         ("uprb11.rim", Rect::new(12, rect.y(), 174, 12)),
         (
@@ -143,7 +134,7 @@ fn draw_chart(
         } else {
             for y in rect.y()..rect.bottom() {draw_row(canvas,state,projection,rect,y)?;}
         }
-        return draw_clipped_markers(canvas,state,camera,projection,rect);
+        return draw_clipped_markers(canvas,state,camera,projection,rect,Some(textures));
     }
     draw_uncached(canvas,state,camera,rect)
 }
@@ -171,18 +162,18 @@ fn draw_uncached(
     for y in rect.y()..rect.bottom() {
         draw_row(canvas, state, projection, rect, y)?;
     }
-    draw_clipped_markers(canvas,state,camera,projection,rect)
+    draw_clipped_markers(canvas,state,camera,projection,rect,None)
 }
 
 /// Moving overlays share the exact original chart intersection and clip restoration.
-fn draw_clipped_markers(canvas:&mut Canvas<Window>,state:&GameState,camera:&Camera,projection:Projection,rect:Rect)->Result<(),GameplayError> {
+fn draw_clipped_markers(canvas:&mut Canvas<Window>,state:&GameState,camera:&Camera,projection:Projection,rect:Rect,textures:Option<&GameplayTextures<'_>>)->Result<(),GameplayError> {
     let previous = canvas.clip_rect();
     let clip = previous.map_or(Some(rect), |old| old.intersection(rect));
     let Some(clip) = clip else {
         return Ok(());
     };
     canvas.set_clip_rect(clip);
-    let result = draw_markers(canvas, state, camera, projection);
+    let result = draw_markers(canvas, state, camera, projection,textures);
     canvas.set_clip_rect(previous);
     result
 }
@@ -299,8 +290,10 @@ fn draw_markers(
     state: &GameState,
     camera: &Camera,
     projection: Projection,
+    textures:Option<&GameplayTextures<'_>>,
 ) -> Result<(), GameplayError> {
-    draw_viewports(canvas, camera, projection)?;
+    let retained=if let Some(textures)=textures {crate::gameplay::runtime::textures::retained::outline::draw(canvas,textures,crate::gameplay::runtime::layout::radar_map_rect(),projection.viewports(camera))?}else{false};
+    if !retained {draw_viewports(canvas, camera, projection)?;}
     if let Some(unit) = state.selected_unit().filter(|unit| {
         state
             .tile(unit.position)

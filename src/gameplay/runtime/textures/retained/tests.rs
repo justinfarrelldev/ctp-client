@@ -88,6 +88,19 @@ fn failed_ground_paint_restores_coordinates_and_cannot_publish_a_warm_key() {
 }
 
 #[test]
+fn camera_motion_below_actual_radar_pixel_changes_does_not_repaint_hud() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _screen=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);
+        let state=GameState::new(64_u16,48_u16,1_u8,42_u64);let camera=Camera::centered_on_selected(&state);let view=crate::gameplay::ui_model::InGameUiModel::default();let projection=crate::gameplay::runtime::radar::Projection::new(&state).ok_or("chart projection")?;
+        let moved=(1_i32..20_i32).find_map(|delta|{let mut moved=camera;moved.pan_pixels(delta,0_i32);(projection.viewports(&camera)==projection.viewports(&moved)).then_some(moved)}).ok_or("subpixel radar step")?;
+        let mut paints=0_u32;
+        for current in [camera,moved] {ui(canvas,&mut textures,&state,&view,&current,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;}
+        assert_eq!(paints,1_u32,"map pan only dirties HUD when its actual clipped radar pixels change");Ok(())
+    });
+    assert!(result.is_ok(),"radar-only camera dependency: {result:?}");
+}
+
+#[test]
 fn unchanged_ground_does_not_resubmit_static_geometry_but_exact_changes_repaint() {
     let result=with_canvas((800_u32,600_u32),|canvas| {
         let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);

@@ -322,6 +322,8 @@ impl Camera {
         i32::try_from(normalized).ok()
     }
 
+    /// Translation-free public rendering domain for world-aligned chunk identity.
+    pub(super) const fn render_domain(self)->Self {Self {offset_x:0_i32,offset_y:0_i32,..self}}
     /// Current tile texture width.
     pub(super) fn tile_width(self) -> u32 {
         u32::try_from(TILE_WIDTH.saturating_mul(self.zoom)).map_or(1, |value| value)

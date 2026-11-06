@@ -246,6 +246,7 @@ impl<'texture> GameplayTextures<'texture> {
                 if name == "uptbtest.rim" {
                     art::apply_original_bevel(&mut image, 2_u32, false);
                 }
+                retained::patterns::note(&textures,retained::patterns::Source::Ui(name),&image);
                 texture_from_rgba(creator, &image)
             }) {
                 Ok(texture) => textures.ui.push((name, texture)),
@@ -566,6 +567,7 @@ impl<'texture> GameplayTextures<'texture> {
                 Err(error) if self.strict => return Err(error),
                 Err(_) => return Ok(None),
             };
+            retained::patterns::note(self,retained::patterns::Source::Dynamic(name),&image);
             let texture = texture_from_rgba(creator, &image)?;
             self.dynamic_ui.insert(name.to_owned(), texture);
         }

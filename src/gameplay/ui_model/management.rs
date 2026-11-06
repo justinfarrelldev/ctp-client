@@ -341,6 +341,9 @@ pub struct ManagerValueDrag {
 
 /// Presentation-only intent application, split from descriptor/storage ownership.
 mod local;
+/// Immutable source/measurement ownership regression.
+#[cfg(test)]
+mod sharing_tests;
 
 /// Source layouts and local management-window state; no game simulation/storage.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -364,13 +367,13 @@ pub struct ManagementUi {
     /// Cached source docked advice windows, sharing the main manager lifecycle.
     pub advisor_layouts: Arc<BTreeMap<ManagerKind, LayoutNode>>,
     /// Original lower-panel body tree, resolved once without frame-time file I/O.
-    pub panel: LayoutNode,
+    pub panel: Arc<LayoutNode>,
     /// Original runtime-created Chart viewport/button template, resolved once.
-    pub chart: LayoutNode,
+    pub chart: Arc<LayoutNode>,
     /// Original `MessageBoxDialog` root, cached once; no click-time asset reads.
-    pub confirmation_layout: Option<LayoutNode>,
+    pub confirmation_layout: Option<Arc<LayoutNode>>,
     /// Original dynamic item templates, resolved once rather than doing frame-time I/O.
-    pub row_templates: BTreeMap<&'static str, LayoutNode>,
+    pub row_templates: Arc<BTreeMap<&'static str, LayoutNode>>,
     /// Explicit read-only local saved-queue snapshot, never canonical production.
     pub saved_queues: saved::QueueLibrary,
     /// Open manager, independent of map/control-panel selections.
@@ -394,9 +397,9 @@ pub struct ManagementUi {
     /// Pending policy thumb preview, submitted only on explicit release.
     pub value_drag: Option<ManagerValueDrag>,
     /// Native font word/glyph widths used by both painting and link rectangles.
-    pub text_widths: BTreeMap<String, u32>,
+    pub text_widths: Arc<BTreeMap<String, u32>>,
     /// Actual per-source-face metrics, retaining regular 8-point requirements versus body text.
-    pub font_metrics: BTreeMap<typography::SourceFont, typography::FontMetrics>,
+    pub font_metrics: Arc<BTreeMap<typography::SourceFont, typography::FontMetrics>>,
     /// Native font line spacing, or a deterministic fallback in asset-free tests.
     pub line_height: u32,
     /// Related windows to restore on Close; duplicate kinds are not stacked.
@@ -421,7 +424,7 @@ impl ManagementUi {
         if let Some(root) = layouts.get_mut(&ManagerKind::Library) {
             index::configure(root, &book)?;
         }
-        let confirmation_layout = Some(book.resolve("MessageBoxDialog")?);
+        let confirmation_layout = Some(Arc::new(book.resolve("MessageBoxDialog")?));
         let catalog = book
             .installation_root()
             .map(LibraryCatalog::load)
@@ -441,11 +444,11 @@ impl ManagementUi {
             show_fps:false,
             book,
             layouts:Arc::new(layouts),
-            chart,
+            chart:Arc::new(chart),
             confirmation_layout,
-            row_templates,
+            row_templates:Arc::new(row_templates),
             saved_queues: saved::QueueLibrary::default(),
-            panel,
+            panel:Arc::new(panel),
             view: None,
             focused: None,
             library: LibraryBrowser::new(catalog),
@@ -456,8 +459,8 @@ impl ManagementUi {
             pointer_extend: false,
             scroll_drag: None,
             value_drag: None,
-            text_widths: BTreeMap::new(),
-            font_metrics: BTreeMap::new(),
+            text_widths: Arc::default(),
+            font_metrics: Arc::default(),
             line_height: 16_u32,
             parents: Vec::new(),
             diplomatic_review: None,

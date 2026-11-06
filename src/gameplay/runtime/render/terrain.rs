@@ -18,7 +18,7 @@ use crate::gameplay::{GameplayError, runtime_error};
 
 /// Unretained reference route preserves independent pixel/work comparisons.
 #[cfg(test)]
-pub(super) fn draw_map(
+pub(in crate::gameplay::runtime) fn draw_map(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
@@ -30,18 +30,16 @@ pub(super) fn draw_map(
     draw_map_actors(canvas,textures,state,view,input)
 }
 
-/// Production frame retains only static ground, never actor animation or selection.
-pub(super) fn draw_map_retained(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
+/// Production world-aligned terrain survives pan; objects keep original paint order.
+pub(in crate::gameplay::runtime) fn draw_map_retained(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
     /* Released gfx/tilesys/tiledmap.cpp::TiledMap::RepaintTiles paints a retained
      * map surface; UnitActor/GoodActor painting is separate. Keep source painter
      * order/black backdrop/full native density, but skip unchanged terrain work.
      * Actual state/camera/transform equality (not server revision) invalidates;
      * observed server changes remain authoritative. No LDL or scaling changes.
      */
-    crate::gameplay::runtime::textures::retained::ground(canvas,textures,state,view,|target,textures| {
-        draw_ground(target,textures,state,view)?;
-        draw_static_objects(target,textures,state,view)
-    })?;
+    crate::gameplay::runtime::textures::retained::landscape::draw(canvas,textures,state,view,|target,textures,local|draw_ground(target,textures,state,local))?;
+    draw_static_objects(canvas,textures,state,view)?;
     draw_map_actors(canvas,textures,state,view,input)
 }
 
@@ -116,7 +114,7 @@ fn draw_static_objects(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures
     for instance in &copies {
         goods.draw(canvas, textures, instance)?;
         draw_cities(canvas, textures, state, instance)?;
-        draw_settlement_preview(canvas, state, instance)?;
+        draw_settlement_preview(canvas,textures, state, instance)?;
     }
     Ok(())
 }

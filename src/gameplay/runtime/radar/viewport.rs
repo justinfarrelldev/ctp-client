@@ -17,7 +17,7 @@ use sdl2::rect::Rect;
  * scaling/art/terrain/discovery changes; all validated products fit i64.
  */
 /// One periodic rectangular navigation extent, as in retail `RenderViewRect`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy,PartialEq,Eq)]
 pub(in crate::gameplay::runtime) struct ViewRect {
     /// Shared full-area chart and canonical origin.
     projection: Projection,

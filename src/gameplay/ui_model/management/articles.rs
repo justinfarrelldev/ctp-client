@@ -11,11 +11,11 @@ use crate::gameplay::ui_model::library::layout::{LibraryLayout, document_layout}
 
 /// Collects exact installed words once, with native glyph fallbacks for new values.
 pub(super) fn measure(ui: &mut ManagementUi, measure: impl Fn(&str) -> u32, line_height: u32) {
-    ui.text_widths.clear();
+    let mut text_widths=BTreeMap::new();
     ui.line_height = line_height.max(1_u32);
     for character in ' '..='~' {
         let text = character.to_string();
-        ui.text_widths.insert(text.clone(), measure(&text));
+        text_widths.insert(text.clone(), measure(&text));
     }
     for article in ui.library.catalog.articles.values() {
         for document in article.sections.values() {
@@ -25,13 +25,14 @@ pub(super) fn measure(ui: &mut ManagementUi, measure: impl Fn(&str) -> u32, line
                 .filter_map(crate::gameplay::assets::library::LibrarySpan::literal)
             {
                 for word in text.split_whitespace() {
-                    ui.text_widths
+                    text_widths
                         .entry(word.to_owned())
                         .or_insert_with(|| measure(word));
                 }
             }
         }
     }
+    ui.text_widths=alloc::sync::Arc::new(text_widths);
 }
 
 /// Adds only visible measured words and safe internal hyperlinks to a source box.

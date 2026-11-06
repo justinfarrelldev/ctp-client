@@ -137,6 +137,13 @@ impl<'draw, 'ttf, 'rwops> RenderFonts<'draw, 'ttf, 'rwops> {
         if let Some(fonts)=self.management {keys.extend(fonts.faces.values().map(Font::retention_stamp));}
         keys
     }
+    /// Native raster addresses are only reusable across frames WITH these owner epochs.
+    pub(super) fn raster_epoch_keys(self)->Vec<(usize,retention::Stamp)> {
+        let mut keys=Vec::new();
+        if let Some(font)=self.body {keys.extend(font.raster_keys().map(|key|(key,font.retention_stamp())));}
+        if let Some(fonts)=self.management {for font in fonts.faces.values() {keys.extend(font.raster_keys().map(|key|(key,font.retention_stamp())));}}
+        keys
+    }
     /// Identities of live immutable roots held by the typed raster-frame scope.
     pub(super) fn raster_font_keys(self) -> Vec<usize> {
         let mut keys = Vec::new();

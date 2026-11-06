@@ -60,6 +60,14 @@ pub(super) struct Layers<'texture> {
     ground:Ground<'texture>,
     /// Successful UI target dependencies; the existing native UI surface owns pixels.
     ui:Option<UiKey>,
+    /// World-aligned native chunks survive camera translation and unrelated receipts.
+    landscape:landscape::Cache<'texture>,
+    /// Static tiled chrome survives changed queues/radar/UI values.
+    patterns:core::cell::RefCell<patterns::Cache<'texture>>,
+    /// Exact current radar outline, independent of HUD values and terrain.
+    outline:core::cell::RefCell<outline::Cache>,
+    /// Native authored diamond-line pixels, independent of map translation.
+    diamonds:core::cell::RefCell<diamonds::Cache<'texture>>,
 }
 /// Conservative exact UI/renderer/font dependencies, including live battle state.
 struct UiKey {
@@ -67,8 +75,8 @@ struct UiKey {
     state:GameState,
     /// All semantic/hover/query/dialog/battle state.
     ui:crate::gameplay::ui_model::InGameUiModel,
-    /// Radar view bounds.
-    camera:Camera,
+    /// Actual rectangular radar projection pixels, not raw map translation.
+    viewports:Option<Vec<crate::gameplay::runtime::radar::viewport::ViewRect>>,
     /// Native display/clip/scale/output state.
     transform:Transform,
     /// Virtual UI extent and independent user scaling.
@@ -85,6 +93,9 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
     if textures.creator.is_none() {return crate::gameplay::runtime::ui_layer::draw(canvas,textures,paint);}
     let transform=Transform::capture(canvas)?;let size=crate::gameplay::display::size();
     let extent=(size.0,size.1,crate::gameplay::display::scale().percent());let font_key=fonts.retention_key();
+    // Only radar reads camera within this UI painter. Reuse HUD until the exact
+    // RadarMap::RenderViewRect-derived rectangles change; units/cursor stay live.
+    let viewports=state.filters.radar.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|projection.viewports(camera))).flatten();
     let warm=textures.ui_layer.is_some() && textures.retained.ui.as_mut().is_some_and(|key| {
         /* render.rs::draw_cursor paints the native pointer AFTER this target;
          * render/context.rs::draw_context is the only UI painter reading raw
@@ -94,14 +105,14 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
          * but do not rebuild the HUD just because the native cursor moved1px.
          */
         if key.ui.context.is_none() && view.context.is_none() {key.ui.pointer=view.pointer;}
-        &key.state==state && &key.ui==view && key.camera==*camera && key.transform==transform && key.extent==extent && key.fonts==font_key
+        &key.state==state && &key.ui==view && key.viewports==viewports && key.transform==transform && key.extent==extent && key.fonts==font_key
     });
     let result=crate::gameplay::runtime::ui_layer::draw_cached(canvas,textures,warm,paint);
     if result.is_err() {textures.retained.ui=None;}
     else if warm {
         if let Some(key)=textures.retained.ui.as_ref() {canvas.set_draw_color(key.color);canvas.set_blend_mode(key.blend);}
     } else {
-        textures.retained.ui=Some(UiKey {state:state.clone(),ui:view.clone(),camera:*camera,transform,extent,fonts:font_key,color:canvas.draw_color(),blend:canvas.blend_mode()});
+        textures.retained.ui=Some(UiKey {state:state.clone(),ui:view.clone(),viewports,transform,extent,fonts:font_key,color:canvas.draw_color(),blend:canvas.blend_mode()});
     }
     result
 }
@@ -152,6 +163,14 @@ fn compose(canvas:&mut Canvas<Window>,texture:&Texture<'_>,transform:Transform)-
     })();
     let restored=transform.apply(canvas);copied.and(restored)
 }
+/// Spatial terrain caching for interactive map motion, not only idle frames.
+pub(in crate::gameplay::runtime) mod landscape;
+/// Exact opaque UI background expansion instead of repeated tiny tile quads.
+pub(in crate::gameplay::runtime) mod patterns;
+/// White radar view mask is rasterized only when actual rectangle coverage changes.
+pub(in crate::gameplay::runtime) mod outline;
+/// Reusable exact map overlay line shapes; do not resubmit per-pixel preview points.
+pub(in crate::gameplay::runtime) mod diamonds;
 #[cfg(test)]
 mod tests;
 /// Complete-frame cached/cold comparisons with moving native cursor and data changes.

@@ -18,7 +18,7 @@ use crate::gameplay::{GameplayError, runtime_error};
 /// Actor rendering and original sprite anchoring.
 mod actors;
 /// LDL chrome and original-art copy helpers.
-mod chrome;
+pub(super) mod chrome;
 /// Original city sprites and viewer-safe map caption strips.
 mod cities;
 /// Source-aligned context menus and terrain information.
@@ -49,7 +49,7 @@ mod radar;
 /// Expanded unit/army portrait grid.
 mod stack;
 /// Ground/transition rendering and tile-local fog.
-mod terrain;
+pub(super) mod terrain;
 /// Label rendering with installed Times-compatible fonts.
 mod text;
 
@@ -94,7 +94,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     for instance in camera.copies() {
         if let Some(point) = ui.hovered_tile {
             let (x, y) = instance.tile_to_screen(point);
-            draw_tile_diamond(canvas, &instance, x, y, Color::RGB(255, 255, 0))?;
+            draw_dynamic_diamond(canvas,textures, &instance, x, y, Color::RGB(255, 255, 0))?;
         }
     }
     /* Original gfx/tilesys/tiledmap.cpp::TiledMap loads civ3.ldl::
@@ -201,7 +201,13 @@ fn draw_cursor(
 }
 
 /// Draws the diagnostic tile grid at its actual zoomed ground vertices.
-fn draw_tile_diamond(
+/// Copies unchanged renderer-native line pixels when exact reuse is safe.
+fn draw_dynamic_diamond(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,camera:&Camera,x:i32,y:i32,color:Color)->Result<(),GameplayError> {
+    if crate::gameplay::runtime::textures::retained::diamonds::draw(canvas,textures,camera,x,y,color)? {Ok(())}else{draw_tile_diamond(canvas,camera,x,y,color)}
+}
+
+/// Unchanged original client line raster; also the independent cache oracle.
+pub(super) fn draw_tile_diamond(
     canvas: &mut Canvas<Window>,
     camera: &Camera,
     screen_x: i32,

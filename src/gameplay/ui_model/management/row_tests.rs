@@ -97,8 +97,7 @@ fn cached_source_item_height_controls_both_row_rectangles_and_page_capacity() {
         "ADVANCE_BALLISTICS".to_owned(),
         "ADVANCE_IRON_WORKING".to_owned(),
     ];
-    let item = ui
-        .row_templates
+    let item = alloc::sync::Arc::make_mut(&mut ui.row_templates)
         .get_mut("SciListItem")
         .expect("source item");
     item.children

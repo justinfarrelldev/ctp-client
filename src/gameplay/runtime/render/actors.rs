@@ -79,12 +79,13 @@ pub(super) fn settlement_preview_points(state: &GameState) -> Vec<MapPoint> {
 /// Reproduces the green `DrawCityRadius` preview, not a permanent world grid.
 pub(super) fn draw_settlement_preview(
     canvas: &mut Canvas<Window>,
+    textures:&GameplayTextures<'_>,
     state: &GameState,
     camera: &Camera,
 ) -> Result<(), GameplayError> {
     for point in settlement_preview_points(state) {
         let (x, y) = camera.tile_to_screen(point);
-        super::draw_tile_diamond(canvas, camera, x, y, Color::RGB(0, 255, 0))?;
+        super::draw_dynamic_diamond(canvas,textures, camera, x, y, Color::RGB(0, 255, 0))?;
     }
     Ok(())
 }
