@@ -29,6 +29,8 @@ extern crate alloc;
 
 /// Installation asset extraction module.
 pub mod asset_extraction;
+/// Private per-archive native-density materialization, shared by asset consumers.
+mod archive_cache;
 /// Canonical application startup used by the thin executable entry point.
 pub mod bootstrap;
 /// Configuration management module.

@@ -3,12 +3,9 @@
 extern crate alloc;
 
 use alloc::vec::Vec;
-use std::fs::File;
-use std::io::BufReader;
 use std::path::Path;
 
 use super::pixel::{expand5, expand6};
-use unciv::{RimFormat, ZfsFile};
 
 use crate::gameplay::{GameplayError, asset_error};
 
@@ -36,44 +33,19 @@ pub fn load_rim_rgba_entry(
     entry_name: &str,
     chroma_key: Option<(u8, u8, u8)>,
 ) -> Result<RgbaImage, GameplayError> {
-    let archive_path = installation_root.join(archive_relative_path);
-    let file = File::open(&archive_path).map_err(|error| {
-        asset_error(format!(
-            "failed to open RIM archive {}: {error}",
-            archive_path.display()
-        ))
-    })?;
-    let mut reader = BufReader::new(file);
-    let zfs = ZfsFile::from_stream(&mut reader).map_err(|error| {
-        asset_error(format!(
-            "failed to parse RIM archive {}: {error}",
-            archive_path.display()
-        ))
-    })?;
-    let entry = zfs
-        .files
-        .iter()
-        .find(|candidate| candidate.name.eq_ignore_ascii_case(entry_name))
-        .cloned()
-        .ok_or_else(|| {
-            asset_error(format!(
-                "{entry_name} was not found in {}",
-                archive_path.display()
-            ))
-        })?;
-    let rim = entry.read_rim_image(&mut reader).map_err(|error| {
-        asset_error(format!(
-            "failed to decode {entry_name} from {}: {error}",
-            archive_path.display()
-        ))
-    })?;
-    let mut data = rim.to_rgba_bytes();
+    /* Shared per-archive private materialization preserves native dimensions
+     * and the old raw unciv channel samples. Apply the EXISTING gameplay chroma
+     * BEFORE low-bit expansion, unlike the unchanged menu sample convention.
+     * No art/LDL/style/scaling change; no ZFS parse/RIM decode per session/frame.
+     */
+    let raster=crate::archive_cache::image(installation_root,archive_relative_path,entry_name).map_err(asset_error)?;
+    let mut data = raster.data;
     if let Some((key_red, key_green, key_blue)) = chroma_key {
         apply_chroma_key_alpha(&mut data, key_red, key_green, key_blue);
     }
     // unciv shifts channels but leaves their low bits empty. Restore the
     // displayed 16-bit framebuffer range after matching the raw chroma key.
-    let six_bit_green = matches!(rim.fmt, RimFormat::RGB565);
+    let six_bit_green = raster.six_bit_green;
     for pixel in data.chunks_exact_mut(4_usize) {
         pixel[0] = expand5(pixel[0] >> 3_u8);
         pixel[1] = if six_bit_green {
@@ -84,10 +56,10 @@ pub fn load_rim_rgba_entry(
         pixel[2] = expand5(pixel[2] >> 3_u8);
     }
     Ok(RgbaImage {
-        width: u32::from(rim.width),
-        height: u32::from(rim.height),
-        pitch: usize::from(rim.width)
-            .checked_mul(4)
+        width: raster.width,
+        height: raster.height,
+        pitch: usize::try_from(raster.width).map_err(|error|asset_error(error.to_string()))?
+            .checked_mul(4_usize)
             .ok_or_else(|| asset_error("RIM pitch overflow".to_owned()))?,
         data,
     })

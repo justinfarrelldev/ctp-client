@@ -1,7 +1,5 @@
 //! SDL_mixer-backed CTP2 music owner shared by menu/gameplay and volume helpers.
 
-use std::fs::File;
-use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,7 +8,6 @@ use sdl2::mixer::{
     self, Chunk, DEFAULT_CHANNELS, DEFAULT_FORMAT, InitFlag, LoaderRWops, Music, Sdl2MixerContext,
 };
 use sdl2::rwops::RWops;
-use unciv::ZfsFile;
 
 use crate::config::ctp2_options::Ctp2Options;
 use crate::gameplay::audio::options::{AudioOptions, AudioRuntime};
@@ -397,35 +394,10 @@ fn load_sound_wav_bytes(
     installation_root: &Path,
     requested_entry: &str,
 ) -> Result<(String, Vec<u8>), MainMenuError> {
-    let archive_path = installation_root.join(MENU_SOUND_ARCHIVE);
-    let file = File::open(&archive_path).map_err(|error| MainMenuError::Music {
-        message: format!("failed to open {}: {error}", archive_path.display()),
-    })?;
-    let mut reader = BufReader::new(file);
-    let zfs = ZfsFile::from_stream(&mut reader).map_err(|error| MainMenuError::Music {
-        message: format!("failed to parse {}: {error}", archive_path.display()),
-    })?;
-    let entry = zfs
-        .files
-        .iter()
-        .find(|candidate| candidate.name.eq_ignore_ascii_case(requested_entry))
-        .cloned()
-        .ok_or_else(|| MainMenuError::Music {
-            message: format!(
-                "{requested_entry} was not found in {}",
-                archive_path.display()
-            ),
-        })?;
-    let bytes = entry
-        .read_data(&mut reader)
-        .map_err(|error| MainMenuError::Music {
-            message: format!(
-                "failed to read {} from {}: {error}",
-                entry.name,
-                archive_path.display()
-            ),
-        })?;
-    Ok((entry.name, bytes))
+    // Shared with launcher preparation and menu/gameplay RIM materialization:
+    // original WAV bytes are retained once per archive. Keep exact entry case,
+    // SDL mixer decoding/volume, source sound choices and existing audio lifetime.
+    crate::archive_cache::raw(installation_root,MENU_SOUND_ARCHIVE,requested_entry).map_err(|message|MainMenuError::Music{message})
 }
 
 /// Returns a test summary for the original button-click sound asset.
