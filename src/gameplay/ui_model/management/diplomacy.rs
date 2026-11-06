@@ -11,6 +11,11 @@ use serde_json::Value;
 pub(super) mod details;
 /// Source DipWizard review, never a local diplomatic command engine.
 pub(super) mod review;
+/// Exact received public civilization/leader display, never target authority.
+pub(super) mod identity;
+/// Public-identity label and exact-command regression workflows.
+#[cfg(test)]
+mod name_tests;
 /// Source shared intelligence list; canonical contact ID is its row identity.
 pub(super) const LIST: &str = "DiplomacyTabs.Intelligence.TabPanel.List";
 /// Current public diplomacywindow.ldl reference revision, not an invented scale.
@@ -106,14 +111,13 @@ fn caption(text: Option<&str>) -> String {
     displayed.push_str(characters.as_str());
     displayed
 }
-/// Row values disclose only received relation facts. ID is explicitly an ID,
-/// never a substituted civilization/city name or inferred flag/foreign rank.
-pub(super) fn value(state: &GameState, id: &str, name: &str) -> String {
+/// Row values use only received relations/public identity, never foreign ranks.
+pub(super) fn value(ui: &super::ManagementUi, state: &GameState, id: &str, name: &str) -> String {
     let Some(facts) = relation(state, id) else {
         return "—".to_owned();
     };
     match name {
-        "Nation" => format!("ID {id}"),
+        "Nation" => identity::label(ui, state, id, "country"),
         "Regard" => caption(facts["regard"].as_str()),
         "Treaties" => {
             let treaty = facts["treaty"].as_str();

@@ -146,7 +146,7 @@ impl Row<'_> {
             return super::diplomacy::review::row_label(self.ui);
         }
         if self.view.kind == ManagerKind::Diplomacy {
-            return super::diplomacy::value(self.state, self.id, name);
+            return super::diplomacy::value(self.ui, self.state, self.id, name);
         }
         if self.view.kind == ManagerKind::National {
             return super::national::value(self.ui, self.state, self.path, self.id, name);

@@ -32,6 +32,9 @@ mod text_field;
 /// Source hypertext pane clipping at native and dense output (memory-only).
 #[cfg(test)]
 mod word_clip_tests;
+/// Public civilization-name column pixels with original fonts/geometry.
+#[cfg(test)]
+mod nation_name_tests;
 
 /// Draws an open manager after the map/panel and before the software cursor.
 pub(super) fn draw_management<'draw, 'ttf: 'draw, 'rwops: 'draw>(

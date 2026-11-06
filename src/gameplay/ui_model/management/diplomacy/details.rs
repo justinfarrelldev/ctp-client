@@ -39,7 +39,8 @@ fn prefix(ui: &ManagementUi, key: &str) -> String {
         .to_owned()
 }
 /// Source labels retain their semantics/positions; only actual bilateral facts
-/// are populated. No embassy/rank/leader/city-count/foreign-advance inference.
+/// and projected public identity are populated. No embassy/rank/city-count or
+/// foreign-advance inference; missing leader names never become stock defaults.
 pub(in crate::gameplay::ui_model::management) fn text(
     ui: &ManagementUi,
     state: &GameState,
@@ -54,7 +55,7 @@ pub(in crate::gameplay::ui_model::management) fn text(
         return Some(format!(
             "{} {}",
             prefix(ui, "str_ldl_DipDetails_IntelReport"),
-            id.map_or_else(|| "—".to_owned(), |id| format!("ID {id}"))
+            id.map_or_else(|| "—".to_owned(), |id| super::identity::label(ui, state, id, "singular"))
         ));
     }
     if path == "EmbassyMsgLabel" {
@@ -63,8 +64,8 @@ pub(in crate::gameplay::ui_model::management) fn text(
             |id| {
                 format!(
                     "Regard: {}. Treaty: {}. Foreign intelligence unavailable.",
-                    super::value(state, id, "Regard"),
-                    super::value(state, id, "Treaties")
+                    super::value(ui, state, id, "Regard"),
+                    super::value(ui, state, id, "Treaties")
                 )
             },
         ));
@@ -76,11 +77,13 @@ pub(in crate::gameplay::ui_model::management) fn text(
         return Some(format!(
             "{} {}",
             prefix(ui, "str_ldl_DipDetails_KnownToGov"),
-            id.map_or_else(|| "—".to_owned(), |id| format!("ID {id}"))
+            id.map_or_else(|| "—".to_owned(), |id| super::identity::label(ui, state, id, "country"))
         ));
     }
+    if path == "LeaderNameLabel" {
+        return Some(format!("{} {}", prefix(ui, "str_ldl_DipDetails_LeaderName"), id.and_then(|id| super::identity::leader(state, id)).unwrap_or("—")));
+    }
     let key = match path {
-        "LeaderNameLabel" => "str_ldl_DipDetails_LeaderName",
         "LeaderPersonalityLabel" => "str_ldl_DipDetails_LeaderPersonality",
         "TabGroup.Tab2.TabPanel.EmpireSizeLabel" => "str_ldl_DipDetails_EmpireSize",
         "TabGroup.Tab2.TabPanel.PopulationLabel" => "str_ldl_DipDetails_Population",

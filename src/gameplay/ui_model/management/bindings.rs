@@ -98,7 +98,7 @@ pub(super) fn binding(
             enabled(ManagerIntent::Open(ManagerKind::Build))
         }
         ManagerKind::Unit if name == "DisbandButton" => dialog(super::units::disband(state, view)),
-        ManagerKind::Diplomacy => diplomacy_entry(state, view, path),
+        ManagerKind::Diplomacy => diplomacy_entry(ui, state, view, path),
         ManagerKind::Empire if name == "DetailsButton" => enabled(ManagerIntent::Select(
             "empire-details".to_owned(),
             view.selections
@@ -126,13 +126,14 @@ pub(super) fn binding(
 /// Original main entries retain separate view/proposal identities and explain
 /// missing current legal actions instead of treating route presence as permission.
 fn diplomacy_entry(
+    ui: &ManagementUi,
     state: &GameState,
     view: &ManagerView,
     path: &str,
 ) -> (Option<ManagerIntent>, Option<String>) {
     match path {
         "DiplomacyTabs.Intelligence.TabPanel.DetailsButton" => diplomatic_details(state, view),
-        "DiplomacyTabs.Intelligence.TabPanel.MessageButton" => diplomatic_workspace(state, view),
+        "DiplomacyTabs.Intelligence.TabPanel.MessageButton" => diplomatic_workspace(ui, state, view),
         "DiplomacyTabs.Intelligence.TabPanel.WarButton" => {
             disabled("The current viewer does not advertise an authorized Declare War action")
         }
@@ -158,6 +159,7 @@ fn diplomatic_details(
 /// The original proposal entry opens explicit current options for one known
 /// contact. Opening neither accepts a treaty nor selects the first proposal.
 fn diplomatic_workspace(
+    ui: &ManagementUi,
     state: &GameState,
     view: &ManagerView,
 ) -> (Option<ManagerIntent>, Option<String>) {
@@ -194,7 +196,10 @@ fn diplomatic_workspace(
                     ) && action.target_id == *contact
                 })
                 .cloned(),
-        ),
+        ).map(|mut workspace| {
+            super::diplomacy::identity::choices(ui, state, contact, &mut workspace);
+            workspace
+        }),
     )
 }
 /// Original toggle dispatches immediately; the pulldown chooses pinned priorities.

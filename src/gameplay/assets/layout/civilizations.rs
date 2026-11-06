@@ -10,7 +10,7 @@ use std::path::Path;
  * example; english/gamedata/civ_str.txt supplies localized Americans. Cache once
  * with LayoutBook so attack dialogs never scan assets or guess plural suffixes.
  */
-/// Adds only original IDs with a present localized plural to the label namespace.
+/// Adds original IDs with present localized country/singular/plural labels.
 pub(super) fn load(
     root: &Path,
     labels: &mut BTreeMap<String, String>,
@@ -28,8 +28,12 @@ fn insert(text: &str, labels: &mut BTreeMap<String, String>) {
          * ui/aui_ctp2/InfoBar.cpp::SetTextFromMap use CIV_SINGULAR for tile
          * ownership, unlike SLIC's plural. civilisation.txt/civ_str.txt own
          * both forms; never derive a singular by trimming a plural suffix.
+         * IntelligenceWindow::Update (released ui/interface/intelligencewindow.cpp)
+         * instead calls GetCountryName: CIV_COUNTRY supplies Greece rather than
+         * Greek/Greeks. Cache that distinct field for diplomacywindow.ldl's
+         * IntelligenceListItem.Nation, without changing any source geometry.
          */
-        for (field, suffix) in [("CIV_PLURAL", "plural"), ("CIV_SINGULAR", "singular")] {
+        for (field, suffix) in [("CIV_PLURAL", "plural"), ("CIV_SINGULAR", "singular"), ("CIV_COUNTRY", "country")] {
             if let Some(value) = super::super::database::field(&words, field)
                 .and_then(|key| labels.get(key)).cloned() {
                 labels.insert(format!("civilization/{id}/{suffix}"), value);

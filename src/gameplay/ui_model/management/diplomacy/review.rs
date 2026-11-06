@@ -225,10 +225,11 @@ pub(in crate::gameplay::ui_model::management) fn text(
                 ),
         ),
         "Details.Recipient" => Some(format!(
-            "{} ID {contact}",
-            if incoming { "From" } else { "To" }
+            "{} {}",
+            if incoming { "From" } else { "To" },
+            super::identity::label(ui, state, contact, "country")
         )),
-        "Stage0.Nations" => Some(format!("ID {contact}")),
+        "Stage0.Nations" => Some(super::identity::label(ui, state, contact, "country")),
         "Details.Proposal" => Some(kind(state, command).map_or_else(
             || "Agreement details unavailable".to_owned(),
             |kind| {
