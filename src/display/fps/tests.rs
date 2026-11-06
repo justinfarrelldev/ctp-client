@@ -5,6 +5,13 @@ use crate::{config::ctp2_options::{Ctp2GraphicsOptions,Ctp2Options},gameplay::ru
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect};
 
 #[test]
+fn already_native_badge_coordinates_require_no_renderer_state_reset_or_flush() {
+    let output=(1920_u32,1080_u32);let viewport=Rect::new(0_i32,0_i32,output.0,output.1);
+    assert!(super::native_ready((0_u32,0_u32),(1.0_f32,1.0_f32),viewport,None,output),"unchanged physical coordinates must not flush native frame geometry again");
+    assert!(!super::native_ready((800_u32,600_u32),(1.0_f32,1.0_f32),viewport,None,output),"logical projection still requires scoped normalization");assert!(!super::native_ready((0_u32,0_u32),(1.75_f32,1.0_f32),viewport,None,output),"fractional scale is not physical identity");assert!(!super::native_ready((0_u32,0_u32),(1.0_f32,1.0_f32),viewport,Some(viewport),output),"clip must preserve old scoped path");assert!(!super::native_ready((0_u32,0_u32),(1.0_f32,1.0_f32),Rect::new(3_i32,5_i32,output.0,output.1),None,output),"shifted viewport is not physical identity");
+}
+
+#[test]
 fn fps_counts_completed_intervals_including_presentation_and_frame_wait() {
     let mut meter=Meter::default();
     meter.enable(true);

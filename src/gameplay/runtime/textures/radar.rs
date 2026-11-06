@@ -67,6 +67,9 @@ impl<'texture> TerrainCache<'texture> {
         Ok(true)
     }
 
+    /// A radar-only damage update must follow a real painter with matching chart geometry.
+    pub(super) fn is_prepared(&self,projection:Projection)->bool {self.texture.is_some()&&self.projection==Some(projection)}
+
     /// Borrows the last successfully prepared opaque raster.
     pub(super) const fn texture(&self)->Option<&Texture<'texture>> {self.texture.as_ref()}
 }

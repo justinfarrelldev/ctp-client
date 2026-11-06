@@ -138,7 +138,10 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
             let image=cache.chunks.get(&key).ok_or_else(||runtime_error("missing retained terrain chunk".to_owned()))?;
             let sx=i64::from(x).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.0));let sy=i64::from(y).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.1));
             let rect=Rect::new(i32::try_from(sx).map_err(|error|runtime_error(error.to_string()))?,i32::try_from(sy).map_err(|error|runtime_error(error.to_string()))?,SIDE,SIDE);
-            if let Some(image)=image.as_ref() {canvas.copy(image,None,rect).map_err(runtime_error)?;}else{let blend=canvas.blend_mode();let color=canvas.draw_color();canvas.set_blend_mode(BlendMode::None);canvas.set_draw_color(Color::RGB(0_u8,0_u8,0_u8));let painted=canvas.fill_rect(rect).map_err(runtime_error);canvas.set_draw_color(color);canvas.set_blend_mode(blend);painted?;}
+            if let Some(image)=image.as_ref() {canvas.copy(image,None,rect).map_err(runtime_error)?;}
+            // render.rs::draw_frame already clears the entire viewport opaque
+            // black. Fixed-size opaque chunk copies are disjoint; proven black
+            // chunks cannot change a pixel and must submit NO colored quads.
         }}
         Ok(())
     })();

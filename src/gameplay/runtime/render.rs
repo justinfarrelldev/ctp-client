@@ -45,7 +45,7 @@ mod operations;
 /// Complete lower-right control panel.
 mod panel;
 /// Lower-left radar and filter toolbar.
-mod radar;
+pub(super) mod radar;
 /// Expanded unit/army portrait grid.
 mod stack;
 /// Ground/transition rendering and tile-local fog.

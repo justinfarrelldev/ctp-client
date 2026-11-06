@@ -23,7 +23,7 @@ use sdl2::video::Window;
 mod tests;
 
 /// Draws the release radar art rather than a labeled debug rectangle.
-pub(super) fn draw_radar(
+pub(in crate::gameplay::runtime) fn draw_radar(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
@@ -113,7 +113,7 @@ pub(super) fn draw_minimap(
 ) -> Result<(), GameplayError> {draw_chart(canvas,None,state,camera,rect)}
 
 /// Composite retained terrain with live markers, preserving the original clip.
-fn draw_chart(
+pub(in crate::gameplay::runtime) fn draw_chart(
     canvas: &mut Canvas<Window>,
     textures: Option<&mut GameplayTextures<'_>>,
     state: &GameState,

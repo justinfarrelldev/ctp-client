@@ -88,6 +88,31 @@ fn failed_ground_paint_restores_coordinates_and_cannot_publish_a_warm_key() {
 }
 
 #[test]
+fn actual_footer_tip_changes_repaint_but_equal_unexplored_coordinates_do_not() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _screen=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);let mut state=GameState::new(64_u16,48_u16,1_u8,42_u64);state.popups.clear();let camera=Camera::centered_on_selected(&state);let mut view=crate::gameplay::ui_model::InGameUiModel{status_text:"explicit fallback".to_owned(),hovered_tile:Some(crate::gameplay::model::MapPoint::new(0_u16,0_u16)),..crate::gameplay::ui_model::InGameUiModel::default()};let mut paints=0_u32;
+        ui(canvas,&mut textures,&state,&view,&camera,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;view.pointer=Some((500_i32,250_i32));
+        ui(canvas,&mut textures,&state,&view,&camera,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
+        assert_eq!(paints,2_u32,"raw pointer changed the actual source footer, so cannot blindly retain old tip");view.hovered_tile=Some(crate::gameplay::model::MapPoint::new(1_u16,0_u16));
+        ui(canvas,&mut textures,&state,&view,&camera,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;assert_eq!(paints,2_u32,"same permission-safe Unexplored text does not need full HUD painting");Ok(())
+    });assert!(result.is_ok(),"exact footer invalidation: {result:?}");
+}
+
+#[test]
+fn changed_ui_reuses_owned_authoritative_state_snapshot_until_actual_state_changes() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _screen=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);let mut state=GameState::new(64_u16,48_u16,1_u8,42_u64);let camera=Camera::centered_on_selected(&state);let mut view=crate::gameplay::ui_model::InGameUiModel::default();let mut paints=0_u32;
+        ui(canvas,&mut textures,&state,&view,&camera,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
+        let first=textures.retained.ui.as_ref().ok_or("first UI key")?.state.tiles.as_ptr();view.status_text="changed displayed status".to_owned();let mut moved=camera;moved.pan_pixels(30_i32,10_i32);
+        ui(canvas,&mut textures,&state,&view,&moved,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
+        assert_eq!(paints,2_u32,"UI/camera really repaint, not frozen to avoid deep copies");assert!(core::ptr::eq(first,textures.retained.ui.as_ref().ok_or("changed UI key")?.state.tiles.as_ptr()),"unchanged owned authoritative snapshot must not deep clone on HUD-only damage");
+        let captured=alloc::sync::Arc::clone(&textures.retained.ui.as_ref().ok_or("captured old key")?.state);let old_gold=captured.gold;state.gold=state.gold.saturating_add(1_i32);
+        ui(canvas,&mut textures,&state,&view,&moved,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
+        assert_eq!(captured.gold,old_gold,"new receipt cannot mutate previously owned snapshot");assert_eq!(textures.retained.ui.as_ref().ok_or("new receipt key")?.state.gold,state.gold,"actual metadata invalidation captures new state");Ok(())
+    });assert!(result.is_ok(),"live authoritative snapshot reuse: {result:?}");
+}
+
+#[test]
 fn camera_motion_below_actual_radar_pixel_changes_does_not_repaint_hud() {
     let result=with_canvas((800_u32,600_u32),|canvas| {
         let _screen=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);

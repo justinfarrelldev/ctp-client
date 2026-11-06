@@ -21,7 +21,7 @@ pub(in crate::gameplay::runtime) fn draw(canvas:&mut Canvas<Window>,textures:&Ga
     canvas.set_draw_color(Color::RGB(255_u8,255_u8,255_u8));canvas.fill_rects(&cache.runs).map_err(runtime_error)?;Ok(true)
 }
 /// Exact old four-neighbor boundary, then merge identical consecutive horizontal runs.
-fn runs(views:&[ViewRect],rect:Rect)->Vec<Rect> {
+pub(super) fn runs(views:&[ViewRect],rect:Rect)->Vec<Rect> {
     /* ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::RadarMap::
      * RenderViewRect and installed ctp2/ctp2_data/english/uidata/layouts/
      * controlpanel.ldl::RadarWindow.RadarMap establish the same clipped white
@@ -30,19 +30,36 @@ fn runs(views:&[ViewRect],rect:Rect)->Vec<Rect> {
      * not hundreds of scaled SDL draw_line point quads. No resampling, alpha
      * masks, upload per camera step, internal edges or deferred camera updates.
      */
-    let covered=|x:i32,y:i32|views.iter().any(|view|view.contains_point((x,y)));
-    let marked=|x:i32,y:i32|covered(x,y)&&[(x.saturating_sub(1_i32),y),(x.saturating_add(1_i32),y),(x,y.saturating_sub(1_i32)),(x,y.saturating_add(1_i32))].into_iter().any(|point|!covered(point.0,point.1));
+    // The exact same four-neighbor mask is computed by row INTERVAL algebra,
+    // not174x174 per-pixel containment probes on every camera step. At each row,
+    // missing vertical neighbors mark current minus(above intersect below);
+    // horizontal neighbors mark each union interval's two endpoint pixels.
+    let bounds:Vec<_>=views.iter().filter_map(|view|view.clipped_bounds().and_then(|bounds|bounds.intersection(rect))).collect();
     let mut active:BTreeMap<(i32,u32),Rect>=BTreeMap::new();let mut finished=Vec::new();
     for y in rect.y()..rect.bottom() {
-        let mut next=BTreeMap::new();let mut begin=None;
-        for x in rect.x()..=rect.right() {
-            if x<rect.right()&&marked(x,y) {if begin.is_none() {begin=Some(x);}continue;}
-            if let Some(left)=begin.take() {
-                let width=u32::try_from(x.saturating_sub(left)).unwrap_or(0_u32);let key=(left,width);
-                let merged=active.remove(&key).map_or_else(||Rect::new(left,y,width,1_u32),|prior|Rect::new(left,prior.y(),width,prior.height().saturating_add(1_u32)));next.insert(key,merged);
-            }
+        let current=intervals(&bounds,y);let above=intervals(&bounds,y.saturating_sub(1_i32));let below=intervals(&bounds,y.saturating_add(1_i32));let mut shared=Vec::new();
+        for upper in &above {for lower in &below {let left=upper.0.max(lower.0);let right=upper.1.min(lower.1);if left<right {shared.push((left,right));}}}
+        let shared=merge(shared);let mut marked=Vec::new();
+        for &(left,right) in &current {
+            let mut cursor=left;
+            for &(begin,end) in &shared {if end<=cursor {continue;}
+                if begin>=right {break;}
+                if cursor<begin {marked.push((cursor,begin.min(right)));}cursor=cursor.max(end).min(right);}
+            if cursor<right {marked.push((cursor,right));}
+            marked.push((left,left.saturating_add(1_i32).min(right)));marked.push((right.saturating_sub(1_i32).max(left),right));
         }
+        let mut next=BTreeMap::new();
+        for (left,right) in merge(marked) {let width=u32::try_from(right.saturating_sub(left)).unwrap_or(0_u32);let key=(left,width);let merged=active.remove(&key).map_or_else(||Rect::new(left,y,width,1_u32),|prior|Rect::new(left,prior.y(),width,prior.height().saturating_add(1_u32)));next.insert(key,merged);}
         finished.extend(active.into_values());active=next;
     }
     finished.extend(active.into_values());finished
+}
+/// Sorted half-open row intervals of the exact clipped rectangle union.
+fn intervals(bounds:&[Rect],y:i32)->Vec<(i32,i32)> {merge(bounds.iter().filter(|rect|y>=rect.y()&&y<rect.bottom()).map(|rect|(rect.x(),rect.right())).collect())}
+/// Touching runs merge too: adjacent covered pixels have no internal boundary.
+fn merge(mut spans:Vec<(i32,i32)>)->Vec<(i32,i32)> {
+    spans.sort_unstable();let mut merged:Vec<(i32,i32)>=Vec::new();
+    for (left,right) in spans {if left>=right {continue;}
+        if let Some(last)=merged.last_mut().filter(|last|left<=last.1) {last.1=last.1.max(right);}else{merged.push((left,right));}}
+    merged
 }

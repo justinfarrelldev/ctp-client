@@ -33,15 +33,15 @@ pub(super) fn needs_filter(scale:(f32,f32),percent:u16,density:f32)->bool {
 }
 
 /// Retained entry point; unchanged native pixels bypass the painter.
-pub(super) fn draw_cached<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,warm:bool,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {draw_impl(canvas,textures,warm,true,paint)}
+pub(super) fn draw_cached<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,warm:bool,sparse:bool,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {draw_impl(canvas,textures,warm,true,sparse,paint)}
 
 /// Paints one overlay and restores renderer state even on a failed paint.
 pub(super) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
-    draw_impl(canvas,textures,false,false,paint)
+    draw_impl(canvas,textures,false,false,false,paint)
 }
 
 /// Retains the original target/composite transform; only skip its unchanged paint.
-fn draw_impl<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,warm:bool,force_target:bool,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
+fn draw_impl<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,warm:bool,force_target:bool,sparse:bool,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
     if !force_target && display::scale().percent()==100_u16 {return paint(canvas,textures);}
     let extent=display::size();
     let previous=canvas.scale();let viewport=canvas.viewport();let clip=canvas.clip_rect();
@@ -70,7 +70,32 @@ fn draw_impl<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures
      */
     let composed=switched.and(result).and(restored).and_then(|()| {
         super::frame::texture_sampling(&layer,needs_filter(previous,display::scale().percent(),density))?;
-        canvas.copy(&layer,None,Rect::new(0_i32,0_i32,u32::try_from(width).unwrap_or(1_u32),u32::try_from(height).unwrap_or(1_u32))).map_err(runtime_error)
+        copy_layer(canvas,&layer,Rect::new(0_i32,0_i32,u32::try_from(width).unwrap_or(1_u32),u32::try_from(height).unwrap_or(1_u32)),sparse)
     });
     textures.retain_ui_layer(layer);composed
 }
+/// Same whole-source UV transform; omit only proven empty central HUD fragments.
+fn copy_layer(canvas:&mut Canvas<Window>,layer:&sdl2::render::Texture<'_>,destination:Rect,sparse:bool)->Result<(),GameplayError> {
+    if !sparse {return canvas.copy(layer,None,destination).map_err(runtime_error);}
+    let clip=canvas.clip_rect();let result=(||{for band in copy_bands(destination) {let Some(region)=clip.map_or(Some(band),|old|old.intersection(band)) else{continue;};canvas.set_clip_rect(region);canvas.copy(layer,None,destination).map_err(runtime_error)?;}Ok(())})();canvas.set_clip_rect(clip);result
+}
+/// Native-coordinate bands derived from original top-menu and radar/panel bounds.
+fn copy_bands(destination:Rect)->[Rect;2_usize] {
+    /* ctp2_source/ctp2_code/ui/interface/controlpanelwindow.cpp::
+     * ControlPanelWindow::AdjustToScreen, radarwindow.cpp::radarwindow_Initialize
+     * and ui/aui_ctp2/ctp2_menubar.cpp::ctp2_MenuBar::{AddChild,DrawThis};
+     * ctp2/ctp2_data/english/uidata/layouts/controlpanel.ldl::{MENU_BUTTON,
+     * MainMenu,ControlPanelWindow,RadarWindow}. Preserve existing draw_top_menu's
+     *24px/layout::radar_rect's240px/184px panel bounds, NOT new scaling. Caller
+     * excludes other windows/stacks/pending; scissor the SAME full-source quad
+     * with2px filter margin; never rebase UVs/round separate quads/lower resolution.
+     * This keeps exact fractional edge samples while avoiding transparent
+     * middle-screen alpha fragments. Other states retain the whole-frame copy.
+     */
+    let top=display::pixel_point(0_i32,i32::try_from(crate::gameplay::ui_model::MENU_BAR_HEIGHT).unwrap_or(24_i32)).1.saturating_add(2_i32).max(0_i32);let bottom=display::pixel_point(0_i32,super::layout::radar_rect().y()).1.saturating_sub(2_i32).max(top);
+    let top=u32::try_from(top).unwrap_or_else(|_|destination.height()).min(destination.height());let bottom=u32::try_from(bottom).unwrap_or_else(|_|destination.height()).min(destination.height());
+    [Rect::new(destination.x(),destination.y(),destination.width(),top),Rect::new(destination.x(),destination.y().saturating_add(i32::try_from(bottom).unwrap_or(i32::MAX)),destination.width(),destination.height().saturating_sub(bottom))]
+}
+/// Culling work/physical-edge regressions without filesystem/window effects.
+#[cfg(test)]
+mod culling_tests;

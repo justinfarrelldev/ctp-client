@@ -19,8 +19,8 @@ pub(in crate::gameplay::runtime) fn draw(canvas:&mut Canvas<Window>,textures:&Ga
     let scale=canvas.scale();let Some(density)=density(scale.0).zip(density(scale.1)) else{return Ok(false);};
     let width=camera.tile_width().saturating_add(1_u32);let height=camera.tile_height().saturating_add(1_u32);let rect=Rect::new(x,y,width,height);
     let viewport=canvas.viewport();let full=Rect::new(0_i32,0_i32,viewport.width(),viewport.height());
-    let contains=|clip:Rect|rect.x()>=clip.x()&&rect.y()>=clip.y()&&rect.right()<=clip.right()&&rect.bottom()<=clip.bottom();
-    if !contains(full) || canvas.clip_rect().is_some_and(|clip|!contains(clip)) {return Ok(false);}
+    let visible=full.intersection(rect).and_then(|visible|canvas.clip_rect().map_or(Some(visible),|clip|visible.intersection(clip)));
+    if visible.is_none() {canvas.set_draw_color(color);return Ok(true);}
     if width.saturating_mul(height).saturating_mul(density.0).saturating_mul(density.1).saturating_mul(4_u32)>4_u32*1024_u32*1024_u32 {return Ok(false);}
     let key=(width,height,[color.r,color.g,color.b,color.a],density.0,density.1);
     let mut cache=textures.retained.diamonds.try_borrow_mut().map_err(|error|runtime_error(error.to_string()))?;
@@ -33,8 +33,9 @@ pub(in crate::gameplay::runtime) fn draw(canvas:&mut Canvas<Window>,textures:&Ga
          * Preserve the CURRENT client's exact SDL line raster, including the
          * right/bottom endpoint pixels: width+1/height+1, at unchanged native
          * density. Unit/settler positions and fog remain live caller inputs.
-         * Partial clipping/fractional density/alpha blending retains original
-         * lines rather than assuming a resampled mask is pixel equivalent.
+         * Cull fully invisible overlays BEFORE fallback geometry submission;
+         * clipped native masks still sample physical1:1, not a resampled shape.
+         * Fractional density/alpha blending retains original line fallback.
          */
         let image=match bake(canvas,creator,camera,color,(width,height),density) {Ok(image)=>image,Err(_error)=>return Ok(false)};
         if cache.targets.len()>=16_usize {cache.targets.clear();}

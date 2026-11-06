@@ -25,6 +25,8 @@ pub(in crate::gameplay::runtime) struct ViewRect {
     envelope: Rect,
 }
 impl ViewRect {
+    /// Exact clipped rectangle used by both pixel tests and interval-union outlines.
+    pub(in crate::gameplay::runtime) fn clipped_bounds(self)->Option<Rect> {self.projection.plot.intersection(self.envelope)}
     /// Tests clipped rectangular map-view bounds, not per-cell visibility.
     pub(in crate::gameplay::runtime) fn contains_point(self, point: (i32, i32)) -> bool {
         self.projection.plot.contains_point(point) && self.envelope.contains_point(point)

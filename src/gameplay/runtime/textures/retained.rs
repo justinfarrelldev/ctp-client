@@ -1,5 +1,6 @@
 //! Renderer-owned native layers with conservative exact (not revision-only) dependencies.
 use super::GameplayTextures;
+use alloc::sync::Arc;
 use crate::gameplay::{GameplayError,runtime_error,model::GameState,runtime::Camera};
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect,render::{Canvas,Texture,BlendMode},video::Window};
 
@@ -71,10 +72,12 @@ pub(super) struct Layers<'texture> {
 }
 /// Conservative exact UI/renderer/font dependencies, including live battle state.
 struct UiKey {
-    /// Actual authoritative projection, not a revision counter shortcut.
-    state:GameState,
+    /// Exact owned received/render state, shared only after full value equality.
+    state:Arc<GameState>,
     /// All semantic/hover/query/dialog/battle state.
     ui:crate::gameplay::ui_model::InGameUiModel,
+    /// Actual source tip/terrain description, not merely a hovered coordinate.
+    footer:String,
     /// Actual rectangular radar projection pixels, not raw map translation.
     viewports:Option<Vec<crate::gameplay::runtime::radar::viewport::ViewRect>>,
     /// Native display/clip/scale/output state.
@@ -96,7 +99,16 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
     // Only radar reads camera within this UI painter. Reuse HUD until the exact
     // RadarMap::RenderViewRect-derived rectangles change; units/cursor stay live.
     let viewports=state.filters.radar.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|projection.viewports(camera))).flatten();
-    let warm=textures.ui_layer.is_some() && textures.retained.ui.as_mut().is_some_and(|key| {
+    /* Actual HUD camera/status damage must repaint, but cannot repeatedly
+     * deep-clone the unchanged authoritative rules/tile projection. Retain the
+     * same immutable owned snapshot ONLY after exact full value equality.
+     * New receipts/metadata still capture independent state; no revision,
+     * address, TTL or stale-authorization shortcut. This changes ownership,
+     * not render/LDL geometry, colors, inputs, density or draw order.
+     */
+    let snapshot=textures.retained.ui.as_ref().filter(|key|key.state.as_ref()==state).map(|key|Arc::clone(&key.state));
+    let footer=view.footer_status(state).into_owned();let mut camera_changed=false;
+    let mut warm=textures.ui_layer.is_some() && textures.retained.ui.as_mut().is_some_and(|key| {
         /* render.rs::draw_cursor paints the native pointer AFTER this target;
          * render/context.rs::draw_context is the only UI painter reading raw
          * pointer coordinates. AUI ui/aui_common/aui_mouse.cpp::SetCursor and
@@ -104,15 +116,30 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
          * Outside context menus, preserve exact hover/status/focus/query state
          * but do not rebuild the HUD just because the native cursor moved1px.
          */
-        if key.ui.context.is_none() && view.context.is_none() {key.ui.pointer=view.pointer;}
-        &key.state==state && &key.ui==view && key.viewports==viewports && key.transform==transform && key.extent==extent && key.fonts==font_key
+        if key.ui.context.is_none() && view.context.is_none() {
+            key.ui.pointer=view.pointer;
+            /* Released ctp2_source/ctp2_code/ui/aui_ctp2/InfoBar.cpp::InfoBar::
+             * SetTextFromMap (INFOBAR_UNEXPLORED) and ui/interface/StatusBar.cpp::
+             * StatusBar::SetText; english/uidata/layouts/controlpanel.ldl::
+             * ControlPanelWindow.ControlPanel.StatusBar. Exact text, not hovered
+             * coordinate, invalidates this cache. Map highlighting stays LIVE outside
+             * this HUD. Ignore coordinate-only changes ONLY when the actual
+             * permission-safe footer string is identical. Explicit tip changes
+             * still repaint, including raw pointer moves between source controls.
+             */
+            if key.footer==footer {key.ui.hovered_tile=view.hovered_tile;}
+        }
+        camera_changed=key.viewports!=viewports;
+        snapshot.is_some() && &key.ui==view && key.footer==footer && key.transform==transform && key.extent==extent && key.fonts==font_key
     });
-    let result=crate::gameplay::runtime::ui_layer::draw_cached(canvas,textures,warm,paint);
+    if warm&&camera_changed {let previous=textures.retained.ui.as_ref().and_then(|key|key.viewports.clone()).unwrap_or_default();warm=match radar_patch::apply(canvas,textures,state,view,camera,&previous) {Ok(applied)=>applied,Err(error)=>{textures.retained.ui=None;return Err(error);}};if warm {if let Some(key)=textures.retained.ui.as_mut() {key.viewports.clone_from(&viewports);}}}
+    let sparse=radar_patch::unobscured(state,view)&&state.network==crate::gameplay::model::NetworkStatus::Ready&&!view.stack_expanded&&view.active_tab==crate::gameplay::ui_model::ControlPanelTab::Unit&&view.management.panel.name=="ControlPanelWindow";
+    let result=crate::gameplay::runtime::ui_layer::draw_cached(canvas,textures,warm,sparse,paint);
     if result.is_err() {textures.retained.ui=None;}
     else if warm {
         if let Some(key)=textures.retained.ui.as_ref() {canvas.set_draw_color(key.color);canvas.set_blend_mode(key.blend);}
     } else {
-        textures.retained.ui=Some(UiKey {state:state.clone(),ui:view.clone(),viewports,transform,extent,fonts:font_key,color:canvas.draw_color(),blend:canvas.blend_mode()});
+        textures.retained.ui=Some(UiKey {state:snapshot.unwrap_or_else(||Arc::new(state.clone())),ui:view.clone(),footer,viewports,transform,extent,fonts:font_key,color:canvas.draw_color(),blend:canvas.blend_mode()});
     }
     result
 }
@@ -171,6 +198,8 @@ pub(in crate::gameplay::runtime) mod patterns;
 pub(in crate::gameplay::runtime) mod outline;
 /// Reusable exact map overlay line shapes; do not resubmit per-pixel preview points.
 pub(in crate::gameplay::runtime) mod diamonds;
+/// Exact damage update avoids switching the full HUD target during camera-only motion.
+mod radar_patch;
 #[cfg(test)]
 mod tests;
 /// Complete-frame cached/cold comparisons with moving native cursor and data changes.

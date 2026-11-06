@@ -101,9 +101,14 @@ impl Overlay {
          * Source-video FPS would not measure client presentation; the user
          * explicitly excluded external video rather than show a misleading rate.
          */
-        let (width,_height)=canvas.output_size()?;
+        let (width,height)=canvas.output_size()?;
         let x=i32::try_from(width).unwrap_or(i32::MAX).saturating_sub(i32::try_from(surface.width()).unwrap_or(i32::MAX)).saturating_sub(8_i32).max(0_i32);
         let logical=canvas.logical_size();let scale=canvas.scale();let viewport=canvas.viewport();let clip=canvas.clip_rect();let color=canvas.draw_color();
+        // No visual/projection change is needed on the normal native path.
+        // Redundant SDL logical/scale/viewport resets can flush queued scene/UI
+        // work before the diagnostic copy. Exceptional transforms still use the
+        // unchanged complete save/normalize/restore path below.
+        if native_ready(logical,scale,viewport,clip,(width,height)) {return super::text_cache::copy(canvas,surface,Rect::new(x,8_i32,surface.width(),surface.height()),false);}
         let configured=canvas.set_logical_size(0_u32,0_u32).map_err(|error|error.to_string()).and_then(|()|canvas.set_scale(1.0_f32,1.0_f32));
         let drawn=configured.and_then(|()| {canvas.set_viewport(None);canvas.set_clip_rect(None);super::text_cache::copy(canvas,surface,Rect::new(x,8_i32,surface.width(),surface.height()),false)});
         let restored=canvas.set_logical_size(logical.0,logical.1).map_err(|error|error.to_string());
@@ -134,6 +139,9 @@ const fn glyph(character:char)->[u8;7] {
         _=>[0_u8;7],
     }
 }
+/// Pure exact physical-state predicate; never approximates DPI/fractional/clip transforms.
+fn native_ready(logical:(u32,u32),scale:(f32,f32),viewport:Rect,clip:Option<Rect>,output:(u32,u32))->bool {logical==(0_u32,0_u32)&&scale.0.to_bits()==1.0_f32.to_bits()&&scale.1.to_bits()==1.0_f32.to_bits()&&viewport==Rect::new(0_i32,0_i32,output.0,output.1)&&clip.is_none()}
+
 /// Builds a tiny opaque raster only on caption changes; unchanged GPU uploads are cached.
 fn badge(label:&str)->Result<Surface<'static>,String> {
     let width=u32::try_from(label.chars().count()).map_err(|error|error.to_string())?.saturating_mul(12_u32).saturating_add(8_u32);
