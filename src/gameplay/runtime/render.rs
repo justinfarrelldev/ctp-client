@@ -63,6 +63,7 @@ mod unit_identity_tests;
 #[cfg(test)]
 mod ui_scale_tests;
 
+#[cfg(test)]
 use terrain::draw_map;
 use text::draw_text;
 
@@ -89,7 +90,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     let font = fonts.body;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.clear();
-    draw_map(canvas, textures, state, camera, input)?;
+    terrain::draw_map_retained(canvas, textures, state, camera, input)?;
     for instance in camera.copies() {
         if let Some(point) = ui.hovered_tile {
             let (x, y) = instance.tile_to_screen(point);
@@ -117,7 +118,7 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
      * at unchanged landscape coordinates; only source UI/control art below
      * uses the multiplier. Restore SDL state even when an overlay draw fails.
      */
-    super::ui_layer::draw(canvas,textures,|canvas,textures| {
+    super::textures::retained::ui(canvas,textures,state,ui,camera,fonts,|canvas,textures| {
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
         radar::draw_radar(canvas, textures, state, camera)?;

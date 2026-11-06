@@ -5,6 +5,7 @@
 //! Unsupported original operations retain a visible, explicit disabled reason.
 
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 
 use serde_json::Value;
 
@@ -359,9 +360,9 @@ pub struct ManagementUi {
     /// Explicit track selection is an event even when selecting the same track again.
     pub audio_track: Option<usize>,
     /// Resolved manager roots cached once, not reparsed every SDL frame.
-    pub layouts: BTreeMap<ManagerKind, LayoutNode>,
+    pub layouts: Arc<BTreeMap<ManagerKind, LayoutNode>>,
     /// Cached source docked advice windows, sharing the main manager lifecycle.
-    pub advisor_layouts: BTreeMap<ManagerKind, LayoutNode>,
+    pub advisor_layouts: Arc<BTreeMap<ManagerKind, LayoutNode>>,
     /// Original lower-panel body tree, resolved once without frame-time file I/O.
     pub panel: LayoutNode,
     /// Original runtime-created Chart viewport/button template, resolved once.
@@ -432,14 +433,14 @@ impl ManagementUi {
         let advisor_layouts = advisors::templates(&book)?;
         Ok(Self {
             production_appends: appends::PendingAppends::default(),
-            advisor_layouts,
+            advisor_layouts:Arc::new(advisor_layouts),
             audio: crate::gameplay::audio::options::AudioOptions::default(),
             audio_track: None,
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
             show_fps:false,
             book,
-            layouts,
+            layouts:Arc::new(layouts),
             chart,
             confirmation_layout,
             row_templates,

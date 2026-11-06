@@ -360,17 +360,20 @@ fn draw_diagnostic_and_capture(canvas:&mut Canvas<Window>,fps:&mut crate::displa
     Ok(())
 }
 
-/// Keeps the existing minimum frame period without adding work/present time twice.
-fn pace_frame(elapsed: Duration, sleep: impl FnOnce(Duration)) {
+/// User-requested120+FPS presentation is uncapped; never yield via sleep(0).
+fn pace_frame(elapsed: Duration, sleep: impl FnOnce(Duration)) {pace_with_budget(FRAME_DELAY,elapsed,sleep);}
+
+/// Optional elapsed-aware pacing math remains independently verified with fake time.
+fn pace_with_budget(budget:Duration,elapsed: Duration, sleep: impl FnOnce(Duration)) {
     /* Released ctp/civapp.cpp::CivApp::Process passes target/used milliseconds
      * through ProcessNet/ProcessUI/ProcessRobot; its background Sleep(50) is not
-     * an unconditional foreground post-render delay. This SDL integration keeps
-     * our existing 16ms minimum period, not retail's 30ms work timeslice. Charge
-     * all frame work, including blocking present/vsync, before requesting only
-     * the remainder. No LDL/control/scaling or command timing policy changes;
+     * an unconditional foreground post-render delay. The user's120+/500FPS
+     * objective removes our former16ms foreground cap; animation/network time
+     * stays wall-clock based. If a future explicit budget is supplied, charge
+     * work/present before waiting. No LDL/control/scaling or command changes;
      * ActorAnimations::begin_frame remains anchored after network reconciliation.
      */
-    let remaining = FRAME_DELAY.saturating_sub(elapsed);
+    let remaining = budget.saturating_sub(elapsed);
     if !remaining.is_zero() {
         sleep(remaining);
     }

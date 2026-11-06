@@ -9,6 +9,8 @@ pub(in crate::gameplay::runtime) struct Font<'ttf, 'rwops> {
     native: NativeFont<'ttf, 'rwops>,
     /// Bounded higher-density faces, loaded once, never per text/frame.
     dense: Vec<(u32, NativeFont<'ttf, 'rwops>)>,
+    /// Unique weakly observable lifetime/style identity for retained UI pixels.
+    epoch:super::retention::Epoch,
 }
 impl<'ttf> Font<'ttf, 'static> {
     /// Loads the same authorized face at each supported density without copying files.
@@ -19,17 +21,19 @@ impl<'ttf> Font<'ttf, 'static> {
             let pixels = size.checked_mul(density).ok_or_else(|| "font density exceeds SDL point-size limit".to_owned())?;
             dense.push((u32::from(density), context.load_font(path, pixels)?));
         }
-        Ok(Self { native, dense })
+        Ok(Self { native, dense,epoch:super::retention::Epoch::default() })
     }
 }
 impl Font<'_, '_> {
     /// Applies source flags consistently, including future high-density painting.
     pub(in crate::gameplay::runtime) fn set_style(&mut self, style: FontStyle) {
+        self.epoch=super::retention::Epoch::default();
         self.native.set_style(style);
         for entry in &mut self.dense { entry.1.set_style(style); }
     }
     /// Retains the existing hinting policy at every raster size.
     pub(in crate::gameplay::runtime) fn set_hinting(&mut self, hinting: &Hinting) {
+        self.epoch=super::retention::Epoch::default();
         self.native.set_hinting(hinting.clone());
         for entry in &mut self.dense { entry.1.set_hinting(hinting.clone()); }
     }
@@ -50,6 +54,8 @@ impl Font<'_, '_> {
         }
         self.dense.last().map_or((&self.native, 1_u32), |entry| (&entry.1, entry.0))
     }
+    /// Safe resource/mutation identity; never dereference or reuse a native address.
+    pub(in crate::gameplay::runtime) fn retention_stamp(&self)->super::retention::Stamp {self.epoch.stamp()}
     /// All live native identities admitted by the existing typed raster memo.
     pub(in crate::gameplay::runtime) fn raster_keys(&self) -> impl Iterator<Item = usize> + '_ {
         core::iter::once(core::ptr::from_ref(&self.native).addr()).chain(self.dense.iter().map(|entry| core::ptr::from_ref(&entry.1).addr()))

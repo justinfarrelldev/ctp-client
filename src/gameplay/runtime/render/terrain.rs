@@ -16,7 +16,8 @@ use crate::gameplay::runtime::{
 };
 use crate::gameplay::{GameplayError, runtime_error};
 
-/// Draws the world map, retaining partially visible tiles at every zoom level.
+/// Unretained reference route preserves independent pixel/work comparisons.
+#[cfg(test)]
 pub(super) fn draw_map(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
@@ -24,6 +25,28 @@ pub(super) fn draw_map(
     view: &Camera,
     input: &MovementInputState,
 ) -> Result<(), GameplayError> {
+    draw_ground(canvas,textures,state,view)?;
+    draw_static_objects(canvas,textures,state,view)?;
+    draw_map_actors(canvas,textures,state,view,input)
+}
+
+/// Production frame retains only static ground, never actor animation or selection.
+pub(super) fn draw_map_retained(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
+    /* Released gfx/tilesys/tiledmap.cpp::TiledMap::RepaintTiles paints a retained
+     * map surface; UnitActor/GoodActor painting is separate. Keep source painter
+     * order/black backdrop/full native density, but skip unchanged terrain work.
+     * Actual state/camera/transform equality (not server revision) invalidates;
+     * observed server changes remain authoritative. No LDL or scaling changes.
+     */
+    crate::gameplay::runtime::textures::retained::ground(canvas,textures,state,view,|target,textures| {
+        draw_ground(target,textures,state,view)?;
+        draw_static_objects(target,textures,state,view)
+    })?;
+    draw_map_actors(canvas,textures,state,view,input)
+}
+
+/// Ground/observations in original painter order; no animated objects or captions.
+fn draw_ground(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera)->Result<(),GameplayError> {
     // This borrowed frame cannot change during drawing. Validate exact source
     // index dependencies once here, never repeatedly for every visible cell.
     if let Some(viewer) = state.viewer.as_ref() {
@@ -82,6 +105,12 @@ pub(super) fn draw_map(
         }
         super::observations::draw_prepared(canvas, textures, state, camera, point)?;
     }
+    Ok(())
+}
+
+/// These recipes consume only immutable model/camera inputs (no animation clock).
+/// Preserve per-copy goods -> city art -> settler preview before animated units.
+fn draw_static_objects(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera)->Result<(),GameplayError> {
     let copies = view.copies();
     let mut goods = FrameGoods::new(state);
     for instance in &copies {
@@ -89,9 +118,14 @@ pub(super) fn draw_map(
         draw_cities(canvas, textures, state, instance)?;
         draw_settlement_preview(canvas, state, instance)?;
     }
+    Ok(())
+}
+
+/// Unit poses/sequences and selection overlays still sample every presented frame.
+fn draw_map_actors(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
     draw_units(canvas, textures, state, view, input)?;
-    for instance in &copies {
-        super::actors::draw_city_selection(canvas, textures, state, instance)?;
+    for instance in view.copies() {
+        super::actors::draw_city_selection(canvas, textures, state, &instance)?;
     }
     Ok(())
 }

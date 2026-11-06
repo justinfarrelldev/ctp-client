@@ -8,6 +8,8 @@ use crate::gameplay::{GameplayError, runtime_error};
 pub(super) mod discovery;
 /// Source metrics plus bounded session-owned output-density faces.
 pub(super) mod density;
+/// Safe non-owning retained-layer font epoch keys.
+pub(super) mod retention;
 pub(super) use density::Font;
 /// Fileless installation-first/font-name path-boundary regressions.
 #[cfg(test)]
@@ -128,6 +130,13 @@ impl<'draw, 'ttf, 'rwops> From<Option<&'draw Font<'ttf, 'rwops>>>
     }
 }
 impl<'draw, 'ttf, 'rwops> RenderFonts<'draw, 'ttf, 'rwops> {
+    /// Immutable resource epochs invalidate composed text after replacement/mutation.
+    pub(super) fn retention_key(self)->Vec<retention::Stamp> {
+        let mut keys=Vec::new();
+        if let Some(font)=self.body {keys.push(font.retention_stamp());}
+        if let Some(fonts)=self.management {keys.extend(fonts.faces.values().map(Font::retention_stamp));}
+        keys
+    }
     /// Identities of live immutable roots held by the typed raster-frame scope.
     pub(super) fn raster_font_keys(self) -> Vec<usize> {
         let mut keys = Vec::new();

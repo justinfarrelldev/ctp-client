@@ -18,8 +18,8 @@ use super::model::{GameState, GameplayPopup, MapPoint, PopupKind, UnitId};
 use super::ui_model::{InGameAction, InGameUiModel};
 use super::{GameplayError, GameplayOutcome, SinglePlayerLaunchConfig, runtime_error};
 
-/// Runtime frame delay.
-const FRAME_DELAY: Duration = Duration::from_millis(16);
+/// Uncapped presentation budget; simulation/network/animation keep wall-clock time.
+const FRAME_DELAY: Duration = Duration::ZERO;
 /// Default SDL window width.
 pub(super) const DEFAULT_WINDOW_WIDTH: u32 = 800;
 /// Default SDL window height.
@@ -219,11 +219,18 @@ pub(crate) fn run_sdl_game_on_existing_window(
 
 /// Uniformly scales the reference game frame with minimal aspect-ratio borders.
 fn configure_gameplay_canvas(canvas: &mut Canvas<Window>) -> Result<(), GameplayError> {
-    canvas.set_viewport(None);
-    canvas
-        .set_logical_size(0_u32, 0_u32)
-        .map_err(|error| runtime_error(error.to_string()))?;
-    canvas.set_scale(1.0_f32, 1.0_f32).map_err(runtime_error)
+    let output=canvas.output_size().map_err(runtime_error)?;
+    configure_gameplay_canvas_extent(canvas,output)
+}
+
+/// Idempotent native configuration avoids redundant drawable queries/viewport queues.
+fn configure_gameplay_canvas_extent(canvas:&mut Canvas<Window>,output:(u32,u32))->Result<(),GameplayError> {
+    if canvas.logical_size()!=(0_u32,0_u32) {canvas.set_logical_size(0_u32,0_u32).map_err(|error|runtime_error(error.to_string()))?;}
+    let scale=canvas.scale();
+    if (scale.0.to_bits(),scale.1.to_bits())!=(1.0_f32.to_bits(),1.0_f32.to_bits()) {canvas.set_scale(1.0_f32,1.0_f32).map_err(runtime_error)?;}
+    let full=sdl2::rect::Rect::new(0_i32,0_i32,output.0,output.1);
+    if canvas.viewport()!=full {canvas.set_viewport(full);}
+    Ok(())
 }
 
 /// Reconciles pointer ownership/cancellation before any modal event consumer.

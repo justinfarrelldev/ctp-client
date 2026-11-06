@@ -32,20 +32,28 @@ pub(super) fn needs_filter(scale:(f32,f32),percent:u16,density:f32)->bool {
     (scale.0*f32::from(percent)).to_bits()!=native || (scale.1*f32::from(percent)).to_bits()!=native
 }
 
+/// Retained entry point; unchanged native pixels bypass the painter.
+pub(super) fn draw_cached<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,warm:bool,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {draw_impl(canvas,textures,warm,true,paint)}
+
 /// Paints one overlay and restores renderer state even on a failed paint.
 pub(super) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
-    if display::scale().percent()==100_u16 {return paint(canvas,textures);}
+    draw_impl(canvas,textures,false,false,paint)
+}
+
+/// Retains the original target/composite transform; only skip its unchanged paint.
+fn draw_impl<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,warm:bool,force_target:bool,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
+    if !force_target && display::scale().percent()==100_u16 {return paint(canvas,textures);}
     let extent=display::size();
     let previous=canvas.scale();let viewport=canvas.viewport();let clip=canvas.clip_rect();
     let (raster_extent,density)=raster_extent(extent,previous,display::scale().percent())?;
     let mut layer=textures.take_ui_layer(raster_extent)?;
     let mut result=Ok(());
-    let switched=canvas.with_texture_canvas(&mut layer,|target| {
+    let switched=if warm {Ok(())} else {canvas.with_texture_canvas(&mut layer,|target| {
         target.set_viewport(None);target.set_clip_rect(None);
         result=target.set_scale(density,density).map_err(runtime_error).and_then(|()| {
             target.set_draw_color(Color::RGBA(0_u8,0_u8,0_u8,0_u8));target.clear();paint(target,textures)
         });
-    }).map_err(|error|runtime_error(error.to_string()));
+    }).map_err(|error|runtime_error(error.to_string()))};
     let restored=canvas.set_scale(previous.0,previous.1).map_err(runtime_error);
     canvas.set_viewport(viewport);canvas.set_clip_rect(clip);
     let (width,height)=display::pixel_point(i32::try_from(extent.0).unwrap_or(i32::MAX),i32::try_from(extent.1).unwrap_or(i32::MAX));

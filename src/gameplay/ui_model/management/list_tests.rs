@@ -91,7 +91,7 @@ fn malformed_borders_and_empty_panes_do_not_create_clickable_phantom_rows() {
     );
     for height in [0_i32, 1_i32, 19_i32] {
         let (mut ui, state) = fixture();
-        ui.layouts
+        alloc::sync::Arc::make_mut(&mut ui.layouts)
             .get_mut(&ManagerKind::Library)
             .expect("library")
             .children
@@ -113,7 +113,7 @@ fn malformed_borders_and_empty_panes_do_not_create_clickable_phantom_rows() {
 #[test]
 fn scroll_capacity_uses_content_not_expanded_border_and_clips_partial_last_rows() {
     let (mut ui, state) = fixture();
-    let root = ui.layouts.get_mut(&ManagerKind::Library).expect("library");
+    let root = alloc::sync::Arc::make_mut(&mut ui.layouts).get_mut(&ManagerKind::Library).expect("library");
     root.children
         .iter_mut()
         .find(|node| node.name == "IndexSheet")

@@ -6,7 +6,7 @@
 //! window points remain layout coordinates, never the backing pixel resolution.
 
 use super::{
-    Camera, MovementInputState, configure_gameplay_canvas, render, textures::GameplayTextures,
+    Camera, MovementInputState, configure_gameplay_canvas,configure_gameplay_canvas_extent, render, textures::GameplayTextures,
 };
 use crate::gameplay::model::GameState;
 use crate::gameplay::ui_model::InGameUiModel;
@@ -21,6 +21,12 @@ fn target_extent(canvas:&Canvas<Window>)->Result<(u32,u32),GameplayError> {
     let logical=crate::gameplay::display::map_size();
     Ok((output.0.max(logical.0),output.1.max(logical.1)))
 }
+/// Whether native window pixels already match the complete logical map exactly.
+fn direct_output(output:(u32,u32),logical:(u32,u32))->bool {output==logical && output.0>0_u32 && output.1>0_u32}
+
+#[cfg(test)]
+mod tests;
+
 /// Creates a real drawable-pixel target, not a magnified window-point raster.
 pub(super) fn new_target<'texture>(creator:&'texture TextureCreator<WindowContext>,canvas:&Canvas<Window>) -> Result<Texture<'texture>,GameplayError> {
     let extent=target_extent(canvas)?;
@@ -50,6 +56,17 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     font: impl Into<super::fonts::RenderFonts<'draw, 'ttf, 'rwops>>,
 ) -> Result<(), GameplayError> {
     let font = font.into();
+    /* Released TiledMap/aui_UI paint the screen surface directly. At exact1:1
+     * native output, a second full-size FBO/final blit contributes no pixels or
+     * filtering: avoid it rather than lowering resolution. Keep the existing
+     * native-density target for DPI/fractional/minimum-size cases; do not change
+     * source LDL geometry, source fonts, UI scale, clip or input coordinates.
+     */
+    let output=canvas.output_size().map_err(runtime_error)?;
+    if direct_output(output,crate::gameplay::display::map_size()) {
+        configure_gameplay_canvas_extent(canvas,output)?;
+        return render::draw_frame(canvas,textures,state,ui,camera,input,font);
+    }
     let mut result = Ok(());
     let logical=crate::gameplay::display::map_size();
     let raster=frame.query();

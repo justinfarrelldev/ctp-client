@@ -1,6 +1,7 @@
 //! Fileless Great Library browsing, filtering and measured hyperlink layout.
 
 use alloc::collections::VecDeque;
+use alloc::sync::Arc;
 
 use crate::gameplay::assets::library::LibraryCatalog;
 
@@ -120,7 +121,7 @@ impl LibraryCategory {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LibraryBrowser {
     /// Read-only installed article index.
-    pub catalog: LibraryCatalog,
+    pub catalog: Arc<LibraryCatalog>,
     /// Exact currently displayed article ID.
     pub current: Option<String>,
     /// Active category rail entry.
@@ -144,7 +145,7 @@ impl LibraryBrowser {
     #[must_use]
     pub fn new(catalog: LibraryCatalog) -> Self {
         Self {
-            catalog,
+            catalog:Arc::new(catalog),
             ..Self::default()
         }
     }

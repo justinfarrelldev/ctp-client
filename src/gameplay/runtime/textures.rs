@@ -77,6 +77,8 @@ pub(super) struct UnitTexture<'texture> {
 mod radar;
 /// Exact source-ground black diamond, independent of hidden geography and revisions.
 mod hidden_ground;
+/// Exact retained native ground and UI scene dependencies.
+pub(super) mod retained;
 
 /// Loaded original textures. Composed diamonds are cached by variant and edges,
 /// not by map coordinate, and remain valid across authoritative projection updates.
@@ -97,6 +99,8 @@ pub(super) struct GameplayTextures<'texture> {
     radar:radar::TerrainCache<'texture>,
     /// One immutable black/transparent ground mask on this renderer, never a terrain hat.
     hidden_ground:Option<((u32,u32),Texture<'texture>)>,
+    /// Renderer/session-local composed layers; never persisted or shared across creators.
+    retained:retained::Layers<'texture>,
     /// Source map icons, including brackets, flags and numbered heralds.
     icons: BTreeMap<u16, RgbaImage>,
     /// Uploaded map icons keyed by index and replacement color.
@@ -155,6 +159,7 @@ impl<'texture> GameplayTextures<'texture> {
             ui_layer:None,
             radar:radar::TerrainCache::default(),
             hidden_ground:None,
+            retained:retained::Layers::default(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
             units: units::UnitTextures::default(),
@@ -203,6 +208,7 @@ impl<'texture> GameplayTextures<'texture> {
             ui_layer:None,
             radar:radar::TerrainCache::default(),
             hidden_ground:None,
+            retained:retained::Layers::default(),
             city_catalog: match crate::gameplay::assets::cities::CityArtCatalog::load(root) {
                 Ok(catalog) => catalog,
                 Err(error) if strict => return Err(error),

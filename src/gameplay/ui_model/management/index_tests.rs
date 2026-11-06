@@ -22,7 +22,7 @@ fn fixture() -> (ManagementUi, GameState) {
     ui.library.catalog = LibraryCatalog::parse(
         "[ADVANCE_ALPHA_GAMEPLAY]\nalpha\n[END]\n[ADVANCE_BETA_GAMEPLAY]\nbeta\n[END]",
     )
-    .expect("synthetic catalog");
+    .expect("synthetic catalog").into();
     ui.open(ManagerKind::Library, &state, None);
     ui.library
         .set_category(crate::gameplay::ui_model::library::LibraryCategory::Advances);

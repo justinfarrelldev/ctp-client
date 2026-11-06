@@ -6,6 +6,7 @@
 //! memory for tests; loading never extracts or writes game assets.
 
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use std::path::{Path, PathBuf};
 
 /// Native AUI image extents absent from explicit LDL fields.
@@ -13,6 +14,9 @@ mod geometry;
 /// Canonical string-import ordering and bounded fileless reader regressions.
 #[cfg(test)]
 mod string_tests;
+/// Fileless immutable resource ownership and copy-on-write regressions.
+#[cfg(test)]
+mod sharing_tests;
 /// Original ordered localization imports, including addon and tooltip databases.
 mod strings;
 /// Exact original civilization plural substitutions for SLIC-style text.
@@ -93,13 +97,19 @@ impl LayoutNode {
     }
 }
 
+/* Immutable installed definitions are shared by cloned UI/cache keys, not
+ * copied and deeply rescanned each frame. Arc equality stays content-based
+ * for independently parsed books and is constant-time for shared owners.
+ * Construction uses copy-on-write; no global cache, raw identity or changed
+ * LDL inheritance/localization/art/source geometry is introduced.
+ */
 /// Installation-wide template dictionary and original localized labels.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LayoutBook {
     /// Top-level templates and dialog instances.
-    nodes: BTreeMap<String, LayoutNode>,
+    nodes: Arc<BTreeMap<String, LayoutNode>>,
     /// Installed string database; no localized strings are embedded as artwork.
-    labels: BTreeMap<String, String>,
+    labels: Arc<BTreeMap<String, String>>,
     /// Present only for installed-data resolution; in-memory parsing performs no I/O.
     root: Option<PathBuf>,
 }
@@ -121,7 +131,7 @@ impl LayoutBook {
                     "template" => index = index.saturating_add(1),
                     _ => {
                         let node = parse_node(&tokens, &mut index, 0)?;
-                        book.nodes.insert(node.name.clone(), node);
+                        Arc::make_mut(&mut book.nodes).insert(node.name.clone(), node);
                     }
                 }
             }
@@ -186,10 +196,10 @@ impl LayoutBook {
         for (path, source) in paths.iter().zip(&sources) {
             let parsed = Self::parse(&[source])
                 .map_err(|error| asset_error(format!("{}: {error}", path.display())))?;
-            book.nodes.extend(parsed.nodes);
+            Arc::make_mut(&mut book.nodes).extend(Arc::unwrap_or_clone(parsed.nodes));
         }
-        book.labels = strings::load(root)?;
-        civilizations::load(root, &mut book.labels)?;
+        book.labels = Arc::new(strings::load(root)?);
+        civilizations::load(root, Arc::make_mut(&mut book.labels))?;
         book.root = Some(root.to_path_buf());
         Ok(book)
     }

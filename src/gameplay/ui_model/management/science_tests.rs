@@ -195,8 +195,7 @@ fn discovery_selection_changes_only_source_description_and_links_not_current_res
             "Selected description <L:DATABASE_UNITS,UNIT_SETTLER>Settler<e>",
         ),
     ] {
-        ui.library
-            .catalog
+        alloc::sync::Arc::make_mut(&mut ui.library.catalog)
             .articles
             .get_mut(id)
             .expect("installed article")

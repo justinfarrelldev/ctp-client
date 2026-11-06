@@ -5,6 +5,14 @@ use crate::gameplay::runtime::test_support::with_canvas;
 use crate::{config::ctp2_options::{Ctp2GraphicsOptions,Ctp2Toggle},gameplay::{SinglePlayerLaunchConfig,server::ServerConfig}};
 use std::path::PathBuf;
 
+#[test]
+fn gameplay_presentation_is_not_capped_below_requested_120_fps() {
+    for elapsed in [core::time::Duration::ZERO,core::time::Duration::from_millis(5),core::time::Duration::from_millis(16)] {
+        let mut requested=None;super::pace_frame(elapsed,|duration|requested=Some(duration));
+        assert_eq!(requested,None,"requested120+FPS must not encounter a16ms or zero-duration sleep");
+    }
+}
+
 /// Fake elapsed times and an injected wait verify the actual loop's pacing seam.
 #[test]
 fn frame_pacing_charges_render_and_present_time_to_the_budget() {
@@ -20,7 +28,7 @@ fn frame_pacing_charges_render_and_present_time_to_the_budget() {
         (Duration::MAX, None),
     ] {
         let mut requested_wait = None;
-        super::pace_frame(elapsed, |duration| requested_wait = Some(duration));
+        super::pace_with_budget(Duration::from_millis(16),elapsed, |duration| requested_wait = Some(duration));
         assert_eq!(requested_wait, expected, "elapsed {elapsed:?} must consume the frame budget, not add another full delay");
     }
 }

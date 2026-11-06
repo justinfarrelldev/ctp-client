@@ -162,9 +162,7 @@ fn keyboard_focus_has_the_same_description_without_losing_pointer_or_game_state(
 fn missing_internal_caption_keys_and_covered_managers_are_not_displayed() {
     let (mut ui, mut state) = fixture(ManagerKind::Unit);
     ui.status_text = "Authoritative result".to_owned();
-    let root = ui
-        .management
-        .layouts
+    let root = alloc::sync::Arc::make_mut(&mut ui.management.layouts)
         .get_mut(&ManagerKind::Unit)
         .expect("cached root");
     root.children

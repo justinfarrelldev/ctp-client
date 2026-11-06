@@ -355,9 +355,9 @@ fn build_lifecycle_description_role_prevents_content_id_matching_opaque_queue_en
 /// Synthetic in-memory summary lengths, no copyrighted content or file writes.
 fn description_documents(ui: &mut ManagementUi) {
     for (id,lines) in [("UNIT_SETTLER",40_usize),("UNIT_HOPLITE",1_usize)] {
-        if let Some(art)=ui.library.catalog.art.get_mut(id) { art.summary=None; }
+        if let Some(art)=alloc::sync::Arc::make_mut(&mut ui.library.catalog).art.get_mut(id) { art.summary=None; }
         let text=core::iter::repeat_n("Synthetic summary line.\n",lines).collect::<String>();
-        ui.library.catalog.articles.entry(id.to_owned()).or_default().sections.insert(crate::gameplay::assets::library::LibrarySection::Summary,crate::gameplay::assets::library::LibraryDocument::parse(&text));
+        alloc::sync::Arc::make_mut(&mut ui.library.catalog).articles.entry(id.to_owned()).or_default().sections.insert(crate::gameplay::assets::library::LibrarySection::Summary,crate::gameplay::assets::library::LibraryDocument::parse(&text));
     }
 }
 

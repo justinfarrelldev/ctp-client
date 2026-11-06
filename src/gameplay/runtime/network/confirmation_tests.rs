@@ -377,9 +377,9 @@ fn build_double_click_interrupted_by_receipt_row_shift_city_focus_or_keyboard_ne
 fn build_lifecycle_native_library_receipt_return_and_category_switch_preserve_exact_description_and_clamp_source_scroll() {
     let mut harness=buildable_fixture();
     for (id,lines) in [("UNIT_SETTLER",40_usize),("UNIT_HOPLITE",40_usize)] {
-        if let Some(art)=harness.ui.management.library.catalog.art.get_mut(id) {art.summary=None;}
+        if let Some(art)=alloc::sync::Arc::make_mut(&mut harness.ui.management.library.catalog).art.get_mut(id) {art.summary=None;}
         let text=core::iter::repeat_n("Synthetic summary line.\n",lines).collect::<String>();
-        harness.ui.management.library.catalog.articles.entry(id.to_owned()).or_default().sections.insert(crate::gameplay::assets::library::LibrarySection::Summary,crate::gameplay::assets::library::LibraryDocument::parse(&text));
+        alloc::sync::Arc::make_mut(&mut harness.ui.management.library.catalog).articles.entry(id.to_owned()).or_default().sections.insert(crate::gameplay::assets::library::LibrarySection::Summary,crate::gameplay::assets::library::LibraryDocument::parse(&text));
     }
     let queue=harness.ui.management.activate_id("QueueGroup.QueueList/c2:head",&harness.state).expect("exact source queue row");
     assert!(harness.ui.management.apply_local(queue),"independent queue");

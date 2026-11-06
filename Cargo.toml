@@ -43,3 +43,10 @@ path = "src/lib.rs"
 
 [dev-dependencies]
 byteorder = "1.5"
+
+# Native hot paths must not spend tens of milliseconds in unoptimized exact
+# model/layout comparisons. Optimize our package in the normal developer binary
+# while retaining debug symbols/checks; do not rebuild every GTK/SDL dependency
+# with a new profile or alter release correctness/renderer resolution.
+[profile.dev.package.ctp-client]
+opt-level = 2

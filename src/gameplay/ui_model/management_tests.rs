@@ -294,9 +294,7 @@ fn library_historical_tab_changes_content_not_game_state_and_missing_panels_are_
         tree.intent.is_none() && tree.unavailable.is_some(),
         "unimplemented chart is not a fake-enabled blank panel"
     );
-    management
-        .library
-        .catalog
+    alloc::sync::Arc::make_mut(&mut management.library.catalog)
         .articles
         .get_mut("ADVANCE_BALLISTICS")
         .expect("topic")
@@ -323,9 +321,7 @@ fn article_and_index_scroll_limits_allow_immediate_recovery_from_extreme_input()
         .map(|line| format!("line-{line}"))
         .collect::<Vec<_>>()
         .join("\n");
-    management
-        .library
-        .catalog
+    alloc::sync::Arc::make_mut(&mut management.library.catalog)
         .articles
         .get_mut("ADVANCE_BALLISTICS")
         .expect("topic")
@@ -418,9 +414,7 @@ fn library_variables_use_current_projected_rules_and_never_execute_source_expres
     state.viewer.as_mut().expect("viewer").interface.rules =
         Some(json!({"advances":[{"id":"ADVANCE_BALLISTICS","cost":731_i32}]}));
     let mut management = ui();
-    management
-        .library
-        .catalog
+    alloc::sync::Arc::make_mut(&mut management.library.catalog)
         .articles
         .get_mut("ADVANCE_BALLISTICS")
         .expect("installed topic")
