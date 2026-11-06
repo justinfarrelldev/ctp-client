@@ -1,4 +1,4 @@
-//! Full-interior world radar projection and camera-only pointer capture.
+//! Full-control camera-aligned world radar and camera-only pointer capture.
 use super::{Camera, MovementInputState, cursor, layout};
 use crate::gameplay::model::{GameState, MapPoint};
 use crate::gameplay::ui_model::InGameUiModel;
@@ -9,7 +9,7 @@ use sdl2::rect::Rect;
 /// Retail-style rectangular map-view bounds and supported seam splitting.
 pub(super) mod viewport;
 
-/// One complete public domain occupying the entire unchanged radar interior.
+/// One complete public domain spanning the unchanged radar control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Projection {
     /// Full map interior, excluding frame artwork and toolbar only.
@@ -29,12 +29,19 @@ impl Projection {
          * world dimensions; RenderMap/RenderTile and MouseLGrabInside share it.
          * ui/interface/radarwindow.cpp::radarwindow_Initialize resizes the
          * english/uidata/layouts/controlpanel.ldl::RadarWindow.RadarMap interior.
-         * User explicitly requires that whole interior, not the former 47:24
-         * aspect-fitted diamond. Keep the current 174x174 interior/art/scaling.
-         * Retail MapToPixel shears staggered native coordinates. The server's
-         * cells are Cartesian: use canonical X/Y chart axes instead, with the
-         * actual isometric camera footprint projected into that chart. This
-         * changes the radar chart, NOT main-map orientation or hidden knowledge.
+         * Keep the current 174x174 interior/art/scaling: independent full-width
+         * and full-height metrics, NOT the former 47:24 aspect-fitted small plot.
+         * Latest user request requires down/right pan to move the viewport only
+         * down/right. Retail MapToPixel shears native staggered coordinates;
+         * server cells are Cartesian, so share Camera's x-y / x+y axes instead.
+         * This supersedes the earlier upright canonical-X/Y chart, not the
+         * authoritative grid, main-map orientation or hidden knowledge. Both
+         * rotated axes span width+height including half-cell edges. Terrain,
+         * markers, camera bounds and inverse navigation MUST all share it;
+         * moving only the white outline would misrepresent its actual location.
+         * Invalid corners outside the canonical parallelogram stay black/miss,
+         * never nearest-hidden-cell snapping or invented fill. This is an
+         * explicit server-coordinate adaptation, not full retail angular parity.
          */
         let (minimum, width, height) = if let Some(world) = state
             .viewer
@@ -66,21 +73,22 @@ impl Projection {
     /// Exact logical chart extent used by the retained terrain raster.
     pub(super) const fn plot(self)->Rect {self.plot}
 
-    /// Inverts every interior pixel center; only toolbar/frame/outside misses.
+    /// Inverts pixel centers; canonical voids, toolbar/frame/outside all miss.
     pub(super) fn tile_at(self, x: i32, y: i32) -> Option<MapPoint> {
         if !self.plot.contains_point((x, y)) {
             return None;
         }
-        let column = i64::from(x.checked_sub(self.plot.x())?)
-            .checked_mul(2_i64)?
-            .checked_add(1_i64)?
-            .checked_mul(i64::from(self.width))?
-            .checked_div(i64::from(self.plot.width()).checked_mul(2_i64)?)?;
-        let row = i64::from(y.checked_sub(self.plot.y())?)
-            .checked_mul(2_i64)?
-            .checked_add(1_i64)?
-            .checked_mul(i64::from(self.height))?
-            .checked_div(i64::from(self.plot.height()).checked_mul(2_i64)?)?;
+        let extent = i64::from(self.width).checked_add(i64::from(self.height))?;
+        let area = i64::from(self.plot.width()).checked_mul(i64::from(self.plot.height()))?;
+        let horizontal = i64::from(x.checked_sub(self.plot.x())?).checked_mul(2_i64)?.checked_add(1_i64)?
+            .checked_mul(extent)?.checked_mul(i64::from(self.plot.height()))?;
+        let vertical = i64::from(y.checked_sub(self.plot.y())?).checked_mul(2_i64)?.checked_add(1_i64)?
+            .checked_mul(extent)?.checked_mul(i64::from(self.plot.width()))?;
+        let origin = i64::from(self.height).checked_mul(area)?.checked_mul(2_i64)?;
+        let denominator = area.checked_mul(4_i64)?;
+        let column = horizontal.checked_add(vertical)?.checked_sub(origin)?.div_euclid(denominator);
+        let row = vertical.checked_sub(horizontal)?.checked_add(origin)?.div_euclid(denominator);
+        if column < 0_i64 || row < 0_i64 || column >= i64::from(self.width) || row >= i64::from(self.height) { return None; }
         Some(MapPoint::new(
             self.minimum.x.checked_add(u16::try_from(column).ok()?)?,
             self.minimum.y.checked_add(u16::try_from(row).ok()?)?,
@@ -88,32 +96,14 @@ impl Projection {
     }
     /// Projects a canonical cell center using the same full-interior mapping.
     pub(super) fn pixel(self, point: MapPoint) -> (i32, i32) {
-        let axis = |coordinate: u16, minimum: u16, extent: u16, pixels: u32, origin: i32| {
-            let numerator = i64::from(coordinate)
-                .saturating_sub(i64::from(minimum))
-                .saturating_mul(2_i64)
-                .saturating_add(1_i64)
-                .saturating_mul(i64::from(pixels));
-            origin.saturating_add(
-                i32::try_from(numerator.div_euclid(i64::from(extent).saturating_mul(2_i64)))
-                    .unwrap_or(0_i32),
-            )
-        };
+        let column = i64::from(point.x).saturating_sub(i64::from(self.minimum.x));
+        let row = i64::from(point.y).saturating_sub(i64::from(self.minimum.y));
+        let extent = i64::from(self.width).saturating_add(i64::from(self.height));
+        let horizontal = column.saturating_sub(row).saturating_add(i64::from(self.height));
+        let vertical = column.saturating_add(row).saturating_add(1_i64);
         (
-            axis(
-                point.x,
-                self.minimum.x,
-                self.width,
-                self.plot.width(),
-                self.plot.x(),
-            ),
-            axis(
-                point.y,
-                self.minimum.y,
-                self.height,
-                self.plot.height(),
-                self.plot.y(),
-            ),
+            self.plot.x().saturating_add(i32::try_from(horizontal.saturating_mul(i64::from(self.plot.width())).div_euclid(extent)).unwrap_or(0_i32)),
+            self.plot.y().saturating_add(i32::try_from(vertical.saturating_mul(i64::from(self.plot.height())).div_euclid(extent)).unwrap_or(0_i32)),
         )
     }
     /// Periodic rectangular map-view bounds clipped to this canonical chart.
@@ -166,8 +156,9 @@ pub(super) fn consume(
      * sets TiledMap's view rect and Refresh/InvalidateMap, not a unit order.
      * controlpanel.ldl::RadarWindow.RadarMap owns only the map interior, not the
      * uprb frame/TopBorder buttons. Continuous left drag is the user's explicit
-     * extension. Every interior pixel now belongs to the complete public chart;
-     * release outside, focus loss and modal ownership still cancel capture.
+     * extension. Only valid canonical terrain cells acquire drag ownership;
+     * canonical voids cannot snap to a hidden cell. Release outside, focus loss
+     * and modal ownership still cancel capture; no game orders are emitted.
      */
     if cursor::pointer_blocked(state, ui) || !state.filters.radar {
         return false;

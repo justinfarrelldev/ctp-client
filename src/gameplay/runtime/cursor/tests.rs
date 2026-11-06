@@ -300,21 +300,21 @@ fn scroll_is_clock_driven_delayed_and_resets_outside_window() {
     let mut camera = Camera::for_test_identity();
     let start = camera;
     let edge = Some((799_i32, 200_i32));
-    scroll.update(&mut camera, edge, false, 0);
-    scroll.update(&mut camera, edge, false, 299);
+    scroll.update(&mut camera, edge, None, false, true, 0);
+    scroll.update(&mut camera, edge, None, false, true, 299);
     assert_eq!(camera, start, "original default ScrollDelay=3 waits 300ms");
-    scroll.update(&mut camera, edge, false, 300);
+    scroll.update(&mut camera, edge, None, false, true, 300);
     assert_ne!(
         camera, start,
         "stationary edge pointer must scroll without new mouse events"
     );
     let first = camera;
-    scroll.update(&mut camera, edge, false, 300);
+    scroll.update(&mut camera, edge, None, false, true, 300);
     assert_eq!(camera, first, "duplicate timestamp cannot advance camera");
-    scroll.update(&mut camera, None, false, 320);
-    scroll.update(&mut camera, edge, false, 400);
+    scroll.update(&mut camera, None, None, false, true, 320);
+    scroll.update(&mut camera, edge, None, false, true, 400);
     assert_eq!(camera, first, "returning starts a fresh delay");
-    scroll.update(&mut camera, edge, true, 900);
+    scroll.update(&mut camera, edge, None, true, true, 900);
     assert_eq!(camera, first, "modal blocks scrolling");
 }
 
@@ -326,10 +326,10 @@ fn scroll_retains_fractional_ticks_at_different_frame_rates() {
     let mut slow_camera = fast_camera;
     let edge = Some((799_i32, 200_i32));
     for now in (0_u64..=600_u64).step_by(8) {
-        fast.update(&mut fast_camera, edge, false, now);
+        fast.update(&mut fast_camera, edge, None, false, true, now);
     }
     for now in (0_u64..=600_u64).step_by(20) {
-        slow.update(&mut slow_camera, edge, false, now);
+        slow.update(&mut slow_camera, edge, None, false, true, now);
     }
     assert_eq!(
         fast_camera, slow_camera,

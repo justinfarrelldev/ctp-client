@@ -23,7 +23,7 @@ fn menu_owned_ttf_gameplay_handoff_renders_native_fonts_and_preserves_returning_
                 graphics:Ctp2GraphicsOptions {ui_scale:UiScale::from_percent(percent).ok_or("UI scale")?,..Ctp2GraphicsOptions::default()},
             };
             let mut mode=config.graphics.display_mode;let mut scale=config.graphics.ui_scale;
-            let outcome=super::run_sdl_game_on_canvas(&config,canvas,&mut events,Some(1_u32),None,&mut mode,&mut scale,Some(&context)).map_err(|error|error.to_string())?;
+            let outcome=super::run_sdl_game_on_canvas(&config,canvas,&mut events,Some(1_u32),None,&mut mode,&mut scale,&mut false,Some(&context)).map_err(|error|error.to_string())?;
             if outcome!=GameplayOutcome::Closed {return Err("bounded game frame did not return to its owner".to_owned());}
             let actual=canvas.read_pixels(Some(crop),PixelFormatEnum::RGBA32)?;
             let _scope=crate::gameplay::display::Scope::new((1920_u32,1080_u32));
@@ -50,13 +50,13 @@ fn missing_shared_font_owner_is_reported_instead_of_silent_bitmap_success() {
         let config=SinglePlayerLaunchConfig {installation_root:Path::new("absent-preview-assets").to_path_buf(),setup:crate::gameplay::setup::GameSetup::default(),seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions::default()};
         let sdl=canvas.window().subsystem().sdl();let mut events=sdl.event_pump()?;
         let mut mode=config.graphics.display_mode;let mut scale=config.graphics.ui_scale;
-        let outcome=super::run_sdl_game_on_canvas(&config,canvas,&mut events,Some(1_u32),None,&mut mode,&mut scale,None);
+        let outcome=super::run_sdl_game_on_canvas(&config,canvas,&mut events,Some(1_u32),None,&mut mode,&mut scale,&mut false,None);
         if !matches!(outcome,Err(GameplayError::Runtime {..})) {return Err("duplicate SDL_ttf initialization silently selected bitmap gameplay".to_owned());}
         if !sdl2::ttf::has_been_initialized() {return Err("failed initialization dropped the other owner's TTF lifetime".to_owned());}
         drop(context);
         if sdl2::ttf::has_been_initialized() {return Err("failed game leaked its own TTF initialization".to_owned());}
         for _ in 0_u8..2_u8 {
-            super::run_sdl_game_on_canvas(&config,canvas,&mut events,Some(1_u32),None,&mut mode,&mut scale,None).map_err(|error|error.to_string())?;
+            super::run_sdl_game_on_canvas(&config,canvas,&mut events,Some(1_u32),None,&mut mode,&mut scale,&mut false,None).map_err(|error|error.to_string())?;
             if sdl2::ttf::has_been_initialized() {return Err("standalone gameplay failed to release its own TTF owner".to_owned());}
         }
         Ok(())

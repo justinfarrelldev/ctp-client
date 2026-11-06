@@ -92,6 +92,8 @@ pub(in crate::main_menu) struct ShellOptionsState {
     display_mode: crate::config::ctp2_options::Ctp2DisplayMode,
     /// Retain gameplay HUD scale without scaling or rearranging the main menu.
     ui_scale: crate::config::ctp2_options::ui_scale::UiScale,
+    /// Retain the in-game-only camera toggle without rearranging the main menu.
+    camera_acceleration: bool,
     /// Selected resolution label.
     resolution: String,
     /// Bit-packed boolean option state for music, graphics, and gameplay toggles.
@@ -119,6 +121,7 @@ impl Default for ShellOptionsState {
             resolution: "800 x 600".to_owned(),
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
+            camera_acceleration: false,
             enabled_option_flags: DEFAULT_OPTION_FLAGS,
             music_track: 1,
             resolution_scroll_offset: 0,
@@ -135,6 +138,7 @@ impl ShellOptionsState {
         let mut state = Self {
             display_mode: options.graphics.display_mode,
             ui_scale: options.graphics.ui_scale,
+            camera_acceleration: options.graphics.camera_acceleration,
             sfx_volume: options.sound.sound_volume.clamp(0_i32, 10_i32),
             voice_volume: options.sound.voice_volume.clamp(0_i32, 10_i32),
             music_volume: options.sound.music_volume.clamp(0_i32, 10_i32),
@@ -253,6 +257,7 @@ impl ShellOptionsState {
                 display_mode: self.display_mode,
                 ui_scale: self.ui_scale,
                 show_fps:self.bool_option(ShellOptionField::ShowFps),
+                camera_acceleration: self.camera_acceleration,
             },
             music: Ctp2MusicOptions {
                 selected_track: self.music_track,
@@ -509,6 +514,9 @@ impl ShellOptionsState {
 
     /// Receives a successful gameplay preference; main-menu geometry stays independent.
     pub(in crate::main_menu) const fn set_ui_scale(&mut self,scale:crate::config::ctp2_options::ui_scale::UiScale) { self.ui_scale=scale; }
+
+    /// Retains only the gameplay camera preference in the existing profile snapshot.
+    pub(in crate::main_menu) const fn set_camera_acceleration(&mut self, enabled: bool) { self.camera_acceleration = enabled; }
 
     /// Returns the selected live presentation mode.
     pub(in crate::main_menu) const fn display_mode(&self) -> crate::config::ctp2_options::Ctp2DisplayMode {

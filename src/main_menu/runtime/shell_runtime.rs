@@ -467,6 +467,15 @@ impl ShellRuntimeState {
         if self.gameplay_graphics().ui_scale!=scale {self.model.options_mut().set_ui_scale(scale);self.record_persisted_options();}
     }
 
+    /// Preserve only the camera choice returned by gameplay; queue the existing
+    /// profile store instead of modifying the launching setup/audio snapshot.
+    pub(super) fn update_camera_acceleration(&mut self, enabled: bool) {
+        if self.gameplay_graphics().camera_acceleration != enabled {
+            self.model.options_mut().set_camera_acceleration(enabled);
+            self.record_persisted_options();
+        }
+    }
+
     /// Live diagnostic visibility, shared by every landing/shell frame without cloning options.
     pub(super) const fn show_fps(&self)->bool {self.model.options().bool_option(ShellOptionField::ShowFps)}
 

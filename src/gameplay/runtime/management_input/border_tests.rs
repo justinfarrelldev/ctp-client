@@ -3,6 +3,32 @@ use super::super::{Camera,MovementInputState,handle_event};
 use crate::gameplay::{model::GameState,ui_model::management::ManagerKind};
 use super::tests::{key,ui};
 use sdl2::keyboard::Keycode;
+/// Native focused Space and source-widget mouse release share the same local
+/// camera toggle even while the authoritative command gate is Pending.
+#[test]
+fn camera_acceleration_native_keyboard_and_pointer_toggle_without_acknowledging_pending() {
+    let mut state=GameState::new(96_u16,80_u16,1_u8,1_u64);state.popups.clear();state.network=crate::gameplay::model::NetworkStatus::Pending;
+    let before=state.clone();let mut ui=ui();let mut camera=Camera::centered_on_selected(&state);let mut movement=MovementInputState::default();
+    ui.management.open(ManagerKind::Graphics,&state,None);
+    let intent=ui.management.activate("Accelerated Camera",&state).expect("accessible camera toggle");
+    assert!(intent.into_command().is_none(),"never creates a server order");
+    ui.management.focused=Some("CameraAccelerationButton".to_owned());
+    handle_event(&key(Keycode::SPACE),&mut state,&mut ui,&mut camera,&mut movement,None);
+    assert!(ui.management.camera_acceleration.enabled(),"actual focused native activation opts in");
+    let control=ui.management.widgets(&state).into_iter().find(|widget|widget.id=="CameraAccelerationButton").expect("same descriptor");
+    let x=control.rect.x.saturating_add(5_i32);let y=control.rect.y.saturating_add(5_i32);
+    for event in [
+        sdl2::event::Event::MouseButtonDown {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:sdl2::mouse::MouseButton::Left,clicks:1_u8,x,y},
+        sdl2::event::Event::MouseButtonUp {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:sdl2::mouse::MouseButton::Left,clicks:1_u8,x,y},
+    ] {handle_event(&event,&mut state,&mut ui,&mut camera,&mut movement,None);}
+    assert!(!ui.management.camera_acceleration.enabled(),"actual native mouse release opts back out");
+    assert_eq!(state,before,"world, units, turn, revision and Pending remain exact");
+    handle_event(&key(Keycode::ESCAPE),&mut state,&mut ui,&mut camera,&mut movement,None);
+    assert!(ui.management.view.is_none(),"native Close/ESC exits normally");
+    ui.management.open(ManagerKind::Graphics,&state,None);
+    assert!(!ui.management.camera_acceleration.enabled(),"reopening preserves selected normal speed");
+}
+
 #[test]
 fn display_mode_keyboard_activation_is_local_even_while_server_order_is_pending() {
     let mut state = GameState::new(8_u16, 8_u16, 2_u8, 1_u64);

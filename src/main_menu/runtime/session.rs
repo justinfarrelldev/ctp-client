@@ -8,7 +8,7 @@ use std::thread;
 use crate::gameplay::audio::options::AudioRuntime;
 
 /// Production and injected launches share the same actual menu loop/window owner.
-pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>,&mut crate::config::ctp2_options::Ctp2DisplayMode,&mut crate::config::ctp2_options::ui_scale::UiScale,Option<&sdl2::ttf::Sdl2TtfContext>)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
+pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_backend:Option<&mut SdlMenuMusicBackend>,gameplay_config:Option<&SinglePlayerLaunchConfig>,mut launch:impl FnMut(&SinglePlayerLaunchConfig,&mut Canvas<Window>,&mut EventPump,Option<&mut dyn AudioRuntime>,&mut crate::gameplay::runtime::preferences::WindowPreferences,Option<&sdl2::ttf::Sdl2TtfContext>)->Result<GameplayOutcome,GameplayError>)->Result<MainMenuAction,MainMenuError> {
     let sdl = sdl2::init().map_err(runtime_error)?;
     let video = sdl.video().map_err(runtime_error)?;
     let text_input = video.text_input();
@@ -58,8 +58,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
             if let Some(config)=gameplay_config {
                 log::info!("Launching single-player gameplay in the existing SDL menu window");
                 apply_shell_runtime_effects(&mut canvas,model,audio_backend.as_deref_mut(),&shell_state.take_effects())?;
-                let mut display_mode = shell_state.gameplay_graphics().display_mode;
-                let mut ui_scale=shell_state.gameplay_graphics().ui_scale;
+                let mut preferences=crate::gameplay::runtime::preferences::WindowPreferences::from_graphics(&shell_state.gameplay_graphics());
                 /* Released ui/aui_common/aui_ui.h::LoadBitmapFont and
                  * aui_textbase.cpp::TextReloadFont share the UI resource owner.
                  * Keep our MenuFontCache and SDL_ttf owner alive across launch,
@@ -67,7 +66,7 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                  * reinitializing SDL_ttf and silently choosing bitmap glyphs.
                  * No shell typography, layout, art or scaling changes here.
                  */
-                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}), &mut display_mode,&mut ui_scale,ttf_context.as_ref())) {
+                match shell_state.launch_config(config).and_then(|configured|launch(&configured,&mut canvas,&mut event_pump,audio_backend.as_deref_mut().map(|backend| -> &mut dyn AudioRuntime {backend}), &mut preferences,ttf_context.as_ref())) {
                     Ok(GameplayOutcome::Quit|GameplayOutcome::Closed)=>selected_action=Some(MainMenuAction::Quit),
                     Ok(GameplayOutcome::NewGame)=>selected_action=None,
                     Err(error)=>{
@@ -75,8 +74,9 @@ pub(super) fn run(model:&MainMenuModel,options:RuntimeLoopOptions,mut audio_back
                         information=Some(Information::new(&model.installation_root,&texture_creator,ttf_context.as_ref(),message).map_err(|render_error|runtime_error(render_error.to_string()))?);selected_action=None;
                     }
                 }
-                shell_state.update_display_mode(display_mode);
-                shell_state.update_ui_scale(ui_scale);
+                shell_state.update_display_mode(preferences.display_mode);
+                shell_state.update_ui_scale(preferences.ui_scale);
+                shell_state.update_camera_acceleration(preferences.camera_acceleration);
                 shell_state.update_show_fps(crate::display::fps::enabled());
                 textures.fps.try_borrow_mut().map_err(|error|runtime_error(error.to_string()))?.reset();
                 if let Some(backend)=audio_backend.as_deref() {shell_state.update_audio(&backend.options());}

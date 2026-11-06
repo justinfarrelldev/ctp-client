@@ -1,0 +1,153 @@
+//! Ordered SDL input ownership, shared by sound capture and camera cancellation.
+use super::{
+    Camera, GameState, GameplayOutcome, InGameUiModel, MovementInputState, RuntimeAuthority,
+    apply_ui_action, battle_input, camera_input, click_in_non_map_ui, combat, context_input,
+    cursor, handle_left_click, handle_left_release, handle_mouse_hover, handle_mouse_motion,
+    handle_right_click, management_input, message_input, operation_input, radar,
+};
+use core::cmp::Ordering;
+use sdl2::{event::Event, mouse::MouseButton};
+
+/// Cancellation runs before modal consumers, so swallowed key-up/focus events
+/// cannot leave a stale camera key, combat target or radar/unit drag behind.
+fn prepare_pointer_event(
+    event: &Event,
+    state: &GameState,
+    ui: &mut InGameUiModel,
+    movement: &mut MovementInputState,
+) {
+    combat::cancel_targeting(event, state, ui, movement);
+    radar::cancel_blocked(event, state, ui, movement);
+    cursor::track_pointer(event, ui, movement);
+    camera_input::prepare(event, state, ui, movement);
+}
+
+/// Preserve the original modal/navigation/command ownership order. The camera
+/// consumes only unowned arrows after editors/managers, never server controls.
+pub(super) fn dispatch_event(
+    event: &Event,
+    state: &mut GameState,
+    ui: &mut InGameUiModel,
+    camera: &mut Camera,
+    movement: &mut MovementInputState,
+    mut authority: Option<&mut RuntimeAuthority>,
+) -> Option<GameplayOutcome> {
+    prepare_pointer_event(event, state, ui, movement);
+    if battle_input::consume(event, ui) {
+        return None;
+    }
+    if operation_input::consume(event, state, ui, authority.as_deref_mut()) {
+        return None;
+    }
+    if message_input::consume(event, state, ui, camera) {
+        return None;
+    }
+    if management_input::consume(event, state, ui, movement, authority.as_deref_mut())
+        || radar::consume(event, state, ui, camera, movement)
+    {
+        return None;
+    }
+    if camera_input::consume(event, state, ui, movement) {
+        return None;
+    }
+    match event.clone() {
+        Event::Quit { .. } => Some(GameplayOutcome::Closed),
+        Event::KeyDown {
+            keycode: Some(key),
+            repeat: false,
+            ..
+        } if ui.context.is_some() || ui.map_info.is_some() => {
+            context_input::handle_key(key, state, ui, movement, authority);
+            None
+        }
+        Event::KeyDown { repeat: false, .. } if !state.popups.is_empty() => {
+            state.dismiss_popup();
+            None
+        }
+        Event::KeyDown {
+            keycode: Some(keycode),
+            keymod,
+            repeat: false,
+            ..
+        } => apply_ui_action(
+            InGameUiModel::action_for_key(keycode, keymod),
+            state,
+            ui,
+            camera,
+            movement,
+            authority,
+        ),
+        Event::MouseButtonDown {
+            mouse_btn: MouseButton::Left,
+            x,
+            y,
+            ..
+        } => handle_left_click(x, y, state, ui, camera, movement, authority),
+        Event::MouseButtonUp {
+            mouse_btn: MouseButton::Left,
+            x,
+            y,
+            ..
+        } => handle_left_release(x, y, state, ui, camera, movement, authority),
+        Event::MouseButtonDown {
+            mouse_btn: MouseButton::Right,
+            x,
+            y,
+            ..
+        } => handle_right_click(x, y, state, ui, camera, movement, authority),
+        Event::MouseMotion {
+            x, y, mousestate, ..
+        } => {
+            pointer_motion(x, y, mousestate.left(), state, ui, camera, movement);
+            None
+        }
+        Event::MouseWheel { y, .. } => {
+            if ui.context.is_some() || ui.map_info.is_some() {
+                return None;
+            }
+            match y.cmp(&0_i32) {
+                Ordering::Greater => camera.zoom_in(),
+                Ordering::Less => camera.zoom_out(),
+                Ordering::Equal => {}
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Shared hover/drag dispatch after exclusive dialogs have declined ownership.
+fn pointer_motion(
+    x: i32,
+    y: i32,
+    held: bool,
+    state: &GameState,
+    ui: &mut InGameUiModel,
+    camera: &Camera,
+    movement: &mut MovementInputState,
+) {
+    ui.hovered_tile = if click_in_non_map_ui(x, y) {
+        None
+    } else {
+        camera.screen_to_tile(x, y)
+    };
+    if ui.context.is_some() || ui.map_info.is_some() {
+        if let Some(menu) = ui.context.as_mut() {
+            menu.keyboard_focus = false;
+        }
+        movement.cancel_drag();
+        return;
+    }
+    if ui.open_menu.is_some() {
+        if let Some(category) = ui.menu_button_at(x, y) {
+            ui.open_menu = Some(category);
+        }
+        movement.cancel_drag();
+        return;
+    }
+    if held {
+        handle_mouse_motion(x, y, state, camera, movement);
+    } else {
+        handle_mouse_hover(x, y, state, camera, movement);
+    }
+}

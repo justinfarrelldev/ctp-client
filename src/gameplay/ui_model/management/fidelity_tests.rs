@@ -16,6 +16,32 @@ fn fixture(kind: ManagerKind) -> (ManagementUi, GameState) {
     (ui, state)
 }
 
+/// User-requested acceleration opt-in must use the same native and accessible
+/// descriptor and source switch artwork without moving any authoritative unit.
+#[test]
+fn camera_acceleration_checkbox_is_default_off_local_and_retained() {
+    let (mut ui,state)=fixture(ManagerKind::Graphics);
+    assert!(!ui.camera_acceleration.enabled(),"normal camera movement is the default");
+    for expected in [false,true] {
+        let widgets=ui.widgets(&state);
+        let control=widgets.iter().find(|widget|widget.id=="CameraAccelerationButton").expect("source-styled acceleration option");
+        assert_eq!(control.selected,expected,"selected art and actual camera policy agree");
+        assert_eq!(control.node.field("image0"),Some(if expected {"upbt11u1.tga"}else{"upbt11u0.tga"}),"original Graphics switch art");
+        let bounds=sdl2::rect::Rect::new(control.rect.x,control.rect.y,control.rect.width,control.rect.height);
+        for other in widgets.iter().filter(|widget|widget.intent.is_some()&&widget.id!="CameraAccelerationButton") {
+            assert!(!bounds.has_intersection(sdl2::rect::Rect::new(other.rect.x,other.rect.y,other.rect.width,other.rect.height)),"camera checkbox overlaps {}",other.id);
+        }
+        let intent=ui.activate("Accelerated Camera",&state).expect("accessible camera option");
+        assert_eq!(ui.intent_at(control.rect.x+5_i32,control.rect.y+5_i32,&state),Some(intent.clone()),"same native control");
+        assert!(ui.apply_local(intent),"camera policy is local, not a server request");
+    }
+    assert!(!ui.apply_local(ManagerIntent::Select("camera-acceleration".to_owned(),"invalid".to_owned())),"malformed values rejected");
+    ui.open(ManagerKind::Sound,&state,None);
+    assert!(!ui.apply_local(ManagerIntent::Select("camera-acceleration".to_owned(),"true".to_owned())),"wrong-manager activation rejected");
+    ui.open(ManagerKind::Graphics,&state,None);
+    assert!(!ui.camera_acceleration.enabled(),"last explicit choice survives manager navigation");
+}
+
 #[test]
 fn fps_gameplay_checkbox_shares_native_semantic_binding_and_survives_navigation() {
     let (mut ui,state)=fixture(ManagerKind::Graphics);
@@ -141,8 +167,8 @@ fn reference_graphics_keeps_source_controls_and_adds_ui_scale_without_fake_comma
     let root = widgets.first().expect("Graphics").rect;
     assert_eq!(
         (root.x, root.y, root.width, root.height),
-        (60_i32, 40_i32, 680_u32, 520_u32),
-        "source/reference rows plus explicit user display-mode, UI-scale and dedicated FPS row extensions"
+        (60_i32, 25_i32, 680_u32, 550_u32),
+        "source/reference rows plus explicit display-mode, UI-scale, FPS and camera option extensions"
     );
     for id in ["UnitSpeedSlider", "CityNameAlphaSlider", "UiScaleSlider"] {
         assert!(

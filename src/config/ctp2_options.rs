@@ -3,9 +3,13 @@
 use serde::{Deserialize, Serialize};
 /// Validated gameplay-only HUD scale, independent of landscape zoom.
 pub mod ui_scale;
+/// Fileless camera preference migration and exact profile round trips.
+#[cfg(test)]
+mod camera_tests;
 
 /// Boolean toggle persisted as a TOML boolean while avoiding large bool-heavy structs.
-#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+/// Defaults off; original option defaults remain explicitly selected by their owner.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
 #[serde(transparent)]
 #[non_exhaustive]
 pub struct Ctp2Toggle {
@@ -129,6 +133,16 @@ pub struct Ctp2GraphicsOptions {
     /// Optional native menu/gameplay FPS badge; absent older preferences mean off.
     #[serde(default)]
     pub show_fps: bool,
+    /* Released ctp2_source/ctp2_code/ctp/civ3_main.cpp::ui_CheckForScroll uses
+     * g_smoothScroll=false for ScrollMap, true for accelerated ScrollMapSmooth.
+     * The explicit persisted opt-in is NEW user-requested behavior, not a retail
+     * profile/LDL field; in-game Graphics reuses graphics.ldl::GRAPHICS_CHECKBOX
+     * via management/display_options.rs. Old profiles must choose the normal
+     * constant-speed branch, never silently retain the former unconditional ramp.
+     */
+    /// User-requested smooth camera ramp; missing legacy fields mean constant speed.
+    #[serde(default)]
+    pub camera_acceleration: bool,
 }
 
 impl Default for Ctp2GraphicsOptions {
@@ -147,6 +161,7 @@ impl Default for Ctp2GraphicsOptions {
             display_mode: Ctp2DisplayMode::default(),
             ui_scale: ui_scale::UiScale::default(),
             show_fps: false,
+            camera_acceleration: false,
         }
     }
 }

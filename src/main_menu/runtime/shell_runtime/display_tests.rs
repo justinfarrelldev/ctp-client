@@ -28,6 +28,21 @@ fn display_mode_native_menu_clicks_emit_immediate_effects_and_launch_choices() {
 }
 
 #[test]
+fn camera_acceleration_return_preserves_other_preferences_and_next_launch() {
+    let mut state=runtime();
+    let before=state.model.options().to_persisted();
+    state.update_camera_acceleration(true);
+    let saved=state.take_effects().persisted_options.expect("queued memory-only store");
+    let mut expected=before;expected.graphics.camera_acceleration=true;
+    assert_eq!(saved,expected,"only the requested camera choice changes");
+    assert!(state.gameplay_graphics().camera_acceleration,"next launch inherits camera preference");
+    let reloaded=SinglePlayerShellModel::with_persisted_options(&saved);
+    assert!(reloaded.options().to_persisted().graphics.camera_acceleration,"menu reconstruction must not reset the in-game-only option");
+    state.update_camera_acceleration(true);
+    assert!(state.take_effects().persisted_options.is_none(),"unchanged camera preference is not saved repeatedly");
+}
+
+#[test]
 fn ui_scale_gameplay_return_persists_only_overlay_preference_and_survives_launch_snapshot() {
     let mut state=runtime();
     let before=state.model.options().to_persisted();

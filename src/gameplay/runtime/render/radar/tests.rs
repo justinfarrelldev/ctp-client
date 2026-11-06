@@ -80,21 +80,24 @@ fn minimap_retail_indicator_has_white_rectangular_sides_not_a_diamond() {
 }
 
 #[test]
-fn minimap_full_interior_maps_public_corners_without_padding_on_small_earth() {
+fn minimap_full_control_projects_world_corners_and_rejects_canonical_voids() {
     let state = world(true, false);
     let projection =
         crate::gameplay::runtime::radar::Projection::new(&state).expect("public Earth map");
     for (pixel, point) in [
-        ((12_i32, 414_i32), (0_u16, 0_u16)),
-        ((185_i32, 414_i32), (39_u16, 0_u16)),
-        ((12_i32, 587_i32), (0_u16, 29_u16)),
-        ((185_i32, 587_i32), (39_u16, 29_u16)),
+        ((86_i32, 416_i32), (0_u16, 0_u16)),
+        ((183_i32, 513_i32), (39_u16, 0_u16)),
+        ((14_i32, 488_i32), (0_u16, 29_u16)),
+        ((111_i32, 585_i32), (39_u16, 29_u16)),
     ] {
         assert_eq!(
             projection.tile_at(pixel.0, pixel.1),
             Some(crate::gameplay::model::MapPoint::new(point.0, point.1)),
-            "every interior corner is actual map, not unused padding"
+            "all canonical corners remain navigable on the camera-aligned chart"
         );
+    }
+    for pixel in [(12_i32,414_i32),(185_i32,414_i32),(12_i32,587_i32),(185_i32,587_i32)] {
+        assert_eq!(projection.tile_at(pixel.0,pixel.1),None,"voids outside the canonical parallelogram are not guessed terrain");
     }
 }
 
@@ -192,9 +195,9 @@ fn minimap_full_area_and_fully_visible_periodic_world_have_no_internal_outline_f
                 let border = x == 0_usize || y == 0_usize || x == 173_usize || y == 173_usize;
                 let expected = if border {
                     [255_u8; 3_usize]
-                } else {
+                } else if crate::gameplay::runtime::minimap_tests::reference_cell(rect,rect.x()+i32::try_from(x).map_err(|error|error.to_string())?,rect.y()+i32::try_from(y).map_err(|error|error.to_string())?,crate::gameplay::model::MapPoint::new(0_u16,0_u16),1_u16,1_u16).is_some() {
                     [ground.r, ground.g, ground.b]
-                };
+                } else {[0_u8;3_usize]};
                 let offset = (y * 174_usize + x) * 4_usize;
                 if pixels[offset..offset + 3_usize] != expected {
                     return Err(format!("full-area world/union outline mismatch at {x},{y}"));
@@ -205,7 +208,7 @@ fn minimap_full_area_and_fully_visible_periodic_world_have_no_internal_outline_f
     });
     assert!(
         result.is_ok(),
-        "no padding or detached viewport boxes: {result:?}"
+        "canonical terrain/voids and one closed world-bounds outline: {result:?}"
     );
 }
 
@@ -214,8 +217,8 @@ fn minimap_raster_is_full_area_fog_safe_and_confined_for_all_world_types() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         for (wrap_x, wrap_y) in [(false, false), (true, false), (true, true), (false, true)] {
             let mut state = world(wrap_x, wrap_y);
-            // Independent full-chart samples, not positions obtained from Projection.
-            // (99,501)->(20,15), (124,474)->(25,10), (118,527)->(24,19).
+            // Independent x-y/x+y samples, not positions obtained from Projection.
+            // (99,503)->(20,15), (123,503)->(25,10), (99,523)->(24,19).
             for (x, y, terrain, fog) in [
                 (20_u16, 15_u16, TerrainKind::Plains, FogState::Visible),
                 (25_u16, 10_u16, TerrainKind::Water, FogState::Explored),
@@ -240,9 +243,9 @@ fn minimap_raster_is_full_area_fog_safe_and_confined_for_all_world_types() {
             canvas.set_clip_rect(None);
             let pixels = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
             for (x, y, terrain) in [
-                (99_i32, 501_i32, Some(TerrainKind::Plains)),
-                (124_i32, 474_i32, Some(TerrainKind::Water)),
-                (118_i32, 527_i32, None),
+                (99_i32, 503_i32, Some(TerrainKind::Plains)),
+                (123_i32, 503_i32, Some(TerrainKind::Water)),
+                (99_i32, 523_i32, None),
             ] {
                 let expected =
                     terrain.map_or(Color::RGB(0_u8, 0_u8, 0_u8), super::super::tile_color);

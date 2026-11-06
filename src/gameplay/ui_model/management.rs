@@ -358,6 +358,8 @@ pub struct ManagementUi {
     pub ui_scale: crate::config::ctp2_options::ui_scale::UiScale,
     /// Local diagnostic preference, independent of authoritative snapshots/receipts.
     pub show_fps:bool,
+    /// Explicit opt-in to the smooth camera ramp; normal full-speed is default.
+    pub camera_acceleration: crate::config::ctp2_options::Ctp2Toggle,
     /// Live audio preferences survive receipts and manager navigation.
     pub audio: crate::gameplay::audio::options::AudioOptions,
     /// Explicit track selection is an event even when selecting the same track again.
@@ -442,6 +444,7 @@ impl ManagementUi {
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
             show_fps:false,
+            camera_acceleration: crate::config::ctp2_options::Ctp2Toggle::new(false),
             book,
             layouts:Arc::new(layouts),
             chart:Arc::new(chart),

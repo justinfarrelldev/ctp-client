@@ -201,58 +201,63 @@ pub(super) fn refresh_map_pointer(
 }
 
 /// Edge-scroll timing is independent of mouse-event frequency and render FPS.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct EdgeScroll {
-    /// Active edge and its uninterrupted entry timestamp.
-    active: Option<(CursorKind, u64)>,
+    /// Direction, keyboard ownership and uninterrupted entry timestamp.
+    active: Option<((i32, i32), bool, u64)>,
     /// Last simulated scroll tick, in milliseconds.
     last_tick: u64,
+    /// Whether the initial activation tick still needs to be applied.
+    first_tick: bool,
+    /// Current explicitly selected mode; changing mode restarts its clock.
+    accelerated: bool,
 }
 
 impl EdgeScroll {
-    /// Applies original delay/acceleration on bounded 16ms presentation ticks.
-    /// A long suspended frame does not fling the camera across the map.
+    /* Released ctp2_source/ctp2_code/ctp/civ3_main.cpp::ui_CheckForScroll
+     * gives keyboard arrows immediate ScrollMap and mouse edges profileDB's
+     * ScrollDelay*100ms. g_smoothScroll defaults FALSE: ScrollMap uses a full
+     * zoomed tile-width/ground-row step, NOT the smooth acceleration amount.
+     * TRUE uses ScrollMapSmooth with elapsed/50+1, capped at source tile steps.
+     * User explicitly requests a persisted opt-in to that ramp. Keep source
+     * mouse delay/vertical-corner priority, full-speed default and immediate
+     * arrow activation; optional ramp applies to either held input. The existing
+     * Cartesian painter uses94px width/24px ground row (72px image includes
+     * headroom), not new LDL/scaling. Fixed16ms ticks retain frame independence;
+     * cap catch-up at4 ticks so focus/stalls cannot fling the camera. Keyboard
+     * owns the gesture before mouse edges, including opposed-key cancellation.
+     */
+    /// Applies source activation timing and selected speed with bounded catch-up.
     pub(super) fn update(
         &mut self,
         camera: &mut Camera,
         pointer: Option<(i32, i32)>,
+        keyboard: Option<(i32, i32)>,
         blocked: bool,
+        accelerated: bool,
         now: u64,
     ) {
-        let Some(direction) = edge_direction(pointer).filter(|_| !blocked) else {
-            self.active = None;
-            return;
-        };
-        if self.active.is_none_or(|(edge, _)| edge != direction) {
-            self.active = Some((direction, now));
-            self.last_tick = now.saturating_add(SCROLL_DELAY_MS.saturating_sub(SCROLL_TICK_MS));
+        let is_keyboard=keyboard.is_some();
+        let direction=keyboard.or_else(||edge_direction(pointer).map(CursorKind::scroll_delta));
+        let Some((dx,dy))=direction.filter(|&(x,y)|!blocked&&(x!=0_i32||y!=0_i32)) else {self.active=None;return;};
+        if self.active.is_none_or(|(active_direction,source,_)|active_direction!=(dx,dy)||source!=is_keyboard) || self.accelerated!=accelerated {
+            self.active=Some(((dx,dy),is_keyboard,now));self.accelerated=accelerated;self.first_tick=true;
         }
-        let Some((_, entered)) = self.active else {
-            return;
-        };
-        if now < entered.saturating_add(SCROLL_DELAY_MS) {
-            return;
+        let Some((_,_,entered))=self.active else {return;};
+        let started=entered.saturating_add(if is_keyboard {0_u64}else{SCROLL_DELAY_MS});
+        if now<started {return;}
+        let first=self.first_tick;
+        let available=if first {self.last_tick=started;now.saturating_sub(started).div_euclid(SCROLL_TICK_MS).saturating_add(1_u64)}else{now.saturating_sub(self.last_tick).div_euclid(SCROLL_TICK_MS)};
+        for tick in 0_u64..available.min(4_u64) {
+            if !first||tick!=0_u64 {self.last_tick=self.last_tick.saturating_add(SCROLL_TICK_MS);}
+            let limit_x=u64::from(camera.tile_width());let limit_y=u64::from(camera.tile_height().div_euclid(3_u32));
+            let acceleration=self.last_tick.saturating_sub(started).div_euclid(50_u64).saturating_add(1_u64);
+            let amount_x=i32::try_from(if accelerated {acceleration.min(limit_x)}else{limit_x}).unwrap_or(i32::MAX);
+            let amount_y=i32::try_from(if accelerated {acceleration.min(limit_y)}else{limit_y}).unwrap_or(i32::MAX);
+            camera.pan_pixels(dx.saturating_mul(amount_x),dy.saturating_mul(amount_y));
         }
-        let available = now
-            .saturating_sub(self.last_tick)
-            .div_euclid(SCROLL_TICK_MS);
-        let (dx, dy) = direction.scroll_delta();
-        for _tick in 0..available.min(4) {
-            self.last_tick = self.last_tick.saturating_add(SCROLL_TICK_MS);
-            let acceleration = self
-                .last_tick
-                .saturating_sub(entered.saturating_add(SCROLL_DELAY_MS))
-                .div_euclid(50)
-                .saturating_add(1);
-            let horizontal = acceleration.min(u64::from(camera.tile_width()));
-            let vertical = acceleration.min(u64::from(camera.tile_height().div_euclid(3)));
-            let amount_x = i32::try_from(horizontal).unwrap_or(i32::MAX);
-            let amount_y = i32::try_from(vertical).unwrap_or(i32::MAX);
-            camera.pan_pixels(dx.saturating_mul(amount_x), dy.saturating_mul(amount_y));
-        }
-        if available > 4 {
-            self.last_tick = now;
-        }
+        self.first_tick=false;
+        if available>4_u64 {self.last_tick=now;}
     }
 }
 

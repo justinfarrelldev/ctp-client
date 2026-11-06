@@ -6,7 +6,7 @@ pub(super) fn apply(ui:&mut ManagementUi,intent:ManagerIntent)->bool {
     if intent==ManagerIntent::Close {ui.close();return true;}
     let Some(view)=ui.view.as_mut() else {return false;};
     match intent {
-        ManagerIntent::Select(key,value) if matches!(key.as_str(),"display-mode"|"ui-scale"|"show-fps")=>display_options::apply(&mut ui.display_mode,&mut ui.ui_scale,&mut ui.show_fps,view.kind,&key,&value),
+        ManagerIntent::Select(key,value) if matches!(key.as_str(),"display-mode"|"ui-scale"|"show-fps"|"camera-acceleration")=>display_options::apply(&mut ui.display_mode,&mut ui.ui_scale,&mut ui.show_fps,&mut ui.camera_acceleration,view.kind,&key,&value),
         ManagerIntent::Select(key,value) if key.starts_with("audio:")=>audio_options::apply(&mut ui.audio,&mut ui.audio_track,view,&key,&value),
         ManagerIntent::Select(key,value)=>selection::apply(view,key,value),
         ManagerIntent::EditCaret(offset,extend)=>{ui.editor.set_caret(&ui.library.query,offset,extend);ui.focused=Some("SearchWord".to_owned());true},

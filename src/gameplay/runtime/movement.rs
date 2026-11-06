@@ -31,6 +31,8 @@ const NEIGHBOR_DELTAS: [(i16, i16); 8] = [
 pub(super) struct MovementInputState {
     /// Radar-origin pointer capture, independent of unit activation/path previews.
     pub(super) radar_drag: bool,
+    /// Held camera keys and source presentation clock, never movement authority.
+    pub(super) camera_control: super::camera_input::CameraControl,
     /// Unit currently activated by the player for path planning.
     active_unit: Option<UnitId>,
     /// Explicit Attack-button target picking, never authority to execute combat.

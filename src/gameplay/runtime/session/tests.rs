@@ -36,15 +36,18 @@ fn frame_pacing_charges_render_and_present_time_to_the_budget() {
 #[test]
 fn fps_gameplay_inherits_profile_and_services_live_choice_without_server_or_window_replacement() {
     let result=with_canvas((800_u32,600_u32),|canvas| {
-        let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),setup:crate::gameplay::setup::GameSetup::default(),seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {show_fps:true,..Ctp2GraphicsOptions::default()}};
+        let config=SinglePlayerLaunchConfig {installation_root:PathBuf::new(),setup:crate::gameplay::setup::GameSetup::default(),seed:1_u64,server:ServerConfig::disabled_for_test(),graphics:Ctp2GraphicsOptions {show_fps:true,camera_acceleration:true,..Ctp2GraphicsOptions::default()}};
         let mut ui=super::interface(&config,None,None).map_err(|error|error.to_string())?;
         assert!(ui.management.show_fps,"game inherits the launching menu's diagnostic setting");
-        let id=canvas.window().id();let mut mode=config.graphics.display_mode;let mut scale=config.graphics.ui_scale;
+        assert!(ui.management.camera_acceleration.enabled(),"game inherits the launching menu's camera opt-in");
+        let id=canvas.window().id();let mut mode=config.graphics.display_mode;let mut scale=config.graphics.ui_scale;let mut camera_acceleration=false;
         crate::display::fps::set_enabled(false);
-        super::service_display(canvas,&ui,&mut mode,&mut scale).map_err(|error|error.to_string())?;
+        super::service_display(canvas,&ui,&mut mode,&mut scale,&mut camera_acceleration).map_err(|error|error.to_string())?;
+        assert!(camera_acceleration,"live camera choice reaches the returning menu without global mutable state");
         assert!(crate::display::fps::enabled(),"live preference available to the returning menu");
-        ui.management.show_fps=false;
-        super::service_display(canvas,&ui,&mut mode,&mut scale).map_err(|error|error.to_string())?;
+        ui.management.show_fps=false;ui.management.camera_acceleration=crate::config::ctp2_options::Ctp2Toggle::new(false);
+        super::service_display(canvas,&ui,&mut mode,&mut scale,&mut camera_acceleration).map_err(|error|error.to_string())?;
+        assert!(!camera_acceleration,"explicit camera off applies to the handoff immediately");
         assert!(!crate::display::fps::enabled(),"explicit off applies immediately");
         assert_eq!(canvas.window().id(),id,"no renderer/window recreation for FPS");
         Ok(())
@@ -69,11 +72,11 @@ fn display_mode_gameplay_initialization_and_native_service_preserve_the_window()
         let id = canvas.window().id();
         let mut applied = crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen;
         // with_canvas uses SDL's dummy video backend: no actual desktop effects.
-        super::service_display(canvas, &ui, &mut applied, &mut crate::config::ctp2_options::ui_scale::UiScale::default()).map_err(|error| error.to_string())?;
+        super::service_display(canvas, &ui, &mut applied, &mut crate::config::ctp2_options::ui_scale::UiScale::default(), &mut false).map_err(|error| error.to_string())?;
         assert_eq!(applied, crate::config::ctp2_options::Ctp2DisplayMode::Windowed, "successful native effect reaches the menu handoff");
         assert_eq!(canvas.window().fullscreen_state(), sdl2::video::FullscreenType::Off, "real SDL boundary leaves fullscreen");
         assert_eq!(canvas.window().id(), id, "never recreate the menu-owned window");
-        super::service_display(canvas, &ui, &mut applied, &mut crate::config::ctp2_options::ui_scale::UiScale::default()).map_err(|error| error.to_string())?;
+        super::service_display(canvas, &ui, &mut applied, &mut crate::config::ctp2_options::ui_scale::UiScale::default(), &mut false).map_err(|error| error.to_string())?;
         assert_eq!(canvas.window().id(), id, "unchanged frame retains native resources");
         Ok(())
     });
@@ -123,7 +126,7 @@ fn in_game_music_actual_gameplay_loop_services_menu_owned_audio_on_every_frame()
         audio.options.sound.music_volume = 3_i32;
         let sdl = canvas.window().subsystem().sdl();
         let mut events = sdl.event_pump()?;
-        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio), &mut crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen, &mut crate::config::ctp2_options::ui_scale::UiScale::default(), None).map_err(|error| error.to_string())?;
+        let outcome = super::run_sdl_game_on_canvas(&config, canvas, &mut events, Some(3_u32), Some(&mut audio), &mut crate::config::ctp2_options::Ctp2DisplayMode::Fullscreen, &mut crate::config::ctp2_options::ui_scale::UiScale::default(), &mut false, None).map_err(|error| error.to_string())?;
         assert_eq!(outcome, crate::gameplay::GameplayOutcome::Closed, "bounded in-memory game");
         assert_eq!(audio.frames, 3_u32, "blocking gameplay must not suspend menu-owned completion checks");
         Ok(())

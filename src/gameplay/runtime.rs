@@ -4,12 +4,10 @@ extern crate alloc;
 
 use alloc::string::ToString;
 use alloc::vec::Vec;
-use core::cmp::Ordering;
 use std::time::Duration;
 
 use sdl2::EventPump;
 use sdl2::event::Event;
-use sdl2::mouse::MouseButton;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 use serde_json::Value;
@@ -59,6 +57,10 @@ mod journeys;
 mod layout;
 /// Camera-oriented radar projection and camera-only pointer navigation.
 mod radar;
+/// Held-arrow ownership and source-clocked camera-only navigation.
+mod camera_input;
+/// Window-owner presentation choices, independent of authoritative game state.
+pub(crate) mod preferences;
 /// Exclusive source-layout manager focus and authoritative interaction dispatch.
 mod management_input;
 /// Private semantic result selection and observed eye/location navigation.
@@ -193,7 +195,8 @@ fn run_sdl_game_with_options(
     let mut event_pump = sdl.event_pump().map_err(runtime_error)?;
     let mut display_mode = config.graphics.display_mode;
     let mut ui_scale=config.graphics.ui_scale;
-    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None, &mut display_mode, &mut ui_scale, None)
+    let mut camera_acceleration=config.graphics.camera_acceleration;
+    run_sdl_game_on_canvas(config, &mut canvas, &mut event_pump, options.frame_limit, None, &mut display_mode, &mut ui_scale, &mut camera_acceleration, None)
 }
 
 /// Runs gameplay on an existing SDL window/canvas owned by the menu runtime.
@@ -206,15 +209,14 @@ pub(crate) fn run_sdl_game_on_existing_window(
     canvas: &mut Canvas<Window>,
     event_pump: &mut EventPump,
     audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
-    display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
-    ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
+    preferences: &mut preferences::WindowPreferences,
     ttf_context: Option<&sdl2::ttf::Sdl2TtfContext>,
 ) -> Result<GameplayOutcome, GameplayError> {
     canvas
         .window_mut()
         .set_title("Call to Power II - Game")
         .map_err(|error| runtime_error(error.to_string()))?;
-    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio, display_mode, ui_scale, ttf_context)
+    run_sdl_game_on_canvas(config, canvas, event_pump, None, audio, &mut preferences.display_mode, &mut preferences.ui_scale, &mut preferences.camera_acceleration, ttf_context)
 }
 
 /// Uniformly scales the reference game frame with minimal aspect-ratio borders.
@@ -233,13 +235,6 @@ fn configure_gameplay_canvas_extent(canvas:&mut Canvas<Window>,output:(u32,u32))
     Ok(())
 }
 
-/// Reconciles pointer ownership/cancellation before any modal event consumer.
-fn prepare_pointer_event(event: &Event, state: &GameState, ui: &mut InGameUiModel, movement: &mut MovementInputState) {
-    combat::cancel_targeting(event, state, ui, movement);
-    radar::cancel_blocked(event, state, ui, movement);
-    cursor::track_pointer(event, ui, movement);
-}
-
 /// Sound capture wraps the native dispatcher without changing modal ownership.
 mod sound_input;
 /// Bounded server-authoritative production append intent sequencing.
@@ -256,116 +251,9 @@ mod battle_input;
 mod responsive_tests;
 use sound_input::handle_event;
 
-/// Handles one SDL event after capturing presentation sound context.
-fn dispatch_event(
-    event: &Event,
-    state: &mut GameState,
-    ui: &mut InGameUiModel,
-    camera: &mut Camera,
-    movement: &mut MovementInputState,
-    mut authority: Option<&mut RuntimeAuthority>,
-) -> Option<GameplayOutcome> {
-    prepare_pointer_event(event, state, ui, movement);
-    if battle_input::consume(event,ui) {return None;}
-    if operation_input::consume(event, state, ui, authority.as_deref_mut()) {
-        return None;
-    }
-    if message_input::consume(event, state, ui, camera) {
-        return None;
-    }
-    if management_input::consume(event, state, ui, movement, authority.as_deref_mut())
-        || radar::consume(event, state, ui, camera, movement)
-    {
-        return None;
-    }
-    match event.clone() {
-        Event::Quit { .. } => Some(GameplayOutcome::Closed),
-        Event::KeyDown {
-            keycode: Some(key),
-            repeat: false,
-            ..
-        } if ui.context.is_some() || ui.map_info.is_some() => {
-            context_input::handle_key(key, state, ui, movement, authority);
-            None
-        }
-        Event::KeyDown { repeat: false, .. } if !state.popups.is_empty() => {
-            state.dismiss_popup();
-            None
-        }
-        Event::KeyDown {
-            keycode: Some(keycode),
-            keymod,
-            repeat: false,
-            ..
-        } => apply_ui_action(
-            InGameUiModel::action_for_key(keycode, keymod),
-            state,
-            ui,
-            camera,
-            movement,
-            authority,
-        ),
-        Event::MouseButtonDown {
-            mouse_btn: MouseButton::Left,
-            x,
-            y,
-            ..
-        } => handle_left_click(x, y, state, ui, camera, movement, authority),
-        Event::MouseButtonUp {
-            mouse_btn: MouseButton::Left,
-            x,
-            y,
-            ..
-        } => handle_left_release(x, y, state, ui, camera, movement, authority),
-        Event::MouseButtonDown {
-            mouse_btn: MouseButton::Right,
-            x,
-            y,
-            ..
-        } => handle_right_click(x, y, state, ui, camera, movement, authority),
-        Event::MouseMotion {
-            x, y, mousestate, ..
-        } => {
-            ui.hovered_tile = if click_in_non_map_ui(x, y) {
-                None
-            } else {
-                camera.screen_to_tile(x, y)
-            };
-            if ui.context.is_some() || ui.map_info.is_some() {
-                if let Some(menu) = ui.context.as_mut() {
-                    menu.keyboard_focus = false;
-                }
-                movement.cancel_drag();
-                return None;
-            }
-            if ui.open_menu.is_some() {
-                if let Some(category) = ui.menu_button_at(x, y) {
-                    ui.open_menu = Some(category);
-                }
-                movement.cancel_drag();
-                return None;
-            }
-            if mousestate.left() {
-                handle_mouse_motion(x, y, state, camera, movement);
-            } else {
-                handle_mouse_hover(x, y, state, camera, movement);
-            }
-            None
-        }
-        Event::MouseWheel { y, .. } => {
-            if ui.context.is_some() || ui.map_info.is_some() {
-                return None;
-            }
-            match y.cmp(&0_i32) {
-                Ordering::Greater => camera.zoom_in(),
-                Ordering::Less => camera.zoom_out(),
-                Ordering::Equal => {}
-            }
-            None
-        }
-        _ => None,
-    }
-}
+/// Ordered native event ownership, split before the runtime root reaches800 lines.
+mod events;
+use events::dispatch_event;
 
 /// Handles a left click.
 fn handle_left_click(

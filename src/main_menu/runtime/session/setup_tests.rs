@@ -279,7 +279,7 @@ fn new_game_native_all_settings_reach_exact_server_requests_and_received_world()
             },
             None,
             Some(&base),
-            |config, canvas, _, _audio, _display_mode, _ui_scale, ttf_context| {
+            |config, canvas, _, _audio, _preferences, ttf_context| {
                 assert!(ttf_context.is_some(), "real shell setup lends its live font owner");
                 launches = launches.saturating_add(1_u8);
                 assert_eq!(

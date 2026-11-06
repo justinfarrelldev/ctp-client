@@ -7,12 +7,15 @@ use sdl2::rect::Rect;
  * RadarMap::RenderViewRect reads TiledMap::GetMapViewRect and splits supported
  * seams. controlpanel.ldl::RadarWindow.RadarMap owns one complete world chart.
  * RenderViewRect draws horizontal/vertical 0xffff lines around map-view BOUNDS,
- * not the literal screen-pixel footprint. Adapt those bounds to the server's
- * Cartesian X/Y chart by enclosing all four inverse-projected view corners.
- * This intentionally includes corner cells outside the literal isometric view;
- * it is a retail-style navigation extent, not an exact visibility mask. Keep
- * terrain/markers/inverse navigation on the same full-area chart, without
- * changing main-map coordinates/topology or copying native staggered offsets.
+ * not a rotated canonical-coordinate footprint. The latest user request aligns
+ * radar directions with the main screen: adapt native staggered coordinates to
+ * Camera's Cartesian x-y / x+y display axes, shared by terrain/markers/input.
+ * In this chart each screen edge remains horizontal/vertical: vertical pan
+ * changes only radar Y, horizontal pan only X. A fake outline-only translation
+ * would break selected-marker/click agreement. Preserve the full 174x174 plot
+ * without aspect-fitting, main-map coordinates/topology and public knowledge;
+ * canonical-domain voids are not terrain. This supersedes the earlier upright
+ * canonical-X/Y chart, not the source rectangular white navigation indicator.
  * Union periodic rectangular bounds before outlining clipped components. No
  * scaling/art/terrain/discovery changes; all validated products fit i64.
  */
@@ -37,34 +40,14 @@ fn view_rect(projection: Projection, camera: &Camera) -> Option<ViewRect> {
     let origin = camera.tile_click_center_to_screen(projection.minimum);
     let sx = i64::from(camera.tile_width().div_euclid(2_u32));
     let sy = i64::from(camera.tile_height().div_euclid(3_u32));
-    let half = sx.checked_mul(sy)?;
-    let denominator = half.checked_mul(2_i64)?;
+    let extent = i64::from(projection.width).checked_add(i64::from(projection.height))?;
     let project = |x: i32, y: i32| -> Option<(i32, i32)> {
-        let a = i64::from(x)
-            .checked_sub(i64::from(origin.0))?
-            .checked_mul(sy)?;
-        let b = i64::from(y)
-            .checked_sub(i64::from(origin.1))?
-            .checked_mul(sx)?;
+        let horizontal = i64::from(x).checked_sub(i64::from(origin.0))?
+            .checked_add(i64::from(projection.height).checked_mul(sx)?)?;
+        let vertical = i64::from(y).checked_sub(i64::from(origin.1))?.checked_add(sy)?;
         Some((
-            projection.plot.x().checked_add(
-                i32::try_from(
-                    a.checked_add(b)?
-                        .checked_add(half)?
-                        .checked_mul(i64::from(projection.plot.width()))?
-                        .div_euclid(denominator.checked_mul(i64::from(projection.width))?),
-                )
-                .ok()?,
-            )?,
-            projection.plot.y().checked_add(
-                i32::try_from(
-                    b.checked_sub(a)?
-                        .checked_add(half)?
-                        .checked_mul(i64::from(projection.plot.height()))?
-                        .div_euclid(denominator.checked_mul(i64::from(projection.height))?),
-                )
-                .ok()?,
-            )?,
+            projection.plot.x().checked_add(i32::try_from(horizontal.checked_mul(i64::from(projection.plot.width()))?.div_euclid(sx.checked_mul(extent)?)).ok()?)?,
+            projection.plot.y().checked_add(i32::try_from(vertical.checked_mul(i64::from(projection.plot.height()))?.div_euclid(sy.checked_mul(extent)?)).ok()?)?,
         ))
     };
     let menu_top = i32::try_from(MENU_BAR_HEIGHT).ok()?;

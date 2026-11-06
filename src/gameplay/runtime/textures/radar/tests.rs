@@ -70,8 +70,8 @@ fn retained_radar_pixels_equal_independent_inverse_cell_oracle() {
         canvas.copy(cache.texture.as_ref().ok_or("texture")?,None,rect)?;
         let pixels=canvas.read_pixels(Some(rect),PixelFormatEnum::RGBA32)?;
         for y in 0_u32..rect.height() {for x in 0_u32..rect.width() {
-            let point=projection.tile_at(rect.x()+i32::try_from(x).map_err(|error|error.to_string())?,rect.y()+i32::try_from(y).map_err(|error|error.to_string())?).ok_or("cell")?;
-            let expected=state.tile(point).filter(|tile|tile.fog!=FogState::Hidden).map_or((0_u8,0_u8,0_u8),|tile|tile.terrain.fallback_color());
+            let point=crate::gameplay::runtime::minimap_tests::reference_cell(rect,rect.x()+i32::try_from(x).map_err(|error|error.to_string())?,rect.y()+i32::try_from(y).map_err(|error|error.to_string())?,MapPoint::new(0_u16,0_u16),40_u16,30_u16);
+            let expected=point.and_then(|point|state.tile(point)).filter(|tile|tile.fog!=FogState::Hidden).map_or((0_u8,0_u8,0_u8),|tile|tile.terrain.fallback_color());
             let offset=usize::try_from((y*rect.width()+x)*4_u32).map_err(|error|error.to_string())?;
             assert_eq!(&pixels[offset..offset+3_usize], &<[u8;3]>::from(expected),"exact original terrain pixel");
         }}

@@ -17,7 +17,7 @@ use sdl2::render::Canvas;
 use sdl2::video::Window;
 
 use super::authority::{RuntimeAuthority, state_from_authority_projection};
-use super::cursor::{EdgeScroll, SoftwareCursorGuard, pointer_blocked};
+use super::cursor::SoftwareCursorGuard;
 use super::fonts::{ManagementFonts, RenderFonts};
 use super::management_input::editor_input::{NativeClipboard, flush_clipboard};
 use super::textures::GameplayTextures;
@@ -118,6 +118,7 @@ fn interface(
     ui.management.display_mode = config.graphics.display_mode;
     ui.management.ui_scale = config.graphics.ui_scale;
     ui.management.show_fps=config.graphics.show_fps;
+    ui.management.camera_acceleration=crate::config::ctp2_options::Ctp2Toggle::new(config.graphics.camera_acceleration);
     if let Some(backend) = audio { ui.management.audio = backend.options(); }
     if let Some(font) = font {
         ui.measure_menu_text(|text| font.size_of(text).map_or(0_u32, |size| size.0));
@@ -202,13 +203,14 @@ fn service_audio(audio: &mut Option<&mut dyn crate::gameplay::audio::options::Au
  * canvas/server/session, and publish/persist only successful native changes.
  */
 /// Services the requested local display choice before the next native event.
-fn service_display(canvas: &mut Canvas<Window>, ui: &InGameUiModel, mode: &mut crate::config::ctp2_options::Ctp2DisplayMode, scale:&mut crate::config::ctp2_options::ui_scale::UiScale) -> Result<(), GameplayError> {
+fn service_display(canvas: &mut Canvas<Window>, ui: &InGameUiModel, mode: &mut crate::config::ctp2_options::Ctp2DisplayMode, scale:&mut crate::config::ctp2_options::ui_scale::UiScale, camera_acceleration: &mut bool) -> Result<(), GameplayError> {
     if ui.management.display_mode != *mode {
         crate::display::apply(canvas.window_mut(), ui.management.display_mode).map_err(runtime_error)?;
         *mode = ui.management.display_mode;
         crate::display::persist(*mode);
     }
     *scale=ui.management.ui_scale;
+    *camera_acceleration=ui.management.camera_acceleration.enabled();
     crate::display::fps::apply(ui.management.show_fps);
     Ok(())
 }
@@ -231,6 +233,7 @@ pub(super) fn run_sdl_game_on_canvas(
     mut audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
     ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
+    camera_acceleration: &mut bool,
     shared_ttf: Option<&sdl2::ttf::Sdl2TtfContext>,
 ) -> Result<GameplayOutcome, GameplayError> {
     configure_gameplay_canvas(canvas)?;
@@ -267,7 +270,6 @@ pub(super) fn run_sdl_game_on_canvas(
     let cursor_guard = SoftwareCursorGuard::new()?;
     let _text_input = TextInputScope::new(canvas.window().subsystem());
     let mut clipboard = NativeClipboard::new(canvas.window().subsystem());
-    let mut edge_scroll = EdgeScroll::default();
     let clock = Instant::now();
     let mut fps=crate::display::fps::Overlay::new(ui.management.show_fps);
     let mut outcome = None;
@@ -299,7 +301,7 @@ pub(super) fn run_sdl_game_on_canvas(
             ) {
                 outcome = Some(next);
             }
-            service_display(canvas, &ui, display_mode, ui_scale)?;
+            service_display(canvas, &ui, display_mode, ui_scale, camera_acceleration)?;
             flush_clipboard(&mut ui, &mut clipboard);
             super::operation_input::flush(&mut ui, &mut clipboard);
         }
@@ -309,22 +311,12 @@ pub(super) fn run_sdl_game_on_canvas(
         super::saved_queues::service(&mut ui);
         super::saved_queues::service_effects(&mut ui);
         movement.actors.begin_frame(u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX));
-        let before_pan = camera;
-        /* ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::MouseLGrabInside
-         * owns radar navigation; civ3_main.cpp::ui_CheckForScroll owns edge pan.
-         * User-requested continuous RadarWindow.RadarMap drag must retain that
-         * ownership outside the control, not race the edge-scroll timer.
+        /* Released RadarMap::MouseLGrabInside retains radar-drag ownership;
+         * civ3_main.cpp::ui_CheckForScroll supplies arrow/edge camera timing.
+         * Shared controller keeps modal/focus cancellation and the user's
+         * explicit acceleration choice identical in native and fake-clock input.
          */
-        edge_scroll.update(
-            &mut camera,
-            ui.pointer,
-            pointer_blocked(&state, &ui) || movement.radar_drag,
-            movement.actors.now_ms,
-        );
-        camera.constrain(&state);
-        if camera != before_pan {
-            super::cursor::refresh_map_pointer(&state, &mut ui, &camera, &mut movement);
-        }
+        super::camera_input::frame(&state, &mut ui, &mut camera, &mut movement);
         super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
         frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
         measure_operation(&mut ui, fonts);
@@ -349,6 +341,7 @@ pub(super) fn run_sdl_game_on_canvas(
         pace_frame(frame_started.elapsed(), thread::sleep);
     }
     *ui_scale=ui.management.ui_scale;
+    *camera_acceleration=ui.management.camera_acceleration.enabled();
     Ok(outcome.unwrap_or(GameplayOutcome::Closed))
 }
 

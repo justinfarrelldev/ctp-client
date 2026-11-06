@@ -21,6 +21,9 @@ use sdl2::video::Window;
 /// In-memory camera-oriented raster and clipping regressions.
 #[cfg(test)]
 mod tests;
+/// Actual radar pixels must follow the same screen axes as camera panning.
+#[cfg(test)]
+mod direction_tests;
 
 /// Draws the release radar art rather than a labeled debug rectangle.
 pub(in crate::gameplay::runtime) fn draw_radar(
