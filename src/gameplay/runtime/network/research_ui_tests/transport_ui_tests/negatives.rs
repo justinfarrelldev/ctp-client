@@ -86,7 +86,7 @@ fn foreign_duplicate_stale_malformed_or_map_positioned_cargo_never_binds_a_switc
 }
 /// More than one passenger requires explicit identity, never first in raw array.
 #[test]
-fn multiple_cargo_requires_explicit_nonfirst_selection_and_never_speculative_batching() {
+fn multiple_cargo_all_default_and_explicit_nonfirst_selection_never_mutate_membership() {
     let mut harness = loaded_fixture();
     let mut projection = harness.state.viewer.clone().expect("viewer");
     let mut second = projection.units[1_usize].clone();
@@ -103,8 +103,8 @@ fn multiple_cargo_requires_explicit_nonfirst_selection_and_never_speculative_bat
     );
     assert!(
         transport::visible(&harness.state, &harness.ui)
-            && !harness.ui.management.transport.targeting(),
-        "no first cargo and no target popup"
+            && harness.ui.management.transport.targeting(),
+        "source no-switch all-cargo target mode, no first-cargo dispatch or popup"
     );
     no_commands(&harness);
     assert!(

@@ -1,18 +1,20 @@
-//! Immutable current-carrier/cargo/revision map target; no route or world simulation.
-use super::{InGameUiModel, ManagerCommand, MapPoint, cargo, carrier, unload_actions};
+//! Immutable current-carrier/selected-all-cargo/revision map target.
+use super::{InGameUiModel, MapPoint, cargo, carrier, transfers::Plan, unload_actions};
 use crate::gameplay::{
     model::{GameState, NetworkStatus},
     server::{ServerTileProjection, ServerUnitProjection},
+    ui_model::management::ManagerCommand,
 };
 
-/* Released controlpanelwindow.cpp::{BeginOrderDelivery,OrderDeliveryUpdate} and
- * ArmyData.cpp::{ExecuteUnloadOrder,FinishUnloadOrder} deliver ORDER_UNLOAD to a selected
- * adjacent map position, not a generated target popup or a first cargo guess.
- * Orders.txt::ORDER_UNLOAD (AdjacentPosition/CanTransport,Range1,slot10) supplies
- * that interaction; controlpanel.ldl::TransportSelect.Cargo0..4 supplies explicit
- * cargo switches. Server333ca878 HTTP disembark takes ONE unit_id/tile_id only.
- * This integration supports that exact single-cargo offer, opening original cargo
- * inspection when the user must select one; no fake atomic all-cargo command.
+/* Released ctp2_source/ctp2_code/ui/interface/UnitControlPanel.cpp::
+ * GetSelectedCargo and controlpanelwindow.cpp::OrderDeliveryClick mark selected
+ * passengers; with no switches, ArmyData.cpp::ExecuteUnloadOrder unloads all.
+ * FinishUnloadOrder then delivers ONE chosen map cell. Installed Orders.txt::
+ * ORDER_UNLOAD(slot10/upsi03/AdjacentPosition/Range1) and controlpanel.ldl::
+ * TransportSelect.Cargo0..4 keep current controls/cursors/dimensions/scaling.
+ * Server HTTP disembark still takes one unit_id/tile_id: choose a complete
+ * explicit selected/all intention, never silently a first passenger/target or
+ * a fake atomic payload. transfers.rs serializes only current unsent offers.
  */
 /// Complete immutable source-target authorization captured at one user action.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,12 +23,12 @@ pub(super) struct Target {
     revision: i64,
     /// Exact selected transport, never a cargo map position.
     carrier: ServerUnitProjection,
-    /// Exact selected passenger facts, not only an ID/revision that could rebind.
-    passenger: ServerUnitProjection,
+    /// Exact explicit selected passengers, or all source cargo with no switches.
+    passengers: Vec<ServerUnitProjection>,
     /// Exact supplied current action payloads, never reconstructed movement.
     choices: Vec<ManagerCommand>,
 }
-/// Opening inspection/targeting never sends a command or changes carried units.
+/// Opening inspection/targeting sends no command and changes no carried unit.
 pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel) -> bool {
     if state.network != NetworkStatus::Ready {
         return false;
@@ -35,7 +37,7 @@ pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel) -> bool {
         return false;
     };
     let carried = cargo(state, &transport.id);
-    if carried.is_empty() {
+    if carried.is_empty() || carried.len() > 5_usize {
         return false;
     }
     let local = &mut ui.management.transport;
@@ -48,21 +50,15 @@ pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel) -> bool {
     local
         .selected
         .retain(|id| carried.iter().any(|unit| unit.id == *id));
-    if local.selected.is_empty() && carried.len() == 1_usize {
-        local.selected.insert(carried[0_usize].id.clone());
-    }
-    if local.selected.len() != 1_usize {
-        "Select exactly one carried unit to unload; the server has no atomic multi-cargo offer"
-            .clone_into(&mut ui.status_text);
-        return true;
-    }
-    let Some(passenger) = local.selected.iter().next().cloned() else {
-        return false;
-    };
+    let passengers: Vec<_> = carried
+        .into_iter()
+        .filter(|unit| local.selected.is_empty() || local.selected.contains(&unit.id))
+        .cloned()
+        .collect();
     let mut choices = Vec::new();
     for action in unload_actions(state)
         .into_iter()
-        .filter(|action| action.entity_id == passenger)
+        .filter(|action| passengers.iter().any(|unit| unit.id == action.entity_id))
     {
         if let Some(command) = ManagerCommand::advertised(state, action) {
             if !choices.contains(&command) {
@@ -70,41 +66,43 @@ pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel) -> bool {
             }
         }
     }
-    if choices.is_empty() {
-        "No current unload destination is offered for this cargo".clone_into(&mut ui.status_text);
+    if choices.is_empty()
+        || passengers.iter().any(|unit| {
+            !choices
+                .iter()
+                .any(|command| command.payload["unit_id"].as_str() == Some(unit.id.as_str()))
+        })
+    {
+        "No current unload destination is offered for every selected passenger"
+            .clone_into(&mut ui.status_text);
         return true;
     }
     let Some(viewer) = state.viewer.as_ref() else {
         return false;
     };
-    let Some(passenger_record) = carried
-        .into_iter()
-        .find(|unit| unit.id == passenger)
-        .cloned()
-    else {
-        return false;
-    };
     local.target = Some(Target {
         revision: viewer.revision,
         carrier: transport.clone(),
-        passenger: passenger_record,
+        passengers,
         choices,
     });
-    "Choose a map destination for the selected cargo".clone_into(&mut ui.status_text);
+    "Choose one map destination for the selected cargo".clone_into(&mut ui.status_text);
     true
 }
-/// Any real context/phase/receipt change retires the capture; no silent rebasing.
+/// Exact captured records, not a revision alone, establish current target context.
 pub(super) fn current(state: &GameState, target: &Target) -> bool {
     let actions = unload_actions(state);
+    let carried = cargo(state, &target.carrier.id);
     state.network == NetworkStatus::Ready
         && state
             .viewer
             .as_ref()
             .is_some_and(|viewer| viewer.revision == target.revision)
         && carrier(state).is_some_and(|transport| transport == &target.carrier)
-        && cargo(state, &target.carrier.id)
+        && target
+            .passengers
             .iter()
-            .any(|unit| *unit == &target.passenger)
+            .all(|unit| carried.iter().any(|current| *current == unit))
         && !target.choices.is_empty()
         && target.choices.iter().all(|command| {
             command.valid_for(state)
@@ -113,7 +111,7 @@ pub(super) fn current(state: &GameState, target: &Target) -> bool {
                     .any(|action| action.payload == command.payload)
         })
 }
-/// Map/cursor lookup uses unique received fresh tiles only; no hidden geometry.
+/// Unique received fresh tile only, not hidden geometry or an ID alias.
 fn tile<'state>(
     state: &'state GameState,
     command: &ManagerCommand,
@@ -128,19 +126,23 @@ fn tile<'state>(
     let first = tiles.next()?;
     (tiles.next().is_none() && !first.stale).then_some(first)
 }
-/// Duplicate aliases or conflicting same-cell bodies are not a first-choice shortcut.
-fn at<'capture>(
-    state: &GameState,
-    target: &'capture Target,
-    point: MapPoint,
-) -> Option<&'capture ManagerCommand> {
-    let mut candidates = target.choices.iter().filter(|command| {
-        tile(state, command).is_some_and(|tile| tile.x == point.x && tile.y == point.y)
-    });
-    let command = candidates.next()?;
-    (candidates.next().is_none()).then_some(command)
+/// All selected passengers need exactly one captured offer at the SAME map cell.
+fn at(state: &GameState, target: &Target, point: MapPoint) -> Option<Vec<ManagerCommand>> {
+    let mut commands = Vec::new();
+    for passenger in &target.passengers {
+        let mut matches = target.choices.iter().filter(|command| {
+            command.payload["unit_id"].as_str() == Some(passenger.id.as_str())
+                && tile(state, command).is_some_and(|tile| tile.x == point.x && tile.y == point.y)
+        });
+        let command = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        commands.push(command.clone());
+    }
+    (!commands.is_empty()).then_some(commands)
 }
-/// Native cursor feedback never grants execution independently of current capture.
+/// Native cursor feedback shares the complete explicit selected/all admission.
 pub(super) fn accepts(state: &GameState, ui: &InGameUiModel, point: MapPoint) -> bool {
     ui.management
         .transport
@@ -148,23 +150,37 @@ pub(super) fn accepts(state: &GameState, ui: &InGameUiModel, point: MapPoint) ->
         .as_ref()
         .is_some_and(|target| current(state, target) && at(state, target, point).is_some())
 }
-/// One valid explicit map cell yields exactly one captured payload, then ends mode.
-pub(super) fn choose(
+/// Captures one whole immutable user intention; no canonical mutation or dispatch.
+pub(super) fn choose_plan(
     state: &GameState,
     ui: &mut InGameUiModel,
     point: MapPoint,
-) -> Option<ManagerCommand> {
+) -> Option<Plan> {
     let target = ui.management.transport.target.as_ref()?;
     if !current(state, target) {
         ui.management.transport.cancel_target();
         "The unload offer is no longer current".clone_into(&mut ui.status_text);
         return None;
     }
-    let command = at(state, target, point).cloned();
-    if command.is_some() {
+    let plan = at(state, target, point).and_then(|commands| {
+        Plan::capture(state, &target.carrier, target.passengers.clone(), commands)
+    });
+    if plan.is_some() {
         ui.management.transport.cancel_target();
     } else {
-        "No current unload offer for that map cell".clone_into(&mut ui.status_text);
+        "No current common unload offer for that map cell".clone_into(&mut ui.status_text);
     }
-    command
+    plan
+}
+/// Compatibility single-cargo caller cannot accidentally truncate a whole intent.
+#[cfg(test)]
+pub(super) fn choose(
+    state: &GameState,
+    ui: &mut InGameUiModel,
+    point: MapPoint,
+) -> Option<ManagerCommand> {
+    let plan = choose_plan(state, ui, point)?;
+    (plan.len() == 1_usize)
+        .then(|| plan.first().cloned())
+        .flatten()
 }

@@ -54,7 +54,8 @@ pub(super) fn frame(
 ) {
     let previous_turn = state.turn;
     poll(authority.as_deref_mut(), state, ui, movement);
-    super::production_input::service(authority, state, ui);
+    super::production_input::service(authority.as_deref_mut(), state, ui);
+    super::transport_delivery::service(authority,state,ui);
     super::selection::turn_started(state, ui, camera, movement, previous_turn);
     super::message_input::refresh(state, ui, movement);
 }
@@ -87,6 +88,7 @@ pub(super) fn apply(
     outcome: Outcome,
 ) {
     let started=std::time::Instant::now();
+    let is_receipt=matches!(outcome,Outcome::Receipt(_)|Outcome::PreparedReceipt(_));
     match outcome {
         Outcome::Snapshot(snapshot) => apply_data(authority, state, ui, movement, *snapshot, false, None),
         Outcome::Receipt(snapshot) => apply_data(authority, state, ui, movement, *snapshot, true, None),
@@ -105,17 +107,20 @@ pub(super) fn apply(
          * neither can authorize local execution or silently rebase an old order.
          */
         Outcome::Rejected(rejection) => {
+            ui.management.transport_transfers.cancel();
             ui.status_text=rejection.label();ui.command_rejection=Some(rejection);
             state.network=NetworkStatus::Resynchronizing;
             movement.cancel_drag();movement.actors.rollback();
         }
         Outcome::Recovering(error) | Outcome::Failure(error) => {
+            ui.management.transport_transfers.cancel();
             state.network = NetworkStatus::Resynchronizing;
             ui.status_text = format!("Resynchronizing: {error}");
             movement.cancel_drag();
             movement.actors.rollback();
         }
     }
+    if is_receipt {if let Err(reason)=ui.management.transport_transfers.received(state) {reason.clone_into(&mut ui.status_text);}}
     log::debug!("Gameplay UI reconciliation client_reconcile_ms={} revision={}",started.elapsed().as_millis(),authority.session.revision());
 }
 

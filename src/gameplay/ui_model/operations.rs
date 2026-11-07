@@ -50,6 +50,8 @@ pub struct OperationDialog {
     pub confirmation_focus: Option<String>,
     /// Original `QueryLoadQueue` returns to `ItemsBox` only after real enqueue/ack.
     pub close_load_on_submit: bool,
+    /// One whole explicit cargo intention approved by this exact source Yes/No.
+    pub transfer_plan:Option<super::transport::transfers::Plan>,
     /// Original local Save-name snapshot/deferred effect; no fake HTTP action.
     pub queue_save: Option<super::management::saved::save::Capture>,
     /// Original file Delete question; immutable profile identity/complete byte version.
@@ -391,6 +393,7 @@ impl OperationDialog {
             confirmation: Vec::new(),
             confirmation_focus: None,
             close_load_on_submit: false,
+            transfer_plan:None,
             queue_save: None,
             queue_delete: None,
             queue_overwrite: None,

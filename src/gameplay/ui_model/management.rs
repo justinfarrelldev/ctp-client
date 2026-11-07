@@ -373,6 +373,8 @@ pub struct ManagementUi {
     pub audio_track: Option<usize>,
     /// Source cargo inspection/selection and immutable map-target capture.
     pub transport: super::transport::State,
+    /// Explicit selected/all cargo intention, never optimistic canonical units.
+    pub transport_transfers:super::transport::transfers::Queue,
     /// Resolved manager roots cached once, not reparsed every SDL frame.
     pub layouts: Arc<BTreeMap<ManagerKind, LayoutNode>>,
     /// Cached source docked advice windows, sharing the main manager lifecycle.
@@ -451,6 +453,7 @@ impl ManagementUi {
             audio: crate::gameplay::audio::options::AudioOptions::default(),
             audio_track: None,
             transport: super::transport::State::default(),
+            transport_transfers:super::transport::transfers::Queue::default(),
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
             show_fps:false,

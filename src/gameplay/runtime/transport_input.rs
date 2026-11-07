@@ -1,6 +1,6 @@
 //! Original lower-panel transport targeting; no synthetic cargo movement/orders.
 use super::{Camera, GameState, InGameUiModel, MovementInputState, RuntimeAuthority};
-use crate::gameplay::ui_model::{ControlPanelTab, management::ManagerIntent, transport};
+use crate::gameplay::ui_model::{ControlPanelTab, transport};
 use sdl2::{
     event::{Event, WindowEvent},
     keyboard::{Keycode, Mod},
@@ -29,6 +29,7 @@ pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel, movement: &mut Mo
 /// Cancel before modal consumers can swallow an event, while preserving their keys.
 pub(super) fn prepare(event: &Event, state: &GameState, ui: &mut InGameUiModel) -> bool {
     let was_target = ui.management.transport.targeting();
+    let was_transfer=ui.management.transport_transfers.is_active();
     transport::reconcile(state, ui);
     let blocked = super::cursor::pointer_blocked(state, ui);
     let explicit = matches!(
@@ -80,6 +81,7 @@ pub(super) fn prepare(event: &Event, state: &GameState, ui: &mut InGameUiModel) 
         }
         _ => false,
     };
+    if explicit||lost {ui.management.transport_transfers.cancel();}
     if blocked || explicit || lost || changed {
         ui.management.transport.cancel_target();
     }
@@ -88,7 +90,7 @@ pub(super) fn prepare(event: &Event, state: &GameState, ui: &mut InGameUiModel) 
     {
         ui.management.transport.close();
     }
-    was_target && explicit && !blocked
+    (was_target||was_transfer) && explicit && !blocked
 }
 /// Only the owned map cell delivery is consumed; other input retains its owner.
 pub(super) fn consume(
@@ -141,16 +143,8 @@ pub(super) fn consume(
     {
         if !super::click_in_non_map_ui(x, y) {
             movement.deactivate();
-            if let Some(command) = camera
-                .screen_to_tile(x, y)
-                .and_then(|point| transport::choose(state, ui, point))
-            {
-                super::management_input::apply(
-                    ManagerIntent::Submit(command),
-                    state,
-                    ui,
-                    authority,
-                );
+            if let Some(plan) = camera.screen_to_tile(x,y).and_then(|point|transport::choose_plan(state,ui,point)) {
+                super::transport_delivery::deliver(plan,state,ui,authority);
             }
             return true;
         }

@@ -82,6 +82,8 @@ mod operation_input;
 mod combat;
 /// Original cargo inspection, keyboard unload and revision-bound map targets.
 mod transport_input;
+/// Receipt-serialized selected/all cargo intention and whole-intent approval.
+mod transport_delivery;
 /// Gameplay frame rendering.
 mod render;
 /// Original source information modal without constructing a game world.

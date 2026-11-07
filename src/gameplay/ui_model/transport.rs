@@ -1,8 +1,5 @@
-//! Own source transport inspection and revision-bound single-cargo unloading.
-use super::{
-    InGameUiModel,
-    management::{ManagerCommand, ManagerWidget},
-};
+//! Own source transport inspection and immutable selected/all-cargo unloading.
+use super::{InGameUiModel, management::ManagerWidget};
 use crate::gameplay::{
     model::{GameState, MapPoint, UnitId},
     server::{ServerUnitProjection, interface::LegalAction},
@@ -15,6 +12,8 @@ const SLOTS: usize = 5_usize;
 mod panel;
 /// Immutable map target capture and current received-action matching.
 mod targeting;
+/// Explicit multi-cargo intents, serialized with fresh unsent authorization only.
+pub mod transfers;
 
 /* Released ctp2_source/ctp2_code/ui/interface/UnitControlPanel.cpp::
  * {constructor,SetSelectionMode,UpdateSingleSelectionDisplay,
@@ -30,8 +29,10 @@ mod targeting;
  * Server visibility.go::{embarkActions,disembarkActions} publishes literal
  * passenger/carrier or passenger/tile payloads. Cargo has EMPTY tile_id and is
  * correctly absent from map actors; read only the own viewer, never fabricate a
- * cargo actor/position. Ordinary HTTP disembark is single-unit: selecting multiple
- * cargo cannot become a speculative batch/revision chain. Same-tile-only boarding
+ * cargo actor/position. Ordinary HTTP disembark is single-unit: transfers.rs
+ * captures explicit selected/all cargo and one target, then runtime delivers
+ * freshly authorized UNSENT exact bodies only after OWN receipts. No fake atomic
+ * payload, rejected-command replay or optimistic cargo membership. Same-tile-only boarding
  * and missing group/adjacent boarding support are server gaps, not permission to
  * move land units onto water or mint membership locally. No server calls here.
  */
@@ -162,6 +163,7 @@ pub(in crate::gameplay) fn apply(
         return false;
     };
     let carried = cargo(state, &transport.id);
+    ui.management.transport_transfers.cancel();
     let local = &mut ui.management.transport;
     match action {
         Action::Inspect => {
@@ -239,12 +241,21 @@ pub(in crate::gameplay) fn begin_unload(state: &GameState, ui: &mut InGameUiMode
     targeting::begin(state, ui)
 }
 /// Resolve a map cell against captured/current public offers without changing facts.
+#[cfg(test)]
 pub(in crate::gameplay) fn choose(
     state: &GameState,
     ui: &mut InGameUiModel,
     point: MapPoint,
-) -> Option<ManagerCommand> {
+) -> Option<super::management::ManagerCommand> {
     targeting::choose(state, ui, point)
+}
+/// Resolve every captured passenger at one exact map cell as one immutable intent.
+pub(in crate::gameplay) fn choose_plan(
+    state: &GameState,
+    ui: &mut InGameUiModel,
+    point: MapPoint,
+) -> Option<transfers::Plan> {
+    targeting::choose_plan(state, ui, point)
 }
 /// Cursor eligibility is based on the same exact current target, not local simulation.
 pub(in crate::gameplay) fn accepts(state: &GameState, ui: &InGameUiModel, point: MapPoint) -> bool {

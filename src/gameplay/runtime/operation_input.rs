@@ -104,21 +104,10 @@ pub(super) fn consume(
             if super::combat::confirm(state, ui, command) { return true; }
         }
     }
+    let transfer=ui.operation.as_ref().and_then(|question|question.transfer_plan.clone());
     let submitted = selected
         .filter(|command| command.valid_for(state))
-        .is_some_and(|command| {
-            if matches!(
-                command.route.as_str(),
-                "propose-agreement" | "respond-agreement"
-            ) {
-                ui.management.open_diplomatic_review(state, command)
-            } else {
-                authority.is_some_and(|active| {
-                    active.session.revision() == command.revision
-                        && submit_authoritative_command(active, state, &command.route, command.payload)
-                })
-            }
-        });
+        .is_some_and(|command|submit(command,transfer,state,ui,authority));
     /* Original EditQueue.cpp::LoadQueryCallback exits Load mode after approval.
      * Here only accepted immutable enqueue/ack qualifies; failure/stale/pending
      * keeps Query and browser captured, and Cancel closes only the question.
@@ -133,6 +122,19 @@ pub(super) fn consume(
         ui.management.refresh_build_description(state);
     }
     true
+}
+
+/// Dispatch a validated native choice; a whole captured transfer cannot degrade
+/// into its first passenger. Non-transfer commands retain their existing path.
+fn submit(command:ManagerCommand,transfer:Option<crate::gameplay::ui_model::transport::transfers::Plan>,state:&mut GameState,ui:&mut InGameUiModel,authority:Option<&mut RuntimeAuthority>)->bool {
+    if let Some(plan)=transfer {
+        return plan.first()==Some(&command)&&super::transport_delivery::enqueue(plan,state,ui,authority);
+    }
+    if matches!(command.route.as_str(),"propose-agreement"|"respond-agreement") {
+        ui.management.open_diplomatic_review(state,command)
+    } else {
+        authority.is_some_and(|active|active.session.revision()==command.revision&&submit_authoritative_command(active,state,&command.route,command.payload))
+    }
 }
 
 /// Original Unicode editing and explicit keyboard choice acceptance.

@@ -1,6 +1,8 @@
 //! Original carrier/cargo interaction against inert, server-shaped projections.
 /// Same source treaty approval captures exact cargo command once, including No/stale.
 mod approval;
+/// Explicit selected/all multi-cargo intent, receipt-serialized through inert IO.
+mod batch_tests;
 /// Cancellation, hostile approval, exact native target and malformed-scope cases.
 mod negatives;
 /// Independent source backdrop/icon/bevel/tick native framebuffer checks.
