@@ -53,6 +53,41 @@ fn accept_offer(
     }
 }
 
+/* SDL2 release-2.26.5 src/video/SDL_video.c::{ShouldMinimizeOnFocusLoss,
+ * SDL_OnWindowFocusLost} defaults AUTO to minimize exclusive fullscreen when
+ * display-mode switching is enabled, despite SDL_hints.h's shortened description.
+ * Actual GTK -> menu-owned SDL -> gameplay X11 diagnostic loses native host
+ * visibility on switch-away: offscreen iconic rectangle and no hit/keyboard on
+ * return, although SDL may report FocusGained. Explicit false keeps the same
+ * native window accessible; it does not raise/focus or fabricate input events.
+ * Released ctp2_source/ctp2_code/ui/aui_common/aui_ui.cpp::aui_UI::{AltTabIn,AltTabOut} is behavioral reference, not the
+ * implementation of this modern SDL/X11 policy. graphics.ldl::GraphicsWindow
+ * controls, requested True/Desktop/Windowed mode, resolution and scaling stay.
+ * Other video drivers retain native defaults. DEFAULT priority preserves every
+ * explicit SDL environment/normal/override hint, including opted-in minimization.
+ */
+/// Configure the native X11 focus-loss default before entering fullscreen.
+#[cfg(not(test))]
+pub fn configure(driver: &str) {
+    if minimization_default(
+        driver,
+        sdl2::hint::set_video_minimize_on_focus_loss_with_priority,
+    ) {
+        log::debug!("X11 fullscreen focus-loss minimization default disabled");
+    }
+}
+/// Tests must never mutate SDL's process-global hint table or real desktop.
+#[cfg(test)]
+pub const fn configure(_driver: &str) {}
+
+/// Injectable priority-sensitive boundary; rejection never escalates or retries.
+fn minimization_default(driver: &str, set: impl FnOnce(bool, &sdl2::hint::Hint) -> bool) -> bool {
+    driver == "x11" && set(false, &sdl2::hint::Hint::Default)
+}
+/// Fileless driver/priority/rejection checks for focus-loss window lifetime.
+#[cfg(test)]
+mod minimization_tests;
+
 #[cfg(test)]
 mod tests {
     use sdl2::event::{Event, WindowEvent};

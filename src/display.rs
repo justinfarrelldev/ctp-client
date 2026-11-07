@@ -132,6 +132,7 @@ fn after_context_release<T>(release:impl FnOnce(),create:impl FnOnce()->Result<T
 
 /// Applies presentation without replacing the canvas, textures, audio or session.
 pub fn apply(window: &mut Window, mode: Ctp2DisplayMode) -> Result<(), String> {
+    focus::configure(window.subsystem().current_video_driver());
     transition(window, mode)
 }
 
