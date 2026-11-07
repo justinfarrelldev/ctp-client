@@ -35,6 +35,8 @@ mod ui_layer;
 mod battle_bevel;
 /// Exact patternless source switch background/icon composition before bevel.
 mod source_switch;
+/// Source-identical disjoint map herald/HP/flag composition and bounded native cache.
+pub(super) mod herald;
 #[cfg(test)]
 mod tests;
 /// Directional action/frame uploads and sequence sampling.
@@ -107,6 +109,8 @@ pub(super) struct GameplayTextures<'texture> {
     icons: BTreeMap<u16, RgbaImage>,
     /// Uploaded map icons keyed by index and replacement color.
     colored_icons: BTreeMap<(u16, [u8; 3]), Texture<'texture>>,
+    /// Renderer-local retained map herald recipes, never actor/world ownership.
+    heralds:herald::Cache<'texture>,
     /// Full directional/action sprite groups with lazily uploaded frames.
     units: units::UnitTextures<'texture>,
     /// Original city visual recipes, separate from authoritative gameplay facts.
@@ -164,6 +168,7 @@ impl<'texture> GameplayTextures<'texture> {
             retained:retained::Layers::default(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
+            heralds:herald::Cache::default(),
             units: units::UnitTextures::default(),
             city_catalog: crate::gameplay::assets::cities::CityArtCatalog::default(),
             cities: BTreeMap::new(),
@@ -206,6 +211,7 @@ impl<'texture> GameplayTextures<'texture> {
             ui: Vec::new(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
+            heralds:herald::Cache::default(),
             units: units::UnitTextures::default(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),

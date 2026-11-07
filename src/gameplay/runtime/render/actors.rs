@@ -26,6 +26,9 @@ mod selection_tests;
 mod stacks;
 /// Authoritative map-health samples and original herald-bar painting.
 pub(super) mod health;
+/// Native source-copy work and exact retained-versus-reference actor pixels.
+#[cfg(test)]
+mod herald_tests;
 
 /// Current sampled source masks and exact group IDs, never canonical-cell guesses.
 pub(super) fn hit_targets(
@@ -98,6 +101,10 @@ pub(super) fn draw_units(
     camera: &Camera,
     input: &MovementInputState,
 ) -> Result<(), GameplayError> {
+    draw_units_mode(canvas,textures,state,camera,input,true)
+}
+/// Same complete actor painter; direct mode is the unchanged native pixel oracle.
+fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,input:&MovementInputState,retained:bool)->Result<(),GameplayError> {
     for presented in stacks::prepare_scene(textures, state, camera, input)? {
         let unit = presented.unit;
         let sprite = presented.sprite;
@@ -153,8 +160,15 @@ pub(super) fn draw_units(
          * This change restores identity/color only, without changing geometry.
          */
         let color=textures.player_color(state,&unit.owner,false);
-        draw_stack_shield(canvas,textures,stack,shield_x,shield_y,color,presented.health)?;
-        draw_flag(canvas,textures,color,shield_x,shield_y)?;
+        /* Released UnitActor::{DrawHerald,DrawHealthBar,DrawStackingIndicator}
+         * /tileset.h::MAPICON_HERALD* define these same source glyphs. Cache only
+         * disjoint existing herald/HP/flag regions (textures/herald.rs), never
+         * group actors, flatten the sprite/shadow or alter their painter order.
+         */
+        if !retained||!crate::gameplay::runtime::textures::herald::draw(canvas,textures,herald_index(stack),color,(shield_x,shield_y),|width|presented.health.map(|sample|sample.pixels(width)))? {
+            draw_stack_shield(canvas,textures,stack,shield_x,shield_y,color,presented.health)?;
+            draw_flag(canvas,textures,color,shield_x,shield_y)?;
+        }
         if Some(unit.id) == input.active_unit() || Some(unit.id) == state.selected_unit {
             draw_selection(
                 canvas,
@@ -184,6 +198,8 @@ fn draw_flag(
         canvas
             .copy(flag, None, Rect::new(x, top, size.width, size.height))
             .map_err(runtime_error)?;
+        #[cfg(test)]
+        crate::gameplay::runtime::textures::herald::note(textures);
     }
     Ok(())
 }
@@ -246,6 +262,10 @@ pub(super) fn unit_target_rect(
     )
 }
 
+/// Original single/numbered stack icon identity, shared by direct/retained paths.
+fn herald_index(count:usize)->u16 {
+    if count<=1_usize {6_u16}else{10_u16.saturating_add(u16::try_from(count.min(9_usize)).map_or(2_u16,|value|value))}
+}
 /// Paints original herald silhouettes/numbers, including a four-pixel health bar.
 pub(super) fn draw_stack_shield(
     canvas: &mut Canvas<Window>,
@@ -256,16 +276,14 @@ pub(super) fn draw_stack_shield(
     color: Color,
     health: Option<health::Sample>,
 ) -> Result<(), GameplayError> {
-    let index = if count <= 1_usize {
-        6_u16
-    } else {
-        10_u16.saturating_add(u16::try_from(count.min(9_usize)).map_or(2_u16, |v| v))
-    };
+    let index = herald_index(count);
     if let Some(icon) = textures.map_icon(index, color)? {
         let size = icon.query();
         canvas
             .copy(icon, None, Rect::new(x, y, size.width, size.height))
             .map_err(runtime_error)?;
+        #[cfg(test)]
+        crate::gameplay::runtime::textures::herald::note(textures);
         if let Some(sample)=health {sample.draw(canvas,x,y,size.width)?;}
     }
     Ok(())

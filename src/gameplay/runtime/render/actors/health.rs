@@ -29,11 +29,15 @@ impl Sample {
      * server withheld. No LDL defines map-actor health; existing shield anchors
      * are unchanged and no unknown/private member becomes a full green bar.
      */
+    /// Exact current source pixel width/color, shared by retained/direct painters.
+    pub(super) fn pixels(self,width:u32)->(u32,Color) {
+        let ratio=self.ratio();let color=if ratio<0.25_f64 {Color::RGB(255_u8,0_u8,0_u8)}else if ratio<0.50_f64 {Color::RGB(255_u8,179_u8,69_u8)}else if ratio<0.75_f64 {Color::RGB(255_u8,255_u8,0_u8)}else{Color::RGB(0_u8,255_u8,0_u8)};
+        (health::filled(ratio,width.saturating_sub(2_u32)),color)
+    }
     /// Draws the retail map bar independently of UI scaling and portrait styling.
     pub(super) fn draw(self,canvas:&mut Canvas<Window>,x:i32,y:i32,width:u32)->Result<(),GameplayError> {
-        let ratio=self.ratio();let color=if ratio<0.25_f64 {Color::RGB(255_u8,0_u8,0_u8)}else if ratio<0.50_f64 {Color::RGB(255_u8,179_u8,69_u8)}else if ratio<0.75_f64 {Color::RGB(255_u8,255_u8,0_u8)}else{Color::RGB(0_u8,255_u8,0_u8)};
+        let (filled,color)=self.pixels(width);
         canvas.set_draw_color(Color::RGB(0_u8,0_u8,0_u8));canvas.fill_rect(Rect::new(x,y.saturating_sub(4_i32),width,4_u32)).map_err(runtime_error)?;
-        let filled=health::filled(ratio,width.saturating_sub(2_u32));
         if filled>0_u32 {canvas.set_draw_color(color);canvas.fill_rect(Rect::new(x.saturating_add(1_i32),y.saturating_sub(3_i32),filled,2_u32)).map_err(runtime_error)?;}
         Ok(())
     }
