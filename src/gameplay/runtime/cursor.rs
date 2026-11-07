@@ -19,6 +19,10 @@ pub(super) enum CursorKind {
     NoMove,
     /// Currently authorized unique army attack, independent of movement pathing.
     Assault,
+    /// Exact selected cargo has a current unload offer at this map cell.
+    Unload,
+    /// Pending unload has no exact current offer at this map cell.
+    NoUnload,
     /// Scroll toward the top edge.
     ScrollUp,
     /// Scroll toward the bottom edge.
@@ -37,6 +41,12 @@ impl CursorKind {
             Self::Move => (2, (21, 21)),
             Self::NoMove => (3, (21, 21)),
             Self::Assault => (4, (21, 21)),
+            /* Orders.txt::ORDER_UNLOAD cursor68/invalid69;
+             * english/uidata/layouts/civ3.ldl::CivMouse names UC066/UC067,
+             * both hotspot13/13. art() uses actual file numbers, not LDL index.
+             */
+            Self::Unload => (66,(13,13)),
+            Self::NoUnload => (67,(13,13)),
             Self::ScrollUp => (10, (23, 0)),
             Self::ScrollDown => (11, (23, 45)),
             Self::ScrollLeft => (12, (0, 23)),
@@ -51,7 +61,7 @@ impl CursorKind {
             Self::ScrollDown => (0, 1),
             Self::ScrollLeft => (-1, 0),
             Self::ScrollRight => (1, 0),
-            Self::Hand | Self::Move | Self::NoMove | Self::Assault => (0, 0),
+            Self::Hand | Self::Move | Self::NoMove | Self::Assault | Self::Unload | Self::NoUnload => (0, 0),
         }
     }
 }
@@ -135,9 +145,11 @@ pub(super) fn cursor_for_frame(
     let Some((x, y)) = ui.pointer else {
         return CursorKind::Hand;
     };
-    if click_in_non_map_ui(x, y) || input.active_unit().is_none() {
-        return CursorKind::Hand;
+    if click_in_non_map_ui(x, y) {return CursorKind::Hand;}
+    if ui.management.transport.targeting() {
+        return if ui.hovered_tile.is_some_and(|point|crate::gameplay::ui_model::transport::accepts(state,ui,point)) {CursorKind::Unload}else{CursorKind::NoUnload};
     }
+    if input.active_unit().is_none() {return CursorKind::Hand;}
     if input.presentation_stale(state)
         || (!input.has_drag() && input.presented_unit_at(state, x, y).is_some())
     {

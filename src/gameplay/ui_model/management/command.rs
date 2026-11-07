@@ -16,6 +16,13 @@ impl ManagerCommand {
         else {
             return false;
         };
+        /* Released UnitControlPanel::GetSelectedCargo -> ArmyData::FinishUnloadOrder
+         * binds the chosen cargo to its current own carrier, including after the
+         * source VerifyAttack question. A literal old body alone cannot authorize
+         * a foreign/reparented passenger on a same-revision metadata refresh.
+         * transport::unload_actions also preserves the exact published body.
+         */
+        if self.route=="disembark"&&!super::super::transport::unload_actions(state).iter().any(|action|action.payload==self.payload) {return false;}
         if let Some(valid) = policy::validate(viewer, &self.route, &self.payload) {
             return valid;
         }

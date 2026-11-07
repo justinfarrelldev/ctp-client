@@ -157,7 +157,7 @@ mod trade_layout_tests;
 #[cfg(test)]
 mod trade_tests;
 /// Original control-tree geometry, active panels and dynamic list insertion.
-mod tree;
+pub(super) mod tree;
 /// Original per-control typography and fileless measured text metadata.
 pub mod typography;
 /// Native-font choice and style-metric regressions.
@@ -241,6 +241,8 @@ pub struct ManagerCommand {
 /// Semantic interaction available to real SDL input and accessible automation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManagerIntent {
+    /// Original carrier portrait/cargo switches, local until exact unload approval.
+    Transport(super::transport::Action),
     /// Original local template callback, never an authoritative city operation.
     Custom(saved::custom::Action),
     /// Explicit revision-bound input/target dialog; opening never submits.
@@ -369,6 +371,8 @@ pub struct ManagementUi {
     pub audio: crate::gameplay::audio::options::AudioOptions,
     /// Explicit track selection is an event even when selecting the same track again.
     pub audio_track: Option<usize>,
+    /// Source cargo inspection/selection and immutable map-target capture.
+    pub transport: super::transport::State,
     /// Resolved manager roots cached once, not reparsed every SDL frame.
     pub layouts: Arc<BTreeMap<ManagerKind, LayoutNode>>,
     /// Cached source docked advice windows, sharing the main manager lifecycle.
@@ -446,6 +450,7 @@ impl ManagementUi {
             advisor_layouts:Arc::new(advisor_layouts),
             audio: crate::gameplay::audio::options::AudioOptions::default(),
             audio_track: None,
+            transport: super::transport::State::default(),
             display_mode: crate::config::ctp2_options::Ctp2DisplayMode::default(),
             ui_scale: crate::config::ctp2_options::ui_scale::UiScale::default(),
             show_fps:false,

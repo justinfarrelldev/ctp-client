@@ -718,7 +718,7 @@ fn root_rect(node: &LayoutNode) -> MenuRect {
 }
 
 /// AUI anchors are parent-relative; missing group extents do not alter children.
-pub(super) fn child_rect(node: &LayoutNode, parent: MenuRect) -> MenuRect {
+pub(in crate::gameplay::ui_model) fn child_rect(node: &LayoutNode, parent: MenuRect) -> MenuRect {
     let width = dimension(
         node,
         "width",

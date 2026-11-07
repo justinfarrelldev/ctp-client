@@ -326,6 +326,7 @@ pub(super) fn apply(
          * native/accessibility dispatcher, never submit_authoritative_command.
          */
         ManagerIntent::Custom(action) => apply_custom(ui,state,action),
+        ManagerIntent::Transport(action) => {crate::gameplay::ui_model::transport::apply(state,ui,action);},
         ManagerIntent::Dialog(dialog) => ui.operation = Some(*dialog),
         ManagerIntent::Append(command) => super::production_input::enqueue(command, state, ui, authority),
         ManagerIntent::Submit(command) => {

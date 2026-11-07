@@ -49,6 +49,8 @@ mod operation_tests;
 pub mod operations;
 /// Stable source-aligned expanded unit/army grid.
 pub mod stack;
+/// Original own transport/cargo presentation and immutable unload targeting.
+pub mod transport;
 /// Local source tooltip ownership and native/semantic footer agreement.
 pub(in crate::gameplay) mod status;
 /// Source footer descriptions use semantic identities and preserve authority status.

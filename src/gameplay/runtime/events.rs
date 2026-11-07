@@ -15,11 +15,13 @@ fn prepare_pointer_event(
     state: &GameState,
     ui: &mut InGameUiModel,
     movement: &mut MovementInputState,
-) {
+) -> bool {
     combat::cancel_targeting(event, state, ui, movement);
+    let cancelled=super::transport_input::prepare(event,state,ui);
     radar::cancel_blocked(event, state, ui, movement);
     cursor::track_pointer(event, ui, movement);
     camera_input::prepare(event, state, ui, movement);
+    cancelled
 }
 
 /// Preserve the original modal/navigation/command ownership order. The camera
@@ -32,7 +34,7 @@ pub(super) fn dispatch_event(
     movement: &mut MovementInputState,
     mut authority: Option<&mut RuntimeAuthority>,
 ) -> Option<GameplayOutcome> {
-    prepare_pointer_event(event, state, ui, movement);
+    if prepare_pointer_event(event, state, ui, movement) {return None;}
     if battle_input::consume(event, ui) {
         return None;
     }
@@ -47,6 +49,7 @@ pub(super) fn dispatch_event(
     {
         return None;
     }
+    if super::transport_input::consume(event,state,ui,camera,movement,authority.as_deref_mut()) {return None;}
     if camera_input::consume(event, state, ui, movement) {
         return None;
     }

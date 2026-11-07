@@ -33,6 +33,8 @@ mod pictures;
 mod ui_layer;
 /// Original Battle View five-pixel art-derived viewport frame.
 mod battle_bevel;
+/// Exact patternless source switch background/icon composition before bevel.
+mod source_switch;
 #[cfg(test)]
 mod tests;
 /// Directional action/frame uploads and sequence sampling.

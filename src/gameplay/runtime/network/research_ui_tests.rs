@@ -18,6 +18,8 @@ mod completion_tests;
 mod selection_tests;
 /// Source army rows/switches and receipt-safe local selection through inert IO.
 mod army_ui_tests;
+/// Original transport inspection and exact loading/unloading through inert IO.
+mod transport_ui_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

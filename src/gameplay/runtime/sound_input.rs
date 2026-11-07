@@ -1,6 +1,8 @@
 //! Presentation sounds at input/received-data boundaries, never guessed gameplay.
 #[cfg(test)]
 mod tests;
+/// Explicit own transport membership transitions, never passenger footsteps.
+mod transport;
 use super::{Camera, MovementInputState, RuntimeAuthority};
 use crate::gameplay::{GameplayOutcome, audio::{self, GameplaySound, SoundRequest, UnitSound}, model::{GameState, PlayerId}, ui_model::InGameUiModel};
 use sdl2::event::Event;
@@ -52,6 +54,7 @@ pub(super) fn handle_event(event: &Event, state: &mut GameState, ui: &mut InGame
 pub(super) fn received(before: &GameState, after: &GameState, ui: &mut InGameUiModel) {
     let (Some(old), Some(new)) = (before.viewer.as_ref(), after.viewer.as_ref()) else { return; };
     if old == new { return; }
+    transport::received(before,after,ui);
     /* Released gs/gameobj/bldque.cpp::BuildQueue::InsertTail and InsertBefore
      * play GAMESOUNDS_BUILDING_STARTED as SOUNDTYPE_VOICE only when the old
      * queue is empty and m_owner is the visible player. gamesounds.cpp and
@@ -75,7 +78,7 @@ pub(super) fn received(before: &GameState, after: &GameState, ui: &mut InGameUiM
         if city.owner == PlayerId::Human && !cities.contains(&city.id) { ui.sound_requests.push(SoundRequest::Game(GameplaySound::Settle)); }
     }
     for unit in new.units.iter().filter(|unit| !unit.type_id.is_empty()) {
-        if units.get(unit.id.as_str()).is_some_and(|previous| previous.type_id == unit.type_id && previous.tile_id != unit.tile_id) {
+        if units.get(unit.id.as_str()).is_some_and(|previous| previous.type_id == unit.type_id && previous.tile_id != unit.tile_id && transport::on_map(previous)&&transport::on_map(unit)) {
             ui.sound_requests.push(SoundRequest::Unit(unit.type_id.clone(), UnitSound::Move));
             if after.roster.viewer() == Some(unit.owner_id.as_str()) && sample(ui) % 3_u32 == 0_u32 { ui.sound_requests.push(SoundRequest::Unit(unit.type_id.clone(), UnitSound::Acknowledge)); }
         }

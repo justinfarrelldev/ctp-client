@@ -185,7 +185,13 @@ fn draw_unit_panel(
     fonts: crate::gameplay::runtime::fonts::RenderFonts<'_, '_, '_>,
 ) -> Result<(), GameplayError> {
     let font = fonts.body;
-    panel_art(
+    /* Released UnitControlPanel::SetSelectionMode/UpdateTransportSelectionDisplay
+     * shows only controlpanel.ldl::UnitSelectionDisplay.TransportSelect(upfg53),
+     * keeping sibling UnitSelect above it. Never repaint SingleSelect underneath
+     * its transparent art or put the body over the original unit-label spinner.
+     */
+    let cargo_view=crate::gameplay::ui_model::transport::visible(state,ui);
+    if cargo_view {draw_transport(canvas,textures,state,ui,fonts)?;} else {panel_art(
         canvas,
         textures,
         if ui.stack_expanded {
@@ -195,7 +201,7 @@ fn draw_unit_panel(
         },
         189,
         45,
-    )?;
+    )?;}
     panel_art(canvas, textures, "upfg06.rim", 364, 55)?;
     // Unit-label spinner is a three-part sizable image plus the next-unit arrow.
     for (name, x, width) in [
@@ -212,7 +218,7 @@ fn draw_unit_panel(
     }
     if let Some(unit) = state.selected_unit() {
         let art = textures.unit_art(state, unit)?;
-        if let Some(art) = art.as_ref() {
+        if let Some(art) = art.as_ref().filter(|_|!cargo_view) {
             if let Some(portrait) = textures.dynamic_ui(&art.portrait)? {
                 canvas
                     .copy(portrait, None, panel_rect(207, 78, 96, 72))
@@ -254,6 +260,7 @@ fn draw_unit_panel(
             LABEL,
             false,
         )?;
+        if !cargo_view {
         draw_unit_values(canvas, source, unit.movement_points, ui, fonts)?;
         draw_health(
             canvas,
@@ -285,8 +292,17 @@ fn draw_unit_panel(
             color,
             None,
         )?;
+        }
     }
+    if !cargo_view {draw_transport(canvas,textures,state,ui,fonts)?;}
     draw_orders(canvas, textures, state)
+}
+/// Source transport descriptors paint the same controls used for accessible input.
+fn draw_transport(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,fonts:crate::gameplay::runtime::fonts::RenderFonts<'_, '_, '_>)->Result<(),GameplayError> {
+    for widget in crate::gameplay::ui_model::transport::widgets(state,ui) {
+        super::management::draw_widget(canvas,textures,&widget,fonts.control(&widget.node))?;
+    }
+    Ok(())
 }
 
 /// Paints the six received values with the actual inherited numeric face.

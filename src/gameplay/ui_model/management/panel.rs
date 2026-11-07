@@ -38,7 +38,7 @@ pub(super) fn widgets(
         ControlPanelTab::City => "CityTab",
         ControlPanelTab::Messages => "MessageTab",
         ControlPanelTab::TileImprovements => "TilesTab",
-        ControlPanelTab::Unit => return Vec::new(),
+        ControlPanelTab::Unit => return super::super::transport::widgets(state,ui),
     };
     let Some(body) = management
         .panel

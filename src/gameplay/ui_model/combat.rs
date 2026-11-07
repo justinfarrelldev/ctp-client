@@ -123,6 +123,12 @@ pub fn unavailable_reason(state: &GameState, unit: UnitId, point: MapPoint) -> &
 /// Visible public owner for the original SLIC civilization/treaty warning.
 pub(in crate::gameplay) fn defending_owner<'state>(state:&'state GameState,command:&ManagerCommand)->Option<&'state str> {
     let viewer=state.viewer.as_ref()?;
+    if command.route=="disembark" {
+        let tile=command.payload["tile_id"].as_str()?;
+        let mut cities=viewer.cities.iter().filter(|city|city.tile_id==tile);
+        let city=cities.next()?;
+        return (!city.stale&&!city.owner_id.is_empty()&&cities.next().is_none()).then_some(city.owner_id.as_str());
+    }
     if let Some(tile)=command.payload["target_tile_id"].as_str() {
         let own=viewer.interface.viewer_player_id.as_ref().and_then(serde_json::Value::as_str)?;
         let mut occupants=viewer.units.iter().filter(|unit|unit.tile_id==tile&&unit.owner_id!=own&&unit.facts["transport_id"].as_str().is_none_or(str::is_empty)&&unit.facts["in_space"].as_bool()!=Some(true));
@@ -135,9 +141,19 @@ pub(in crate::gameplay) fn defending_owner<'state>(state:&'state GameState,comma
 /// Missing diplomatic knowledge is never permission to skip approval.
 #[must_use]
 pub fn needs_confirmation(state: &GameState, command: &ManagerCommand) -> bool {
-    if command.route != "combat" {
-        return false;
-    }
+    /* Released ArmyData.cpp::FinishUnloadOrder queues debark MOVE_TO ->
+     * MoveIntoForeigner/VerifyAttack for a foreign city; script.slc110/110b and
+     * messagebox.ldl::ModalWindow supply the SAME approval as other attacks.
+     * Server units.go::{disembarkContext,captureMovementDestinationContext}
+     * can capture an empty foreign city/start war in this one command. Never
+     * bypass consent just because the actor is off-map cargo. Only current
+     * public city ownership participates; no hidden-owner/terrain inference.
+     */
+    let unload_capture=command.route=="disembark"&&state.viewer.as_ref().is_some_and(|viewer| {
+        command.payload["tile_id"].as_str().is_some_and(|tile|viewer.cities.iter().any(|city|city.tile_id==tile&&Some(city.owner_id.as_str())!=state.roster.viewer()))
+    });
+    if command.route != "combat"&&!unload_capture {return false;}
+
     let Some(viewer) = state.viewer.as_ref() else {
         return true;
     };

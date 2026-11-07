@@ -185,6 +185,11 @@ pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<Gam
                 ControlIntent::SelectedOrder("embark"),
                 !candidate_orders(state, "embark").is_empty(),
             ),
+            /* Released Orders.txt::ORDER_UNLOAD(slot10/upsi03) ->
+             * UnitControlPanel::GiveOrder/ControlPanelWindow::BeginOrderDelivery
+             * consumes explicit cargo switches; payload actor is cargo, not ship.
+             */
+            10 => ("Unload",ControlIntent::SelectedOrder("disembark"),crate::gameplay::ui_model::transport::can_unload(state)),
             11 => (
                 "Disband",
                 ControlIntent::Action(InGameAction::Disband),
@@ -380,6 +385,7 @@ pub(super) fn apply_intent(
                 }
             }
         }
+        ControlIntent::SelectedOrder("disembark") => {super::transport_input::begin(state,ui,movement);}
         ControlIntent::SelectedOrder(route) => {
             if let Some(action) = selected_order(state, route).cloned() {
                 super::context_input::apply_context_intent(

@@ -80,6 +80,8 @@ mod network_worker_tests;
 mod operation_input;
 /// Shared pre-war approval for all combat order origins.
 mod combat;
+/// Original cargo inspection, keyboard unload and revision-bound map targets.
+mod transport_input;
 /// Gameplay frame rendering.
 mod render;
 /// Original source information modal without constructing a game world.
@@ -329,6 +331,7 @@ fn handle_left_click(
         .find(|widget| widget.rect.contains(x, y) && widget.intent.is_some())
         .and_then(|widget| widget.intent)
     {
+        if matches!(intent,crate::gameplay::ui_model::management::ManagerIntent::Transport(_)) {movement.deactivate();}
         management_input::apply(intent, state, ui, authority);
         return None;
     }

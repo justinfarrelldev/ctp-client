@@ -151,6 +151,7 @@ fn apply_data(authority: &mut RuntimeAuthority, state: &mut GameState, ui: &mut 
         else if recovering { "State resynchronized.".clone_into(&mut ui.status_text); }
         else if ui.status_text != "State resynchronized." { ui.status_text.clear(); }
     }
+    crate::gameplay::ui_model::transport::reconcile(state,ui);
     movement.retain_selectable(state);
 }
 

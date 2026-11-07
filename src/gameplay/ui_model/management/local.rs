@@ -22,6 +22,6 @@ pub(super) fn apply(ui:&mut ManagementUi,intent:ManagerIntent)->bool {
         },
         ManagerIntent::LibraryBack=>{let changed=ui.library.go_back();if changed {chart::reset(view);view.scroll.clear();}changed},
         ManagerIntent::LibraryForward=>{let changed=ui.library.go_forward();if changed {chart::reset(view);view.scroll.clear();}changed},
-        ManagerIntent::Close|ManagerIntent::Custom(_)|ManagerIntent::Open(_)|ManagerIntent::ForCity(..)|ManagerIntent::ContactDetails(_)|ManagerIntent::Dialog(_)|ManagerIntent::Append(_)|ManagerIntent::Submit(_)|ManagerIntent::Article(_)|ManagerIntent::ChartArticle(_)|ManagerIntent::Scroll(_,_)|ManagerIntent::ScrollTo(_,_)|ManagerIntent::BeginScroll(_)|ManagerIntent::SetValue(..)|ManagerIntent::BeginValue(..)=>false,
+        ManagerIntent::Transport(_)|ManagerIntent::Close|ManagerIntent::Custom(_)|ManagerIntent::Open(_)|ManagerIntent::ForCity(..)|ManagerIntent::ContactDetails(_)|ManagerIntent::Dialog(_)|ManagerIntent::Append(_)|ManagerIntent::Submit(_)|ManagerIntent::Article(_)|ManagerIntent::ChartArticle(_)|ManagerIntent::Scroll(_,_)|ManagerIntent::ScrollTo(_,_)|ManagerIntent::BeginScroll(_)|ManagerIntent::SetValue(..)|ManagerIntent::BeginValue(..)=>false,
     }
 }

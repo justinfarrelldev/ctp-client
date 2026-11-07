@@ -29,6 +29,8 @@ mod labels;
 mod layers;
 /// Platform-independent native search editing visuals.
 mod text_field;
+/// Patternless original cargo switches bevel their composed source surface.
+mod source_switch;
 /// Source hypertext pane clipping at native and dense output (memory-only).
 #[cfg(test)]
 mod word_clip_tests;
@@ -155,6 +157,7 @@ fn paint_widget(
     {
         return text_field::draw(canvas, widget, font);
     }
+    if widget.node.field("source-switch-background").is_some() {return source_switch::draw(canvas,textures,widget,font);}
     if let Some(pattern) = widget
         .node
         .field("pattern")
