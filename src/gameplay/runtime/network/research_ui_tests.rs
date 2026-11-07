@@ -16,6 +16,8 @@ mod cell_combat_tests;
 mod completion_tests;
 /// Map-city identity and actual-movement selection transitions through inert IO.
 mod selection_tests;
+/// Source army rows/switches and receipt-safe local selection through inert IO.
+mod army_ui_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

@@ -167,15 +167,7 @@ pub(super) fn rows(
                 )
             })
             .collect(),
-        ManagerKind::Army => owned_units(state)
-            .iter()
-            .map(|unit| {
-                (
-                    unit.id.clone(),
-                    format!("{} [{}]", label(ui, &unit.type_id), unit.id),
-                )
-            })
-            .collect(),
+        ManagerKind::Army => super::army::rows(state, view),
         ManagerKind::City
         | ManagerKind::Empire
         | ManagerKind::Statistics

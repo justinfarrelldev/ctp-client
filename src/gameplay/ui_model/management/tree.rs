@@ -72,6 +72,7 @@ pub(super) fn widgets(ui: &ManagementUi, state: &GameState) -> Vec<ManagerWidget
             selected: false,
         });
     }
+    super::army::decorate(ui, state, view, &mut walker.widgets);
     super::audio_options::decorate(ui, view.kind, &mut walker.widgets);
     super::display_options::decorate(ui, view.kind, &mut walker.widgets);
     walker.widgets
@@ -587,7 +588,8 @@ fn selection_key(kind: ManagerKind, path: &str) -> &'static str {
         ManagerKind::Science | ManagerKind::Research => "advance",
         ManagerKind::National => "city",
         ManagerKind::Unit if path.contains("Stats") => "unit-type",
-        ManagerKind::Unit | ManagerKind::Army => "unit",
+        ManagerKind::Unit => "unit",
+        ManagerKind::Army => "army",
         ManagerKind::Trade if path == super::trade::MARKET => "trade-market",
         ManagerKind::Trade if path == super::trade::IMPORT => "trade-import",
         ManagerKind::Trade => "trade-route",

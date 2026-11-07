@@ -28,6 +28,7 @@ pub(super) fn apply(ui: &mut ManagementUi, state: &GameState) {
 }
 /// Drops only identities that disappeared, retaining independent content/entry IDs.
 fn view_state(view: &mut ManagerView, state: &GameState) {
+    super::army::reconcile(view, state);
     if view.kind == ManagerKind::Trade {
         super::trade::reconcile(view, state);
     }

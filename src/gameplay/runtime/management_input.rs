@@ -325,10 +325,7 @@ pub(super) fn apply(
          * editqueue.ldl Custom/ItemsBox/QueueGroup descriptors share this local
          * native/accessibility dispatcher, never submit_authoritative_command.
          */
-        ManagerIntent::Custom(action) => {
-            if crate::gameplay::ui_model::management::saved::custom::apply(&mut ui.management, state, action) { ui.manager_press = None; }
-            else { "This local template choice is no longer current; nothing was changed".clone_into(&mut ui.status_text); }
-        }
+        ManagerIntent::Custom(action) => apply_custom(ui,state,action),
         ManagerIntent::Dialog(dialog) => ui.operation = Some(*dialog),
         ManagerIntent::Append(command) => super::production_input::enqueue(command, state, ui, authority),
         ManagerIntent::Submit(command) => {
@@ -400,6 +397,13 @@ pub(super) fn apply(
         ManagerIntent::Scroll(path, delta) => {
             ui.management.scroll(&path, delta, state);
         }
+        /* Released ctp2_source/ctp2_code/ui/interface/armymanagerwindow.cpp::ArmyManagerWindow::List selects a
+         * member in SelItem after its same-cell ArmyManagerItem is chosen.
+         * This is local selection only, never grouping or a movement order.
+         */
+        ManagerIntent::Select(key,value) if key=="army"&&ui.management.view.as_ref().is_some_and(|view|view.kind==ManagerKind::Army)=>{
+            select_army(ui,state,key,value);
+        }
         ManagerIntent::Select(key,value) if crate::gameplay::ui_model::management::map_filters::recognizes(&key)=>{
             if !crate::gameplay::ui_model::management::map_filters::apply(&ui.management,state,&key,&value){"That display control is no longer current".clone_into(&mut ui.status_text);}
         }
@@ -427,6 +431,19 @@ pub(super) fn apply(
         }
     }
     ui.management.refresh_build_description(state);
+}
+
+/// Existing Custom callback changes local template/capture state, never a city.
+fn apply_custom(ui:&mut InGameUiModel,state:&GameState,action:crate::gameplay::ui_model::management::saved::custom::Action) {
+    if crate::gameplay::ui_model::management::saved::custom::apply(&mut ui.management,state,action) {ui.manager_press=None;}
+    else {"This local template choice is no longer current; nothing was changed".clone_into(&mut ui.status_text);}
+}
+
+/// Revalidate the source Army row before changing local `SelItem`-equivalent focus.
+fn select_army(ui:&mut InGameUiModel,state:&mut GameState,key:String,value:String) {
+    if ui.management.apply_local(ManagerIntent::Select(key,value)) && !ui.management.select_army_actor(state) {
+        "This army is no longer available at the selected cell".clone_into(&mut ui.status_text);
+    }
 }
 
 /// Presentation identities are rechecked against the actual current receipt.

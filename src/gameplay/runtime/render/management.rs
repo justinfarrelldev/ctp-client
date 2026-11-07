@@ -63,6 +63,10 @@ pub(super) fn draw_management<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     Ok(())
 }
 
+/// Source army runtime icon/empty-switch/health pixels without desktop effects.
+#[cfg(test)]
+mod army_tests;
+
 /// Draws one shared descriptor, retaining clipping around dynamic row text.
 pub(super) fn draw_widget(
     canvas: &mut Canvas<Window>,

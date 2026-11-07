@@ -25,6 +25,7 @@ pub(super) fn templates(
         "UnitManagerAdviceItem",
         "UnitStatsItem",
         "UnitTacticalItem",
+        "ArmyManagerItem",
         "CreateRouteItem",
         "TradeSummaryItem",
         "NationalResourceListItem",

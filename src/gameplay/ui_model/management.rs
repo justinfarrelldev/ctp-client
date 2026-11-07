@@ -168,6 +168,11 @@ mod typography_tests;
 mod unit_tests;
 /// Original unit statistics/tactical content and private-safe source callbacks.
 mod units;
+/// Source selected-cell army rows, unit slots and receipt-safe local selections.
+mod army;
+/// Screenshot-led source army composition and original-art regressions.
+#[cfg(test)]
+pub(in crate::gameplay) mod army_tests;
 /// Source-expression/authority boundary regressions.
 #[cfg(test)]
 mod variable_tests;
@@ -473,6 +478,14 @@ impl ManagementUi {
     /// Opens a view without changing units/cities/queues/research in the model.
     pub fn open(&mut self, kind: ManagerKind, state: &GameState, city_id: Option<&str>) {
         research_lifecycle::open(self, kind, state, city_id);
+        army::initialize(self, state);
+    }
+
+    /// Original Army list callback changes only the validated local map selection.
+    pub fn select_army_actor(&self, state: &mut GameState) -> bool {
+        self.view.as_ref().filter(|view| view.kind == ManagerKind::Army)
+            .and_then(|view| army::preferred_actor(state, view))
+            .is_some_and(|actor| state.select_unit(actor))
     }
 
     /// Received active-target discovery opens the mandatory chooser once.
