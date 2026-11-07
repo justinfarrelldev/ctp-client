@@ -294,7 +294,7 @@ fn assert_transfer_cue(harness: &Harness, cue: crate::gameplay::audio::UnitSound
             .ui
             .sound_requests
             .iter()
-            .filter(|request| **request == SoundRequest::Unit("UNIT_CATAMARAN".to_owned(), cue))
+            .filter(|request| **request == SoundRequest::Unit("UNIT_LONGSHIP".to_owned(), cue))
             .count(),
         1_usize,
         "one source carrier transfer sound only on the actual receipt"
@@ -340,7 +340,8 @@ fn capture(harness: &Harness, route: &str, revision: i64, mut payload: serde_jso
     );
 }
 
-/// Co-located legal ship/cargo plus one exact affordable adjacent unload target.
+/// Stock two-capacity Longship (Coracle is one), own city/passenger and one exact
+/// affordable adjacent unload target; no altered original unit rules.
 /// No workers/sockets/storage; same real bounded command channel as other journeys.
 fn loaded_fixture() -> Harness {
     let mut harness = fixture();
@@ -348,7 +349,7 @@ fn loaded_fixture() -> Harness {
         "revision":7_i64,"turn":1_u32,"viewer_player_id":"me","players":[{"id":"me","color_index":0_u8}],"contract":{"version":2_u32},
         "tiles":[{"id":"port","x":1_i32,"y":1_i32,"terrain":"TERRAIN_PLAINS","owner_id":"me"},{"id":"shore","x":2_i32,"y":1_i32,"terrain":"TERRAIN_PLAINS","planning":{"accessible":true,"cost":100_i32}}],
         "cities":[{"id":"city","owner_id":"me","tile_id":"port","name":"Port","population":1_u32}],
-        "units":[{"id":"carrier","owner_id":"me","type_id":"UNIT_CATAMARAN","tile_id":"port","domain":"sea","cargo_capacity":2_i32,"cargo_domains":["land"],"cargo_classes":["SmallLand"],"health":10_i16,"max_health":10_i16,"movement":100_i16,"max_movement":100_i16},
+        "units":[{"id":"carrier","owner_id":"me","type_id":"UNIT_LONGSHIP","tile_id":"port","domain":"sea","size":"Large","cargo_capacity":2_i32,"cargo_domains":["land"],"cargo_classes":["MedLand","SmallLand"],"health":10_i16,"max_health":10_i16,"movement":100_i16,"max_movement":300_i16},
                  {"id":"cargo","owner_id":"me","type_id":"UNIT_WARRIOR","tile_id":"","transport_id":"carrier","domain":"land","size":"Small","health":10_i16,"max_health":10_i16,"movement":100_i16,"max_movement":100_i16,"first_move":true}],
         "legal_actions":[{"route":"disembark","entity_id":"cargo","target_id":"shore","payload":{"unit_id":"cargo","tile_id":"shore"},"fields":["unit_id","tile_id"]}]
     })).expect("current visibility/disembark schema");

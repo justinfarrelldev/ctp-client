@@ -30,7 +30,7 @@ pub enum UnitSound {
     Unload,
 }
 impl UnitSound {
-    /// All original top-level `UnitRecord` sound fields, including intentionally silent ones.
+    /// Original cue fields; Load/Unload also have installed nested `CargoData` bindings.
     const FIELDS: [(Self, &'static str); 11] = [(Self::Select1,"SoundSelect1"),(Self::Select2,"SoundSelect2"),(Self::Acknowledge,"SoundAcknowledge"),(Self::CantMove,"SoundCantMove"),(Self::Move,"SoundMove"),(Self::Attack,"SoundAttack"),(Self::Work,"SoundWork"),(Self::Victory,"SoundVictory"),(Self::Death,"SoundDeath"),(Self::Load,"SoundLoad"),(Self::Unload,"SoundUnload")];
     /// Original `SoundManager` voice/SFX mixer distinction.
     #[must_use]
@@ -67,11 +67,20 @@ impl UnitSoundCatalog {
      * Units.txt Sound* fields and sounds.txt provide actual asset names.
      * There is no shared settler fallback; NULL.WAV is intentional silence.
      */
-    /// Parses original top-level sound fields, preserving every unit's assignments.
+    /* Released ctp2_source/ctp2_code/gs/gameobj/Unit.cpp::{GetLoadSoundID,
+     * GetUnloadSoundID} reads top-level GetSoundLoad/UnloadIndex, but installed
+     * default/gamedata/Units.txt's eleven carriers declare CargoData.Load/Unload.
+     * gs/newdb/{unit.cdb,UnitRecord.cpp}::CargoData::Parse/ResolveDBReferences
+     * retain those nested records while missing old scalar indices become-1.
+     * Intentional original bug fix: preserve an explicit old scalar (even NULL),
+     * otherwise use the exact installed CargoData key. No guessed family cue,
+     * nested sibling alias, silent-asset fallback, callback I/O or volume change.
+     */
+    /// Parses scoped original fields, including the installed cargo sound records.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let units = crate::gameplay::assets::database::records(text).into_iter().map(|(id, words)| {
-            let cues = UnitSound::FIELDS.into_iter().filter_map(|(cue, field)| crate::gameplay::assets::database::field(&words, field).map(|key| (cue, key.to_owned()))).collect();
+        let units = crate::gameplay::assets::database::scoped_records(text).into_iter().map(|(id, fields)| {
+            let cues = UnitSound::FIELDS.into_iter().filter_map(|(cue, field)| cue_field(&fields,cue,field).map(|key| (cue, key.to_owned()))).collect();
             (id, cues)
         }).collect();
         Self { units }
@@ -95,6 +104,15 @@ impl UnitSoundCatalog {
             SoundRequest::SliderDown => return Some("CSLIDEDN.WAV"),
         };
         manifest.entries.get(key).map(String::as_str).filter(|entry| !entry.eq_ignore_ascii_case("NULL.WAV") && !entry.eq_ignore_ascii_case("ANONE1.WAV"))
+    }
+}
+/// Exact declared root overrides even silence; only absent scalar uses `CargoData`.
+fn cue_field<'fields>(fields:&'fields crate::gameplay::assets::database::RecordFields,cue:UnitSound,field:&str)->Option<&'fields str> {
+    if fields.declares(field) {return fields.field(field);}
+    match cue {
+        UnitSound::Load=>fields.child_field("CargoData","Load"),
+        UnitSound::Unload=>fields.child_field("CargoData","Unload"),
+        UnitSound::Select1|UnitSound::Select2|UnitSound::Acknowledge|UnitSound::CantMove|UnitSound::Move|UnitSound::Attack|UnitSound::Work|UnitSound::Victory|UnitSound::Death=>None,
     }
 }
 /* Released ui/aui_ctp2/SelItem.cpp::PlaySelectedSound gates one in three,

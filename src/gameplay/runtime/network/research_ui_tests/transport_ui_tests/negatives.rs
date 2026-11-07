@@ -473,6 +473,45 @@ fn click_widget(harness: &mut Harness, camera: &mut Camera, id: &str) {
         Some(&mut harness.authority),
     );
 }
+/// Stock Coracle has one cargo place, unlike the general two-place Longship
+/// fixture. Never grow capacity from UI layout or invent a second empty button.
+#[test]
+fn stock_coracle_has_exactly_one_received_slot_and_one_capacity_tick() {
+    let mut harness = loaded_fixture();
+    let mut projection = harness.state.viewer.clone().expect("viewer");
+    projection.units[0_usize].type_id = "UNIT_CATAMARAN".to_owned();
+    projection.units[0_usize].facts["cargo_capacity"] = json!(1_u8);
+    projection.units[0_usize].facts["max_movement"] = json!(200_i16);
+    replace(&mut harness, projection);
+    let ticks = transport::widgets(&harness.state, &harness.ui);
+    assert_eq!(
+        ticks
+            .iter()
+            .filter(|widget| widget.id.contains("CargoTick"))
+            .count(),
+        1_usize,
+        "one original capacity tick, not hardcoded layout capacity"
+    );
+    assert!(
+        transport::apply(&harness.state, &mut harness.ui, Action::Inspect),
+        "original portrait opens Coracle cargo"
+    );
+    let widgets = transport::widgets(&harness.state, &harness.ui);
+    assert!(
+        widgets.iter().any(
+            |widget| widget.id == "UnitSelectionDisplay.TransportSelect.Cargo0"
+                && widget.intent.is_some()
+        ),
+        "one real carried unit"
+    );
+    assert!(
+        !widgets.iter().any(|widget| widget
+            .id
+            .starts_with("UnitSelectionDisplay.TransportSelect.Cargo1")),
+        "no fabricated second stock Coracle place"
+    );
+    no_commands(&harness);
+}
 /// Model replacement represents supplied authority, never simulates movement.
 fn replace(harness: &mut Harness, projection: ServerProjection) {
     harness.state = GameState::from_server_projection(&projection, 1_u8, 1_u64);
