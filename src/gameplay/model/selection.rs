@@ -79,6 +79,16 @@ pub fn select_after_movement(state: &mut GameState, before: &Unit) {
  */
 /// Selects the next orderable owned unit from received new-turn facts, or none.
 pub fn select_for_new_turn(state: &mut GameState) {
+    select_next_needing_orders(state);
+}
+
+/* Released ui/aui_ctp2/SelItem.cpp::NextUnmovedUnit/CanAutoSelect is also the
+ * explicit UnitControlPanel::NextUnitButtonActionCallback fallback when no army
+ * is selected (SelectedUnit sets MULTIPLE_SELECTION). Share received eligibility;
+ * this manual view action does not advance a turn or execute an order.
+ */
+/// Selects one currently orderable own map unit for explicit manual navigation.
+pub fn select_next_needing_orders(state:&mut GameState) {
     let start = state.units.iter().position(|unit| Some(unit.id) == state.selected_unit)
         .map_or(0_usize, |index| index.saturating_add(1_usize));
     state.selected_unit = next_needing_orders(state, start, None);

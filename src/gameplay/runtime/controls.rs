@@ -148,6 +148,15 @@ pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<Gam
     if active_tab != ControlPanelTab::Unit {
         return controls;
     }
+    /* Released ctp2_source/ctp2_code/ui/interface/UnitControlPanel.cpp::
+     * constructor binds NextUnitButtonActionCallback without tying it to an army;
+     * SelectedUnit(no army) -> MULTIPLE_SELECTION -> NextUnmovedUnit. Installed
+     * controlpanel.ldl::UnitTab.TabPanel.UnitSelectionDisplay.UnitSelect inherits
+     * UNIT_LABEL_SPINNER.Next (upsp01cu/ch/cd/cx and TOOLTIP_UNIT_NEXT_UNIT_BUTTON)
+     * establishes navigation; existing client geometry/scaling remains untouched.
+     * Keep this navigation usable after a boarding receipt removes selection;
+     * no target, order, grouping or canonical unit is invented here.
+     */
     controls.push(control(
         "next-unit",
         "Next Unit",
@@ -156,7 +165,7 @@ pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<Gam
         24_u32,
         25_u32,
         ControlIntent::NextUnit,
-        state.selected_unit().is_some(),
+        state.units.iter().any(|unit|unit.alive&&unit.owner==crate::gameplay::model::PlayerId::Human),
     ));
     let settler = state
         .selected_unit()
@@ -359,6 +368,12 @@ pub(super) fn apply_intent(
         }
         ControlIntent::NextUnit => {
             movement.deactivate();
+            if state.selected_unit().is_none() {
+                crate::gameplay::model::selection::select_next_needing_orders(state);
+                ui.stack_expanded=false;
+                if let Some(unit)=state.selected_unit() {camera.center_on(unit.position);}
+                return None;
+            }
             if !ui.stack_expanded {
                 ui.stack_expanded = true;
                 return None;
@@ -683,6 +698,18 @@ mod tests {
         }
     }
 
+    /// A received boarding/disband can remove the selected actor; source Next
+    /// remains navigation rather than a disabled control or an empty-grid trap.
+    #[test]
+    fn next_unit_recovers_no_selection_without_waking_ordered_units_or_sending_orders() {
+        let mut state=GameState::new(24_u16,18_u16,5_u8,42_u64);
+        let candidate=state.units.iter().rfind(|unit|unit.owner==crate::gameplay::model::PlayerId::Human&&unit.alive&&unit.movement_points>0_i16).expect("own eligible input").id;
+        for unit in state.units.iter_mut().filter(|unit|unit.owner==crate::gameplay::model::PlayerId::Human) {if unit.id!=candidate {unit.order=crate::gameplay::model::UnitOrder::Sentinel;}}
+        state.selected_unit=None;let before=state.units.clone();let mut ui=InGameUiModel::default();let mut camera=Camera::centered_on_selected(&state);let mut movement=MovementInputState::default();
+        let intent=intent_for_label(&state,ControlPanelTab::Unit,"Next Unit").expect("source Next remains enabled after selected actor disappears");
+        apply_intent(intent,&mut state,&mut ui,&mut camera,&mut movement,None);
+        assert_eq!(state.selected_unit,Some(candidate),"one press reaches received eligible unit, not a blank grid or sleeping neighbor");assert!(!ui.stack_expanded,"no selection must not open an empty portrait grid");assert_eq!(state.units,before,"manual selection changes no unit or order");
+    }
     #[test]
     fn disabled_order_slots_and_missing_selection_cannot_issue_commands() {
         let mut state = GameState::new(24_u16, 18_u16, 5_u8, 42_u64);

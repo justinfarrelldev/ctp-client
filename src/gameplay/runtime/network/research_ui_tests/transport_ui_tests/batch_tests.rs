@@ -1,6 +1,8 @@
 //! Source all/selected cargo delivery without optimistic or fabricated atomicity.
 /// Whole selected/all intention has one exact native treaty approval, not one unit.
 mod approval;
+/// Current source selection and closed co-located boarding contract journey.
+mod boarding;
 use super::{Harness, capture, key, loaded_fixture};
 use crate::gameplay::{
     model::{GameState, MapPoint, NetworkStatus},
