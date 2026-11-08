@@ -1,7 +1,7 @@
 //! World-aligned native terrain retention; camera motion is not terrain damage.
 use alloc::collections::{BTreeMap,BTreeSet,VecDeque};
 use super::{super::GameplayTextures,Transform};
-use crate::gameplay::{GameplayError,runtime_error,display,model::{GameState,MapPoint},runtime::Camera,server::{ServerProjection,ServerTileProjection,observations}};
+use crate::gameplay::{GameplayError,runtime_error,display,model::{GameState,MapPoint},runtime::Camera};
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect,render::{Canvas,Texture,BlendMode},video::Window};
 /// Native logical-cell size: only exposed strips need painting during translation.
 const SIDE:u32=256_u32;
@@ -11,13 +11,15 @@ const MAX_BYTES:usize=64_usize*1024_usize*1024_usize;
 const MAX_CHUNKS:usize=256_usize;
 /// Exact local receipt damage and per-chunk canonical input footprints.
 mod damage;
+/// Owned visual-only inputs, not a cloned authoritative gameplay model.
+mod inputs;
 /// Integer zoom plus signed world-pixel chunk coordinates.
 type Key=(u32,i32,i32);
 /// Renderer-owned bounded world-chunk storage.
 #[derive(Default)]
 pub(super) struct Cache<'texture> {
     /// Last actual world-art dependencies, not an authority/revision shortcut.
-    state:Option<GameState>,
+    state:Option<inputs::Inputs>,
     /// Separate camera domains preserve warmed zoom levels.
     domains:BTreeMap<u32,Camera>,
     /// Full-native opaque chunks; None proves unknown black without GPU allocation.
@@ -45,38 +47,20 @@ impl<'texture> Cache<'texture> {
     }
     /// Preserve exact unaffected chunks across local observations, not revision guesses.
     fn refresh(&mut self,state:&GameState) {
-        if self.state.as_ref().is_some_and(|old|same_world(old,state)) {return;}
-        if let Some(points)=self.state.as_ref().and_then(|old|damage::changed(old,state)) {
+        if self.state.as_ref().is_some_and(|old|old.matches(state)) {return;}
+        if let Some(points)=self.state.as_ref().and_then(|old|old.changed(state)) {
             self.dirty.extend(self.chunks.keys().filter(|key|self.dependencies.get(key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))).copied());
         } else {
             self.chunks.clear();self.domains.clear();self.dirty.clear();
         }
         self.dependencies.retain(|key,_|self.chunks.contains_key(key));
         self.order.retain(|key|self.chunks.contains_key(key));
-        self.state=Some(state.clone());
+        self.state=Some(inputs::Inputs::capture(state));
     }
     /// Own the old target until repaint rather than flushing/destroying it on a receipt.
     fn take_image(&mut self,key:Key)->Option<Texture<'texture>> {
         self.dependencies.remove(&key);self.dirty.remove(&key);self.order.retain(|old|*old!=key);
         self.chunks.remove(&key).flatten()
-    }
-}
-/// Exact overlay recipe read by render/observations.rs; unrelated planning/yields are not damage.
-fn overlays(tile:&ServerTileProjection)->Vec<(&str,u32)> {
-    tile.facts["overlays"].as_array().into_iter().flatten().filter_map(|entry|Some((entry["improvement_id"].as_str()?,entry["remaining"].as_u64().and_then(|value|u32::try_from(value).ok()).unwrap_or(0_u32)))).collect()
-}
-/// Only accepted source geometry changes river art, not an advancing observation stamp.
-fn river(viewer:&ServerProjection,tile:&ServerTileProjection)->Option<(u8,bool)> {observations::river(viewer,tile).map(|geometry|(geometry.edges,geometry.beach))}
-/// Full audit of actual ground inputs: production/quotes/orders/network do not paint terrain.
-fn same_world(left:&GameState,right:&GameState)->bool {
-    if left.authoritative!=right.authoritative || left.width!=right.width || left.height!=right.height || left.tiles!=right.tiles || left.filters!=right.filters || left.roster!=right.roster {return false;}
-    match (left.viewer.as_ref(),right.viewer.as_ref()) {
-        (None,None)=>true,
-        (Some(a),Some(b))=>a.interface.world==b.interface.world && a.interface.contract==b.interface.contract
-            && a.interface.rules.as_ref().map(|rules|&rules["terrain_improvements"])==b.interface.rules.as_ref().map(|rules|&rules["terrain_improvements"])
-            && a.tiles.len()==b.tiles.len() && a.tiles.iter().zip(&b.tiles).all(|(old,new)|old.id==new.id&&old.x==new.x&&old.y==new.y&&old.terrain==new.terrain&&old.river==new.river&&old.owner_id==new.owner_id&&old.influence_city_id==new.influence_city_id&&old.stale==new.stale&&overlays(old)==overlays(new)&&river(a,old)==river(b,new))
-            && a.cities.len()==b.cities.len() && a.cities.iter().zip(&b.cities).all(|(old,new)|old.id==new.id&&old.tile_id==new.tile_id&&old.stale==new.stale),
-        (Some(_),None)|(None,Some(_))=>false,
     }
 }
 /// Paints only newly exposed/damaged world chunks, with the original ground painter.

@@ -2,6 +2,19 @@
 use super::draw;
 use sdl2::pixels::{Color,PixelFormatEnum};
 use crate::gameplay::{model::{GameState,NetworkStatus,TerrainKind},runtime::{Camera,test_support::with_canvas,textures::GameplayTextures}};
+/// Terrain retention owns exact ground inputs, not unrelated command/rule/unit
+/// records. These deliberate synthetic markers never contain real private data.
+#[test]
+fn retained_terrain_snapshot_excludes_nonvisual_projection_payloads() {
+ let result=with_canvas((800_u32,600_u32),|canvas| {
+  let _screen=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);let mut state=GameState::new(24_u16,18_u16,1_u8,42_u64);for tile in &mut state.tiles {tile.fog=crate::gameplay::model::FogState::Visible;}
+  state.viewer=Some(serde_json::from_value(serde_json::json!({"revision":7_i64,"turn":1_u32,"tiles":[{"id":"required-ground-tile","x":3_u16,"y":3_u16,"terrain":"TERRAIN_PLAINS","owner_id":"required-ground-owner"}],"cities":[{"id":"required-ground-city","tile_id":"required-ground-tile","name":"nonvisual-city-caption-marker","queue":[{"id":"nonvisual-production-marker"}]}],"units":[{"id":"nonvisual-unit-marker"}],"rules":{"terrain_improvements":[{"id":"required-ground-rule"}],"units":[{"id":"nonvisual-rules-marker"}]},"legal_actions":[{"route":"move","payload":{"marker":"nonvisual-command-marker"}}]})).map_err(|error|error.to_string())?);
+  let camera=Camera::centered_on_selected(&state);draw(canvas,&mut textures,&state,&camera,|_,_,_|Ok(())).map_err(|error|error.to_string())?;
+  let snapshot=format!("{:?}",textures.retained.landscape.state.as_ref().ok_or("actual terrain input owner")?);
+  for marker in ["nonvisual-city-caption-marker","nonvisual-production-marker","nonvisual-unit-marker","nonvisual-rules-marker","nonvisual-command-marker"] {assert!(!snapshot.contains(marker),"ground cache must not own unrelated projection payload {marker}");}
+  for marker in ["required-ground-owner","required-ground-city","required-ground-rule"] {assert!(snapshot.contains(marker),"actual source ground dependency {marker} stays owned");}Ok(())
+ });assert!(result.is_ok(),"minimal exact terrain input ownership: {result:?}");
+}
 /// A local exploration/terrain receipt must not rebuild every warm chunk.
 #[test]
 fn one_changed_cell_retains_unrelated_and_offscreen_world_chunks() {
