@@ -176,3 +176,21 @@ fn composed_texture_cache_tracks_visual_edges_and_rivers_not_coordinates() {
     });
     assert!(result.is_ok(), "terrain cache regression: {result:?}");
 }
+
+/// Exploring a mixed map past the native terrain budget must replace one cold
+/// entry, never purge the entire warm visual inventory and reupload it later.
+#[test]
+fn terrain_capacity_misses_never_purge_the_whole_native_inventory() {
+ let result=with_canvas((800_u32,600_u32),|canvas| {
+  let creator=canvas.texture_creator();let mut textures=GameplayTextures::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2"),&creator,true).map_err(|error|error.to_string())?;let mut state=GameState::new(64_u16,64_u16,1_u8,42_u64);
+  let kinds=[TerrainKind::Plains,TerrainKind::Desert,TerrainKind::Forest,TerrainKind::Mountain,TerrainKind::Hills,TerrainKind::Swamp,TerrainKind::Water];
+  for (index,tile) in state.tiles.iter_mut().enumerate() {let sample=u32::try_from(index).map_err(|error|error.to_string())?.wrapping_mul(0x9e37_79b9_u32).rotate_left(13_u32).wrapping_mul(0x85eb_ca6b_u32);let kind=usize::try_from(sample.rem_euclid(7_u32)).map_err(|error|error.to_string())?;tile.terrain=kinds[kind];tile.art_base_type=None;tile.fog=FogState::Visible;}
+  let mut previous=0_usize;let mut visits=0_usize;
+  for index in 0_usize..state.tiles.len() {
+   let point=MapPoint::new(u16::try_from(index.rem_euclid(64_usize)).map_err(|error|error.to_string())?,u16::try_from(index.div_euclid(64_usize)).map_err(|error|error.to_string())?);
+   if textures.terrain_texture(&state,point).map_err(|error|error.to_string())?.is_none() {return Err("known synthetic terrain source missing".to_owned());}
+   let count=textures.terrain.len();if count<previous {return Err(format!("native terrain capacity miss purged warm inventory: {previous}->{count} entries at visit{index}"));}assert!(count<=super::TERRAIN_CACHE_LIMIT,"original bounded native image inventory retained");previous=count;visits=visits.saturating_add(1_usize);
+  }
+  assert_eq!(previous,super::TERRAIN_CACHE_LIMIT,"mixed source map really reaches the native budget");assert!(visits>super::TERRAIN_CACHE_LIMIT,"further actual source requests exercise replacement, not just initial filling");Ok(())
+ });assert!(result.is_ok(),"incremental native terrain retention: {result:?}");
+}

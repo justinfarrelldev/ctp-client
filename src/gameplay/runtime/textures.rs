@@ -42,6 +42,8 @@ pub(super) mod actor_atlas;
 mod tests;
 /// Directional action/frame uploads and sequence sampling.
 mod units;
+/// Exact composed terrain with bounded incremental native texture retention.
+mod terrain;
 /// Shared exact uploads for unit/city/resource SPR frames and original UI images.
 mod upload;
 use upload::{texture_from_frame,texture_from_pixels,texture_from_rgba};
@@ -98,7 +100,7 @@ pub(super) struct GameplayTextures<'texture> {
     /// Original installed player-slot palette, loaded once and never copied into sources.
     palette:Option<crate::gameplay::assets::player_colors::PlayerPalette>,
     /// Cached composed terrain, keyed by chosen variant and four neighbors.
-    terrain: BTreeMap<TerrainTextureKey, Texture<'texture>>,
+    terrain: terrain::Cache<Texture<'texture>>,
     /// UI chrome keyed by original asset name.
     ui: Vec<(&'static str, Texture<'texture>)>,
     /// Single reusable virtual-UI surface; never changes the landscape target.
@@ -166,7 +168,7 @@ impl<'texture> GameplayTextures<'texture> {
             creator: None,
             tiles: None,
             palette:None,
-            terrain: BTreeMap::new(),
+            terrain: terrain::Cache::default(),
             ui: Vec::new(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
@@ -214,7 +216,7 @@ impl<'texture> GameplayTextures<'texture> {
             palette:match crate::gameplay::assets::player_colors::PlayerPalette::load(root) {
                 Ok(palette)=>Some(palette),Err(error) if strict=>return Err(error),Err(_)=>None,
             },
-            terrain: BTreeMap::new(),
+            terrain: terrain::Cache::default(),
             ui: Vec::new(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
@@ -328,60 +330,6 @@ impl<'texture> GameplayTextures<'texture> {
         let Some(creator)=self.creator else {return Ok(None);};
         self.radar.prepare(creator,state,projection)?;
         Ok(self.radar.texture())
-    }
-
-    /// Returns a cached terrain texture using the release neighborhood rules.
-    pub(super) fn terrain_texture(
-        &mut self,
-        state: &GameState,
-        point: MapPoint,
-    ) -> Result<Option<&Texture<'texture>>, GameplayError> {
-        if let Some(viewer)=state.viewer.as_ref(){self.observed.update(viewer);}
-        self.prepared_terrain_texture(state, point)
-    }
-
-    /// Frame-only entry after exact observation dependencies were prepared once.
-    pub(super) fn prepared_terrain_texture(
-        &mut self,
-        state: &GameState,
-        point: MapPoint,
-    ) -> Result<Option<&Texture<'texture>>, GameplayError> {
-        let (Some(tiles), Some(creator)) = (self.tiles.as_ref(), self.creator) else {
-            return Ok(None);
-        };
-        let neighborhood = terrain_neighborhood(state, point);
-        let variant = u32::from(point.x)
-            .saturating_mul(17_u32)
-            .saturating_add(u32::from(point.y).saturating_mul(31_u32));
-        let number = tiles.select_tile(neighborhood, variant);
-        let neighbors = [
-            neighborhood[3],
-            neighborhood[1],
-            neighborhood[5],
-            neighborhood[7],
-        ];
-        let river = rivers::piece(tiles,state,point,&self.observed);
-        let explored = state.filters.fog_of_war
-            && state
-                .tile(point)
-                .is_some_and(|tile| tile.fog == FogState::Explored);
-        let key = (neighborhood[4], number, neighbors, river, explored);
-        if self.terrain.len() >= TERRAIN_CACHE_LIMIT && !self.terrain.contains_key(&key) {
-            // A viewport uses far fewer entries than this. Clearing cold art
-            // amortizes uploads while bounding long-running terraform sessions.
-            self.terrain.clear();
-        }
-        if let alloc::collections::btree_map::Entry::Vacant(entry) = self.terrain.entry(key) {
-            let mut image = tiles.compose_with_river(neighborhood[4], neighbors, number, river)?;
-            if explored {
-                crate::gameplay::assets::pixel::shade_explored(
-                    &mut image.data,
-                    tiles.format == crate::gameplay::assets::tile::PixelFormat::Rgb565,
-                );
-            }
-            entry.insert(texture_from_rgba(creator, &image)?);
-        }
-        Ok(self.terrain.get(&key))
     }
 
     /// Loads installed cursor art read-only; no copyrighted data is embedded.
