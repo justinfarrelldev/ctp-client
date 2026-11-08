@@ -7,7 +7,7 @@ use sdl2::video::Window;
 
 use super::movement;
 use crate::gameplay::model::{FogState, GameState, MapPoint, PlayerId, UnitKind};
-use crate::gameplay::runtime::textures::GameplayTextures;
+use crate::gameplay::runtime::textures::{GameplayTextures,actor_atlas};
 use crate::gameplay::runtime::{Camera, MovementInputState};
 use crate::gameplay::{GameplayError, runtime_error};
 
@@ -105,6 +105,8 @@ pub(super) fn draw_units(
 }
 /// Same complete actor painter; direct mode is the unchanged native pixel oracle.
 fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,input:&MovementInputState,retained:bool)->Result<(),GameplayError> {
+    textures.with_actor_atlas(|textures,atlas,creator| {
+    atlas.begin(canvas);
     for presented in stacks::prepare_scene(textures, state, camera, input)? {
         let unit = presented.unit;
         let sprite = presented.sprite;
@@ -128,17 +130,10 @@ fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>
                 pose,
                 camera,
             );
-            canvas
-                .copy_ex(
-                    &actor.frame.sprite.texture,
-                    None,
-                    target,
-                    0.0_f64,
-                    None,
-                    actor.flipped,
-                    false,
-                )
-                .map_err(runtime_error)?;
+            let shared=if let (true,Some(creator))=(retained,creator) {
+                atlas.copy(canvas,creator,actor_atlas::Request {key:actor_atlas::Key::Sprite(actor.key),size:(size.width,size.height),destination:target,flipped:actor.flipped,alpha:actor.alpha},||Ok(alloc::borrow::Cow::Borrowed(actor.rgba)))?
+            }else{false};
+            if !shared {canvas.copy_ex(&actor.frame.sprite.texture,None,target,0.0_f64,None,actor.flipped,false).map_err(runtime_error)?;}
             actor.frame.shield
         } else {
             canvas.set_draw_color(textures.player_color(state,&unit.owner,false));
@@ -165,7 +160,7 @@ fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>
          * disjoint existing herald/HP/flag regions (textures/herald.rs), never
          * group actors, flatten the sprite/shadow or alter their painter order.
          */
-        if !retained||!crate::gameplay::runtime::textures::herald::draw(canvas,textures,herald_index(stack),color,(shield_x,shield_y),|width|presented.health.map(|sample|sample.pixels(width)))? {
+        if !retained||!crate::gameplay::runtime::textures::herald::draw_with_atlas(canvas,textures,herald_index(stack),color,(shield_x,shield_y),|width|presented.health.map(|sample|sample.pixels(width)),Some(&mut *atlas))? {
             draw_stack_shield(canvas,textures,stack,shield_x,shield_y,color,presented.health)?;
             draw_flag(canvas,textures,color,shield_x,shield_y)?;
         }
@@ -180,6 +175,7 @@ fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>
         }
     }
     Ok(())
+    })
 }
 
 /// Paints the source flag above its traveling herald anchor.

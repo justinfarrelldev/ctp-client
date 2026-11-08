@@ -8,7 +8,7 @@ use std::path::Path;
 use sdl2::render::TextureCreator;
 use sdl2::video::WindowContext;
 
-use super::{UnitTexture, texture_from_frame};
+use super::{UnitTexture,texture_from_frame};
 use crate::gameplay::assets::load_unit_sprite;
 use crate::gameplay::assets::sprite::{SpriteActionAsset, SpriteGroupAsset};
 use crate::gameplay::runtime::animation::{ActorPose, frame_sample, move_duration};
@@ -21,6 +21,12 @@ mod battle_tests;
 pub(in crate::gameplay::runtime) struct UnitDraw<'frame, 'texture> {
     /// Cached image/hotspot/herald anchor, with sampled alpha already applied.
     pub(in crate::gameplay::runtime) frame: &'frame UnitTexture<'texture>,
+    /// Immutable sprite/action/stored-facing/image identity, never elapsed time.
+    pub(in crate::gameplay::runtime) key:(u16,usize,u8,u16),
+    /// Same original packed RGBA already uploaded by the standalone fallback.
+    pub(in crate::gameplay::runtime) rgba:&'frame [u8],
+    /// Current source animation opacity, retained separately from image pixels.
+    pub(in crate::gameplay::runtime) alpha:u8,
     /// Reflect western facings using SDL, not another copy of the pixels.
     pub(in crate::gameplay::runtime) flipped: bool,
     /// Original per-frame delta, reflected for western directions.
@@ -180,6 +186,9 @@ impl<'texture> UnitTextures<'texture> {
         texture.sprite.texture.set_alpha_mod(alpha);
         Ok(Some(UnitDraw {
             frame: texture,
+            key,
+            rgba:&frame.rgba,
+            alpha,
             flipped: pose.facing.flipped(),
             delta: (
                 if pose.facing.flipped() {

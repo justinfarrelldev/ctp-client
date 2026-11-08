@@ -61,6 +61,8 @@ fn moving_warriors_use_one_herald_copy_each_without_removing_any_source_art() {
                 state.units.len()
             ));
         }
+        let (pages,sprites,heralds)=textures.actor_atlas_inventory();
+        if pages!=1_usize||sprites==0_usize||heralds==0_usize {return Err(format!("actual actor sprite+herald must share one native page, got{pages} pages/{sprites} sprites/{heralds} heralds"));}
         Ok(())
     });
     assert!(result.is_ok(), "native actor submission RED: {result:?}");

@@ -3,12 +3,11 @@
 extern crate alloc;
 
 use crate::gameplay::assets::goods;
-use crate::gameplay::assets::sprite::SpriteFrame;
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use sdl2::image::LoadSurface;
 use sdl2::pixels::{Color, PixelFormatEnum};
-use sdl2::render::{BlendMode, Texture, TextureCreator};
+use sdl2::render::{Texture, TextureCreator};
 use sdl2::surface::Surface;
 use sdl2::video::WindowContext;
 use std::path::{Path, PathBuf};
@@ -16,7 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::gameplay::assets::rim::RgbaImage;
 use crate::gameplay::assets::tile::TileSet;
 use crate::gameplay::model::{FogState, GameState, MapPoint, TerrainKind, UnitKind};
-use crate::gameplay::{GameplayError, asset_error, runtime_error};
+use crate::gameplay::{GameplayError, asset_error};
 
 /// Frame-local resource recipes over immutable cached art.
 mod resource_art;
@@ -37,10 +36,15 @@ mod battle_bevel;
 mod source_switch;
 /// Source-identical disjoint map herald/HP/flag composition and bounded native cache.
 pub(super) mod herald;
+/// Bounded same-texture actor regions preserve draw order without flattening alpha.
+pub(super) mod actor_atlas;
 #[cfg(test)]
 mod tests;
 /// Directional action/frame uploads and sequence sampling.
 mod units;
+/// Shared exact uploads for unit/city/resource SPR frames and original UI images.
+mod upload;
+use upload::{texture_from_frame,texture_from_pixels,texture_from_rgba};
 
 /// Terrain cache key: family, variant, four edges, river and packed-channel fog.
 type TerrainTextureKey = (u8, u16, [u8; 4], Option<usize>, bool);
@@ -111,6 +115,8 @@ pub(super) struct GameplayTextures<'texture> {
     colored_icons: BTreeMap<(u16, [u8; 3]), Texture<'texture>>,
     /// Renderer-local retained map herald recipes, never actor/world ownership.
     heralds:herald::Cache<'texture>,
+    /// Same native visual regions share pages without actor compositing/reordering.
+    actor_atlas:actor_atlas::Cache<'texture>,
     /// Full directional/action sprite groups with lazily uploaded frames.
     units: units::UnitTextures<'texture>,
     /// Original city visual recipes, separate from authoritative gameplay facts.
@@ -170,6 +176,7 @@ impl<'texture> GameplayTextures<'texture> {
             colored_icons: BTreeMap::new(),
             heralds:herald::Cache::default(),
             units: units::UnitTextures::default(),
+            actor_atlas:actor_atlas::Cache::default(),
             city_catalog: crate::gameplay::assets::cities::CityArtCatalog::default(),
             cities: BTreeMap::new(),
             goods_ids: BTreeMap::new(),
@@ -213,6 +220,7 @@ impl<'texture> GameplayTextures<'texture> {
             colored_icons: BTreeMap::new(),
             heralds:herald::Cache::default(),
             units: units::UnitTextures::default(),
+            actor_atlas:actor_atlas::Cache::default(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
             hidden_ground:None,
@@ -685,53 +693,10 @@ impl<'texture> GameplayTextures<'texture> {
     }
 }
 
-/// Converts RGBA into a pixel-exact alpha-blended SDL texture.
-fn texture_from_rgba<'texture>(
-    creator: &'texture TextureCreator<WindowContext>,
-    image: &RgbaImage,
-) -> Result<Texture<'texture>, GameplayError> {
-    texture_from_pixels(creator, image.width, image.height, &image.data, image.pitch)
-}
-
-/// Uploads borrowed RGBA pixels without cloning decoded sprite frames.
-fn texture_from_pixels<'texture>(
-    creator: &'texture TextureCreator<WindowContext>,
-    width: u32,
-    height: u32,
-    pixels: &[u8],
-    pitch: usize,
-) -> Result<Texture<'texture>, GameplayError> {
-    let mut texture = creator
-        .create_texture_static(PixelFormatEnum::RGBA32, width, height)
-        .map_err(|error| runtime_error(error.to_string()))?;
-    texture.set_blend_mode(BlendMode::Blend);
-    texture
-        .update(None, pixels, pitch)
-        .map_err(|error| runtime_error(error.to_string()))?;
-    Ok(texture)
-}
-
 /// Tries both release picture archives, preserving source chroma-key transparency.
 #[cfg(test)]
 fn load_ui_rgba(root: &Path, name: &str) -> Result<RgbaImage, GameplayError> {
     pictures::PictureSources::discover(root)?.load(name)
-}
-
-/// Uploads a full-size frame and retains its original source anchor.
-fn texture_from_frame<'texture>(
-    creator: &'texture TextureCreator<WindowContext>,
-    frame: &SpriteFrame,
-) -> Result<SpriteTexture<'texture>, GameplayError> {
-    Ok(SpriteTexture {
-        texture: texture_from_pixels(
-            creator,
-            u32::from(frame.width),
-            u32::from(frame.height),
-            &frame.rgba,
-            usize::from(frame.width).saturating_mul(4_usize),
-        )?,
-        hotpoint: frame.hotpoint,
-    })
 }
 
 /// Returns the release tileset index of the supported authoritative terrain family.

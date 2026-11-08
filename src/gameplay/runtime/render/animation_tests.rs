@@ -204,7 +204,7 @@ fn compare_actor_pixels(actual: &[u8], expected: &[u8], overlay: Rect) -> Result
         let x = i32::try_from(pixel.rem_euclid(800)).map_err(|error| error.to_string())?;
         let y = i32::try_from(pixel.div_euclid(800)).map_err(|error| error.to_string())?;
         if !overlay.contains_point((x, y)) && observed != source {
-            return Err(format!("pixel ({x},{y}) mismatch"));
+            return Err(format!("pixel ({x},{y}) mismatch observed={observed:?} source={source:?}"));
         }
     }
     Ok(())

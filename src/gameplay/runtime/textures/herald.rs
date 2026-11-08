@@ -69,14 +69,20 @@ pub(super) struct Cache<'texture> {
     #[cfg(test)]
     uploads: u64,
 }
-/// Retain source-equivalent atlas pixels and submit once, or preserve old fallback.
-pub(in crate::gameplay::runtime) fn draw(
+/// Existing standalone recipe oracle remains available to its fileless regressions.
+#[cfg(test)]
+pub(in crate::gameplay::runtime) fn draw(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,index:u16,player_color:Color,origin:(i32,i32),health:impl FnOnce(u32)->Option<(u32,Color)>)->Result<bool,GameplayError> {
+    draw_with_atlas(canvas,textures,index,player_color,origin,health,None)
+}
+/// Retain source-equivalent pixels, optionally sharing the actor's native page.
+pub(in crate::gameplay::runtime) fn draw_with_atlas<'texture>(
     canvas: &mut Canvas<Window>,
-    textures: &mut GameplayTextures<'_>,
+    textures: &mut GameplayTextures<'texture>,
     index: u16,
     player_color: Color,
     origin: (i32, i32),
     health: impl FnOnce(u32) -> Option<(u32, Color)>,
+    atlas:Option<&mut super::actor_atlas::Cache<'texture>>,
 ) -> Result<bool, GameplayError> {
     let scale = canvas.scale();
     if !integer_scale(scale.0)
@@ -134,18 +140,14 @@ pub(in crate::gameplay::runtime) fn draw(
         return Ok(false);
     };
     entry.last = cache.clock;
-    canvas
-        .copy(
-            &entry.texture,
-            None,
-            Rect::new(
-                origin.0,
-                origin.1.saturating_sub(entry.top),
-                entry.size.0,
-                entry.size.1,
-            ),
-        )
-        .map_err(runtime_error)?;
+    let destination=Rect::new(origin.0,origin.1.saturating_sub(entry.top),entry.size.0,entry.size.1);
+    let shared=if let Some(atlas)=atlas {
+        atlas.copy(canvas,creator,super::actor_atlas::Request {key:super::actor_atlas::Key::Herald((key.index,key.color,key.health)),size:entry.size,destination,flipped:false,alpha:255_u8},|| {
+            let Some((image,_top))=compose(herald,flag,player_color,key.health)? else{return Err(asset_error("Original herald source no longer fits its immutable recipe".to_owned()));};
+            Ok(alloc::borrow::Cow::Owned(image.data))
+        })?
+    }else{false};
+    if !shared {canvas.copy(&entry.texture,None,destination).map_err(runtime_error)?;}
     // Preserve source Sample::draw's terminal color, including known zero HP.
     if let Some((filled, color)) = pixels {
         canvas.set_draw_color(if filled > 0_u32 { color } else { Color::BLACK });
