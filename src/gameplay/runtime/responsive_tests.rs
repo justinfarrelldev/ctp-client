@@ -11,7 +11,7 @@ fn responsive_gameplay_anchors_and_semantic_panel_controls_follow_actual_extent(
         let _scope=display::Scope::new(extent);
         let (width,height)=display::signed();
         assert_eq!(layout::panel_origin(),(width.saturating_sub(601_i32),height.saturating_sub(184_i32)),"unchanged native panel is fully bottom-right");
-        assert_eq!(layout::radar_rect().y(),height.saturating_sub(240_i32),"unchanged radar fully bottom-left");
+        assert_eq!(layout::radar_rect().y(),height.saturating_sub(222_i32),"source single-row radar fully bottom-left");
         let end=layout::end_turn_button_rect();
         assert_eq!(end.x.saturating_add(i32::try_from(end.width).expect("native width")),width,"native and accessible end-turn reach right edge");
         assert!(layout::click_in_non_map_ui(end.x,end.y),"anchored button cannot fall through into movement");
@@ -99,7 +99,7 @@ fn responsive_native_panel_radar_and_menu_pixels_are_not_upscaled_on_widescreen(
         if (target.query().width,target.query().height)!=(1920_u32,1080_u32) {return Err("resized framebuffer is still an800x600 texture".to_owned());}
         super::render::draw_frame(canvas,&mut textures,&state,&ui,&camera,&input,None).map_err(|error|error.to_string())?;
         let wide=canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)?;
-        for (x,y,width,height,dx,dy) in [(199_usize,416_usize,601_usize,184_usize,1120_usize,480_usize),(0_usize,360_usize,198_usize,54_usize,0_usize,480_usize),(0_usize,414_usize,12_usize,174_usize,0_usize,480_usize),(186_usize,414_usize,12_usize,174_usize,0_usize,480_usize),(0_usize,588_usize,198_usize,12_usize,0_usize,480_usize),(0_usize,0_usize,480_usize,24_usize,0_usize,0_usize),(480_usize,0_usize,320_usize,24_usize,1120_usize,0_usize)] {
+        for (x,y,width,height,dx,dy) in [(199_usize,416_usize,601_usize,184_usize,1120_usize,480_usize),(0_usize,378_usize,198_usize,36_usize,0_usize,480_usize),(0_usize,414_usize,12_usize,174_usize,0_usize,480_usize),(186_usize,414_usize,12_usize,174_usize,0_usize,480_usize),(0_usize,588_usize,198_usize,12_usize,0_usize,480_usize),(0_usize,0_usize,480_usize,24_usize,0_usize,0_usize),(480_usize,0_usize,320_usize,24_usize,1120_usize,0_usize)] {
             for row in 0_usize..height {for column in 0_usize..width {
                 let old=y.saturating_add(row).saturating_mul(1920_usize).saturating_add(x.saturating_add(column)).saturating_mul(4_usize);
                 let new=y.saturating_add(dy).saturating_add(row).saturating_mul(1920_usize).saturating_add(x.saturating_add(dx).saturating_add(column)).saturating_mul(4_usize);

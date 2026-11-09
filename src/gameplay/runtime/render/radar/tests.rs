@@ -80,24 +80,24 @@ fn minimap_retail_indicator_has_white_rectangular_sides_not_a_diamond() {
 }
 
 #[test]
-fn minimap_full_control_projects_world_corners_and_rejects_canonical_voids() {
+fn minimap_full_control_projects_source_corners_and_has_no_artificial_voids() {
     let state = world(true, false);
     let projection =
         crate::gameplay::runtime::radar::Projection::new(&state).expect("public Earth map");
     for (pixel, point) in [
-        ((86_i32, 416_i32), (0_u16, 0_u16)),
-        ((183_i32, 513_i32), (39_u16, 0_u16)),
-        ((14_i32, 488_i32), (0_u16, 29_u16)),
-        ((111_i32, 585_i32), (39_u16, 29_u16)),
+        ((14_i32, 416_i32), (0_u16, 0_u16)),
+        ((183_i32, 416_i32), (39_u16, 0_u16)),
+        ((77_i32, 585_i32), (0_u16, 29_u16)),
+        ((72_i32, 585_i32), (39_u16, 29_u16)),
     ] {
         assert_eq!(
             projection.tile_at(pixel.0, pixel.1),
             Some(crate::gameplay::model::MapPoint::new(point.0, point.1)),
-            "all canonical corners remain navigable on the camera-aligned chart"
+            "all canonical corners remain navigable in the original staggered chart"
         );
     }
     for pixel in [(12_i32,414_i32),(185_i32,414_i32),(12_i32,587_i32),(185_i32,587_i32)] {
-        assert_eq!(projection.tile_at(pixel.0,pixel.1),None,"voids outside the canonical parallelogram are not guessed terrain");
+        assert!(projection.tile_at(pixel.0,pixel.1).is_some(),"every interior pixel belongs to the rectangular world, not a fabricated diamond void");
     }
 }
 
@@ -137,11 +137,11 @@ fn minimap_small_earth_footprints_match_actual_rendered_tiles_across_seams_and_z
                         // Retail shows enclosing map-view bounds, deliberately not
                         // an exact per-pixel visibility polygon. Only cells beyond
                         // every navigation extent must be excluded.
-                        let absent = copies.iter().all(|copy| {
-                            projection.viewport(copy).is_none_or(|bounds| {
-                                !bounds.contains_point(projection.pixel(point))
-                            })
-                        });
+                        // RenderViewRect splits the ONE primary chart envelope,
+                        // not every periodic map-copy AABB. Test translated chart
+                        // sample centers independently of instances()/its edges.
+                        let marker=projection.pixel(point);let plot=layout::radar_map_rect();
+                        let absent=projection.viewport(&camera).is_none_or(|bounds|[-1_i32,0_i32,1_i32].into_iter().all(|period|!bounds.contains_point((marker.0.saturating_add(period.saturating_mul(i32::try_from(plot.width()).unwrap_or(174_i32))),marker.1))));
                         if visible || absent {
                             assert_eq!(
                                 views
@@ -217,8 +217,8 @@ fn minimap_raster_is_full_area_fog_safe_and_confined_for_all_world_types() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         for (wrap_x, wrap_y) in [(false, false), (true, false), (true, true), (false, true)] {
             let mut state = world(wrap_x, wrap_y);
-            // Independent x-y/x+y samples, not positions obtained from Projection.
-            // (99,503)->(20,15), (123,503)->(25,10), (99,523)->(24,19).
+            // Independent released2W staggered samples, not Projection outputs.
+            // (133,503)->(20,15), (144,474)->(25,10), (159,527)->(24,19).
             for (x, y, terrain, fog) in [
                 (20_u16, 15_u16, TerrainKind::Plains, FogState::Visible),
                 (25_u16, 10_u16, TerrainKind::Water, FogState::Explored),
@@ -243,9 +243,9 @@ fn minimap_raster_is_full_area_fog_safe_and_confined_for_all_world_types() {
             canvas.set_clip_rect(None);
             let pixels = canvas.read_pixels(None, PixelFormatEnum::RGBA32)?;
             for (x, y, terrain) in [
-                (99_i32, 503_i32, Some(TerrainKind::Plains)),
-                (123_i32, 503_i32, Some(TerrainKind::Water)),
-                (99_i32, 523_i32, None),
+                (133_i32, 503_i32, Some(TerrainKind::Plains)),
+                (144_i32, 474_i32, Some(TerrainKind::Water)),
+                (159_i32, 527_i32, None),
             ] {
                 let expected =
                     terrain.map_or(Color::RGB(0_u8, 0_u8, 0_u8), super::super::tile_color);

@@ -12,10 +12,16 @@ use crate::gameplay::ui_model::{
 
 /// Radar width in the original low-resolution layout.
 pub(super) const RADAR_WIDTH: u32 = 198;
-/// Height including the reference's two filter rows, square map and frame.
-pub(super) const RADAR_HEIGHT: u32 = 240;
-/// Toolbar height including the second row of map controls.
-pub(super) const RADAR_TOOLBAR_HEIGHT: u32 = 54;
+/* Released radarwindow.cpp::radarwindow_Initialize and installed
+ * controlpanel.ldl::RadarWindow.TopBorder(height36)/BottomBorder(uprb33,12)
+ * enclose the174px RadarMap. Seven source switches occupy ONE row. The previous
+ * fabricated second Trade/Terrain row added18px above the unchanged plot.
+ * Restore source198x222 outer geometry; keep174x174 map and current UI scale.
+ */
+/// Source single toolbar, square map and bottom frame:36+174+12.
+pub(super) const RADAR_HEIGHT: u32 = 222;
+/// Installed source `TopBorder` height, with one seven-switch row.
+pub(super) const RADAR_TOOLBAR_HEIGHT: u32 = 36;
 
 /// Original `ControlPanelWindow::AdjustToScreen` bottom-right anchoring.
 pub(super) fn panel_origin() -> (i32, i32) {
@@ -56,22 +62,22 @@ pub(super) fn end_turn_button_rect() -> MenuRect {
 pub(super) fn radar_rect() -> Rect {
     Rect::new(
         0_i32,
-        display::signed().1.saturating_sub(i32::try_from(RADAR_HEIGHT).unwrap_or(240_i32)),
+        display::signed().1.saturating_sub(i32::try_from(RADAR_HEIGHT).unwrap_or(222_i32)),
         RADAR_WIDTH,
         RADAR_HEIGHT,
     )
 }
 
-/// Existing map interior below both toolbar rows, excluding all frame artwork.
+/// Source map interior below the single toolbar, excluding all frame artwork.
 pub(super) fn radar_map_rect() -> Rect {
     /* ui/interface/radarwindow.cpp::radarwindow_Initialize resizes RadarMap
      * between Left/Right/Top/BottomBorder; controlpanel.ldl::RadarWindow uses
-     * uprb* art. Preserve the current 12px borders/54px two-row client toolbar
-     * and 174px square rather than changing global or per-widget scaling.
+     * uprb* art. Restore source36px TopBorder/one row and keep the existing
+     *12px borders/174px square/global UI scale. At800x600 plot stays(12,414).
      */
     Rect::new(
         12_i32,
-        radar_rect().y().saturating_add(54_i32),
+        radar_rect().y().saturating_add(i32::try_from(RADAR_TOOLBAR_HEIGHT).unwrap_or(36_i32)),
         174_u32,
         174_u32,
     )

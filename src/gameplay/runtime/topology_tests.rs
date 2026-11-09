@@ -64,24 +64,18 @@ fn camera_rebases_periods_without_losing_pan_residue_or_clamping_wrapped_axes() 
 #[test]
 fn radar_viewport_fragments_include_exactly_the_seams_enabled_on_the_main_map() {
     for (wrap_x, wrap_y) in [(false, false), (true, false), (true, true), (false, true)] {
-        let state = world(wrap_x, wrap_y);
+        let mut state = world(wrap_x, wrap_y);
+        let domain=state.viewer.as_mut().expect("viewer").interface.world.as_mut().expect("world");domain.width=96_i64;domain.height=80_i64;
         let mut camera = Camera::centered_on_selected(&state);
         camera.center_on(MapPoint::new(0_u16, 0_u16));
         let projection = super::radar::Projection::new(&state).expect("public radar domain");
         let fragments = projection.viewports(&camera);
-        for (point, expected) in [
-            (MapPoint::new(19_u16, 0_u16), wrap_x),
-            (MapPoint::new(0_u16, 11_u16), wrap_y),
-            (MapPoint::new(19_u16, 11_u16), wrap_x && wrap_y),
-        ] {
-            assert_eq!(
-                fragments
-                    .iter()
-                    .any(|rect| rect.contains_point(projection.pixel(point))),
-                expected,
-                "radar viewport tracks actual opposite-side main-map tile"
-            );
-        }
+        assert_eq!(fragments.len(),(1_usize+usize::from(wrap_x)).saturating_mul(1_usize+usize::from(wrap_y)),"one primary source rectangle splits ONLY supported axes");
+        let plot=super::layout::radar_map_rect();
+        assert!(fragments.iter().all(|view|view.clipped_bounds().is_some_and(|bounds|plot.contains_rect(bounds))),"no navigation fragment outside source chart");
+        // RadarMap::RenderViewRect is a navigation BOUNDING rectangle, not
+        // exact cell visibility. Do not classify conservative corner coverage
+        // as a physical gameplay seam; picking/movement tests own that proof.
     }
 }
 

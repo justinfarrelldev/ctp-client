@@ -200,14 +200,15 @@ fn destination_label(canvas:&mut Canvas<Window>,font:Option<&Font<'_, '_>>,point
 
 /* Shared original movement/attack/order chains and explicit budget diagnostic
  * are cited at ui_model/combat.rs::exhausted_at and transport/targeting.rs.
- * Replace the modern no-route label only when exact offers or observed spent
- * movement establish a better explanation; no new attack/traversal authority.
+ * Exact offers may name their action. Per user follow-up, spent movement uses
+ * the existing yellow line ONLY, no map text. Explicit failed attack status
+ * still explains the observed budget; no new attack/traversal authority.
  */
 /// Same admitted label drives native pixels and retained-scene dependencies.
 fn destination_text(state:&crate::gameplay::model::GameState,input:&MovementInputState,point:MapPoint)->&'static str {
     if let Some(label)=input.offered_label() {return label;}
     if state.selected_unit.is_some_and(|unit|crate::gameplay::ui_model::combat::exhausted_at(state,unit,point)) {
-        "No movement remaining this turn"
+        ""
     }else {"Destination only; route unavailable"}
 }
 
@@ -431,13 +432,14 @@ fn tile_selection_anchor(camera: Camera, point: MapPoint) -> MovementScreenPoint
 
 #[cfg(test)]
 mod repaired_tests {
-    /// Known retained-journey exhaustion replaces the misleading no-route label.
+    /// Spent retained journeys use yellow geometry only, not map exhaustion text.
     #[test]
-    fn retained_warrior_without_movement_explains_the_visible_settler_encounter() {
+    fn retained_warrior_without_movement_has_no_map_text_but_retains_attack_diagnostic() {
         let viewer:crate::gameplay::server::ServerProjection=serde_json::from_value(serde_json::json!({"revision":634_i64,"turn":35_u32,"viewer_player_id":"me","tiles":[{"id":"origin","x":21_u16,"y":63_u16,"terrain":"TERRAIN_PLAINS"},{"id":"settler-tile","x":21_u16,"y":64_u16,"terrain":"TERRAIN_PLAINS"}],"units":[{"id":"warrior","owner_id":"me","tile_id":"origin","type_id":"UNIT_WARRIOR","army_id":"troops","movement":0_i16,"first_move":false},{"id":"settler","owner_id":"other","tile_id":"settler-tile","type_id":"UNIT_SETTLER"}],"movement_orders":[{"unit_id":"warrior","unit_ids":["warrior"],"target_x":21_u16,"target_y":64_u16}]})).expect("fileless retained journey shape, not a live historical receipt");
         let state=crate::gameplay::model::GameState::from_server_projection(&viewer,2_u8,1_u64);
         let input=crate::gameplay::runtime::MovementInputState::default();
-        assert_eq!(super::destination_text(&state,&input,crate::gameplay::model::MapPoint::new(21_u16,64_u16)),"No movement remaining this turn","not civilian/invisibility/route support guess");
+        assert_eq!(super::destination_text(&state,&input,crate::gameplay::model::MapPoint::new(21_u16,64_u16)),"","yellow line only, no movement-exhaustion map text");
+        assert!(crate::gameplay::ui_model::combat::unavailable_reason(&state,crate::gameplay::model::UnitId::from_server_id("warrior"),crate::gameplay::model::MapPoint::new(21_u16,64_u16)).contains("movement remaining"),"explicit attack failure retains precise budget explanation");
     }
     use super::{route_style,MOVEMENT_WAIT_COLOR};
     use crate::gameplay::{model::GameState,server::ServerProjection};

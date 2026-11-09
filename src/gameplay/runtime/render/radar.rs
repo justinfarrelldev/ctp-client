@@ -1,4 +1,4 @@
-//! Bottom-left original radar frame, two toolbar rows and visibility-aware map.
+//! Bottom-left original radar frame, one seven-switch row and knowledge-safe map.
 
 #![expect(
     clippy::default_numeric_fallback,
@@ -24,6 +24,9 @@ mod tests;
 /// Actual radar pixels must follow the same screen axes as camera panning.
 #[cfg(test)]
 mod direction_tests;
+/// Released staggered rectangular chart and screenshot-style duplicate-outline regressions.
+#[cfg(test)]
+mod retail_tests;
 
 /// Draws the release radar art rather than a labeled debug rectangle.
 pub(in crate::gameplay::runtime) fn draw_radar(
@@ -98,11 +101,11 @@ pub(in crate::gameplay::runtime) fn draw_radar(
         draw_art_rect(canvas, textures, background, target)?;
         draw_art(canvas, textures, name, x.saturating_add(2_i32), target.y())?;
     }
-    for (name, x) in [("upcb24u.rim", 12_i32), ("upcb25u.rim", 36_i32)] {
-        let target = Rect::new(x, rect.y().saturating_add(34_i32), 24, 20);
-        draw_art_rect(canvas, textures, "radar-off", target)?;
-        draw_art(canvas, textures, name, x.saturating_add(2_i32), target.y())?;
-    }
+    /* radarwindow.cpp::radarwindow_Initialize binds Button1..7 in the single
+     *36px TopBorder from controlpanel.ldl. The former second row duplicated
+     * Trade/Terrain icons without source controls. No copied/changed art or
+     * global scaling; the174px chart remains at its established anchor.
+     */
     draw_chart(canvas, Some(textures), state, camera, inner)
 }
 
@@ -152,7 +155,7 @@ fn draw_uncached(
     /* Released ui/aui_ctp2/radarmap.cpp::RenderMap/RenderTile consult the visible
      * player's knowledge; RenderViewRect tracks TiledMap, not selected units.
      * controlpanel.ldl::RadarWindow.RadarMap sits within the uprb* border art.
-     * Shared Projection is the user's camera-aligned Cartesian adaptation.
+     * Shared Projection restores the released staggered rectangular row layout.
      * Sample each pixel's exact inverse cell (including remembered terrain),
      * never paint oversized cell rectangles into hidden neighbors. Row runs
      * bound work to 174x174 even when world dimensions exceed radar resolution.
@@ -215,75 +218,14 @@ fn draw_row(
     Ok(())
 }
 
-/// Samples clipped chart coverage; outside pixels are not part of the viewport.
-fn coverage_at(coverage: &[bool], rect: Rect, x: i32, y: i32) -> bool {
-    if !rect.contains_point((x, y)) {
-        return false;
-    }
-    let index = u32::try_from(y.saturating_sub(rect.y()))
-        .ok()
-        .and_then(|row| row.checked_mul(rect.width()))
-        .and_then(|offset| {
-            u32::try_from(x.saturating_sub(rect.x()))
-                .ok()
-                .and_then(|column| offset.checked_add(column))
-        })
-        .and_then(|offset| usize::try_from(offset).ok());
-    index
-        .and_then(|index| coverage.get(index))
-        .copied()
-        .unwrap_or(false)
-}
-
-/// Draws white retail map-view rectangle boundaries, merging overlapping copies.
-fn draw_viewports(
-    canvas: &mut Canvas<Window>,
-    camera: &Camera,
-    projection: Projection,
-) -> Result<(), GameplayError> {
-    /* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::
-     * RadarMap::RenderViewRect splits the world view at supported seams;
-     * controlpanel.ldl::RadarWindow.RadarMap remains one full-area chart.
-     * The original uses horizontal/vertical 0xffff (white) map-view lines,
-     * not a slanted physical footprint. Union the adapted rectangular extents
-     * BEFORE outlining so overlapping copies have no internal edges. Clipped
-     * components close on the map interior; frame/terrain/SDL clip stay intact.
+/// Draw original real white edges; supported wrap seams are deliberately open.
+fn draw_viewports(canvas:&mut Canvas<Window>,camera:&Camera,projection:Projection)->Result<(),GameplayError> {
+    /* Released RadarMap::RenderViewRect's eight lines represent ONE map view,
+     * not every periodic map copy. Source seam fragments omit artificial
+     * closing edges; ViewRect::lines is shared with the retained native mask.
      */
-    let viewports = projection.viewports(camera);
-    let rect = crate::gameplay::runtime::layout::radar_map_rect();
-    let mut coverage = Vec::new();
-    for y in rect.y()..rect.bottom() {
-        for x in rect.x()..rect.right() {
-            coverage.push(viewports.iter().any(|view| view.contains_point((x, y))));
-        }
-    }
-    canvas.set_draw_color(Color::RGB(255, 255, 255));
-    for y in rect.y()..rect.bottom() {
-        let mut start = None;
-        for x in rect.x()..=rect.right() {
-            let marked = coverage_at(&coverage, rect, x, y)
-                && [
-                    (x.saturating_sub(1_i32), y),
-                    (x.saturating_add(1_i32), y),
-                    (x, y.saturating_sub(1_i32)),
-                    (x, y.saturating_add(1_i32)),
-                ]
-                .into_iter()
-                .any(|(neighbor_x, neighbor_y)| {
-                    !coverage_at(&coverage, rect, neighbor_x, neighbor_y)
-                });
-            if marked && start.is_none() {
-                start = Some(x);
-            }
-            if !marked {
-                if let Some(begin) = start.take() {
-                    canvas
-                        .draw_line((begin, y), (x.saturating_sub(1_i32), y))
-                        .map_err(runtime_error)?;
-                }
-            }
-        }
-    }
+    canvas.set_draw_color(Color::RGB(255_u8,255_u8,255_u8));
+    for view in projection.viewports(camera) {canvas.fill_rects(&view.lines()).map_err(runtime_error)?;}
     Ok(())
 }
 

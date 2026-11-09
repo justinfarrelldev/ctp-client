@@ -21,20 +21,14 @@ pub(super) fn world(wrap_x: bool, wrap_y: bool) -> GameState {
     state
 }
 
-/// Independent rational cell oracle from screen-aligned diagonal coordinates.
-/// Pixel-center fractions are solved before canonical bounds/minimum admission;
-/// never call production Projection to manufacture expected terrain or hits.
+/// Independent released2W temporary-raster/odd-row half-cell sampling oracle.
+/// Never call production Projection to manufacture expected terrain or hits.
 pub(super) fn reference_cell(plot: sdl2::rect::Rect, x:i32, y:i32, minimum:MapPoint, width:u16, height:u16)->Option<MapPoint> {
     if !plot.contains_point((x,y)) || width==0_u16 || height==0_u16 {return None;}
-    let span=i64::from(width).checked_add(i64::from(height))?;
-    let common=2_i64.checked_mul(i64::from(plot.width()))?.checked_mul(i64::from(plot.height()))?;
-    let a=i64::from(x.checked_sub(plot.x())?).checked_mul(2_i64)?.checked_add(1_i64)?.checked_mul(span)?.checked_mul(i64::from(plot.height()))?;
-    let b=i64::from(y.checked_sub(plot.y())?).checked_mul(2_i64)?.checked_add(1_i64)?.checked_mul(span)?.checked_mul(i64::from(plot.width()))?;
-    let shift=i64::from(height).checked_mul(common)?;
-    let denominator=common.checked_mul(2_i64)?;
-    let column=a.checked_add(b)?.checked_sub(shift)?.div_euclid(denominator);
-    let row=b.checked_sub(a)?.checked_add(shift)?.div_euclid(denominator);
-    if column<0_i64 || row<0_i64 || column>=i64::from(width) || row>=i64::from(height) {return None;}
+    let row=(i64::from(y.checked_sub(plot.y())?).checked_mul(2_i64)?.checked_add(1_i64)?).checked_mul(i64::from(height))?.checked_div(i64::from(plot.height()).checked_mul(2_i64)?)?;
+    let temporary_column=(i64::from(x.checked_sub(plot.x())?).checked_mul(2_i64)?.checked_add(1_i64)?).checked_mul(i64::from(width))?.checked_div(i64::from(plot.width()))?;
+    let shifted=temporary_column.checked_sub(row.rem_euclid(2_i64))?.div_euclid(2_i64);
+    let column=shifted.checked_sub(row.div_euclid(2_i64))?.rem_euclid(i64::from(width));
     Some(MapPoint::new(minimum.x.checked_add(u16::try_from(column).ok()?)?, minimum.y.checked_add(u16::try_from(row).ok()?)?))
 }
 
@@ -85,8 +79,8 @@ fn minimap_click_and_drag_center_camera_for_every_topology_without_discovery() {
         let mut ui = InGameUiModel::default();
         let mut camera = Camera::centered_on_selected(&state);
         let mut input = MovementInputState::default();
-        // Full 174x174 plot at (12,414), now using the main camera's x-y/x+y
-        // axes. These independent pixel samples still select canonical cells.
+        // Full174x174 plot at(12,414), using the released staggered row layout.
+        // Independent pixel samples select canonical cells without discovery.
         handle_event(
             &button(true, 99_i32, 501_i32),
             &mut state,
@@ -97,7 +91,7 @@ fn minimap_click_and_drag_center_camera_for_every_topology_without_discovery() {
         );
         assert_eq!(
             camera.screen_to_tile(400_i32, 288_i32),
-            Some(MapPoint::new(20_u16, 15_u16)),
+            Some(MapPoint::new(12_u16, 15_u16)),
             "radar press centers hidden public cell for wrap {wrap_x}/{wrap_y}"
         );
         handle_event(
@@ -110,8 +104,8 @@ fn minimap_click_and_drag_center_camera_for_every_topology_without_discovery() {
         );
         assert_eq!(
             camera.screen_to_tile(400_i32, 288_i32),
-            Some(MapPoint::new(25_u16, 15_u16)),
-            "held radar drag follows the displayed camera orientation"
+            Some(MapPoint::new(14_u16, 17_u16)),
+            "held radar drag follows the released staggered chart"
         );
         handle_event(
             &button(false, 111_i32, 515_i32),
@@ -154,9 +148,9 @@ fn minimap_release_uses_final_pointer_position_at_every_zoom_with_units_selected
     let mut input = MovementInputState::default();
     for _zoom in 0_u8..3_u8 {
         for (x, y, target) in [
-            (111_i32, 515_i32, MapPoint::new(25_u16, 15_u16)),
-            (86_i32, 416_i32, MapPoint::new(0_u16, 0_u16)),
-            (111_i32, 585_i32, MapPoint::new(39_u16, 29_u16)),
+            (111_i32, 515_i32, MapPoint::new(14_u16, 17_u16)),
+            (86_i32, 416_i32, MapPoint::new(17_u16, 0_u16)),
+            (111_i32, 585_i32, MapPoint::new(8_u16, 29_u16)),
         ] {
             handle_event(
                 &button(true, 99_i32, 501_i32),
@@ -212,7 +206,7 @@ fn minimap_projection_spans_full_control_and_honors_public_origins_and_extremes(
         let plot=super::layout::radar_map_rect();
         assert_eq!(projection.plot(),plot,"no aspect-fitted small plot or changed control scale");
         for y in plot.y()..plot.bottom() {for x in plot.x()..plot.right() {
-            assert_eq!(projection.tile_at(x,y),reference_cell(plot,x,y,MapPoint::new(0_u16,0_u16),width,height),"entire chart inverse including canonical voids/extreme aspect ratio");
+            assert_eq!(projection.tile_at(x,y),reference_cell(plot,x,y,MapPoint::new(0_u16,0_u16),width,height),"entire rectangular chart inverse, including extreme aspect ratio");
         }}
         assert_eq!(
             projection.tile_at(0_i32, 500_i32),
@@ -224,17 +218,17 @@ fn minimap_projection_spans_full_control_and_honors_public_origins_and_extremes(
             let east = projection.pixel(MapPoint::new(24_u16, 15_u16));
             let south = projection.pixel(MapPoint::new(20_u16, 19_u16));
             assert!(
-                east.0 > center.0 && east.1 > center.1,
-                "canonical X follows the main map's southeast axis"
+                east.0 > center.0 && east.1 == center.1,
+                "source row neighbors move horizontally"
             );
             assert!(
-                south.0 < center.0 && south.1 > center.1,
-                "canonical Y follows the main map's southwest axis"
+                south.0 > center.0 && south.1 > center.1,
+                "source later rows retain their half-cell stagger"
             );
             assert_eq!(
                 projection.tile_at(99_i32, 501_i32),
-                Some(MapPoint::new(20_u16, 15_u16)),
-                "inverse is ground oriented"
+                Some(MapPoint::new(12_u16, 15_u16)),
+                "inverse matches the released staggered raster"
             );
         }
     }
@@ -252,7 +246,7 @@ fn minimap_projection_spans_full_control_and_honors_public_origins_and_extremes(
     let shifted = Projection::new(&state).expect("nonzero public origin");
     assert_eq!(
         shifted.tile_at(99_i32, 501_i32),
-        Some(MapPoint::new(27_u16, 24_u16)),
+        Some(MapPoint::new(19_u16, 24_u16)),
         "preceding storage cells excluded"
     );
     state
@@ -379,7 +373,7 @@ fn minimap_toolbar_frame_and_map_origin_motion_do_not_start_radar_drag() {
         (99_i32, 400_i32),
         (11_i32, 500_i32),
         (186_i32, 501_i32),
-        (12_i32, 414_i32), // Outside the canonical parallelogram, not terrain.
+        (12_i32, 413_i32), // Just above the rectangular map interior, not terrain.
     ] {
         let mut state = world(false, false);
         let mut ui = InGameUiModel::default();
@@ -439,8 +433,8 @@ fn minimap_viewport_tracks_camera_pan_and_zoom_not_selected_units() {
     camera.center_on(MapPoint::new(30_u16, 15_u16));
     let panned = projection.viewport(&camera).expect("panned");
     assert!(
-        panned.x() > zoomed.x() && panned.y() > zoomed.y(),
-        "canonical-X recenter follows the same southeast axis on map and radar"
+        panned.x() > zoomed.x() && panned.y() == zoomed.y(),
+        "same source row recenters horizontally in the rectangular radar"
     );
     state.units.clear();
     assert_eq!(

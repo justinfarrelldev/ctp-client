@@ -67,7 +67,7 @@ impl Scene {
         for instance in camera.copies() {for part in &self.parts {
             match part {
                 Part::Line {origin,path,..}=>for segment in planned_path_segments(&instance,*origin,path) {let left=segment.start.x.min(segment.end.x);let top=segment.start.y.min(segment.end.y);regions.push(Rect::new(left,top,segment.start.x.abs_diff(segment.end.x).saturating_add(1_u32),segment.start.y.abs_diff(segment.end.y).saturating_add(1_u32)));},
-                Part::Destination(point,label)=>if let Some(font)=font {if let Ok((width,height))=font.size_of(label) {let anchor=super::tile_line_anchor(instance,*point);let zoom=instance.tile_width().div_euclid(94_u32).max(1_u32);regions.push(Rect::new(anchor.x,anchor.y,width.saturating_mul(zoom),height.saturating_mul(zoom)));}},
+                Part::Destination(point,label)=>if !label.is_empty() {if let Some(font)=font {if let Ok((width,height))=font.size_of(label) {let anchor=super::tile_line_anchor(instance,*point);let zoom=instance.tile_width().div_euclid(94_u32).max(1_u32);regions.push(Rect::new(anchor.x,anchor.y,width.saturating_mul(zoom),height.saturating_mul(zoom)));}}},
                 Part::Turn(boundary)=>{let rect=turn_marker_rect(&instance,boundary.point);let label=boundary.turn.to_string();let size=font.and_then(|font|font.size_of(&label).ok()).unwrap_or_else(||(u32::try_from(label.len()).unwrap_or(u32::MAX).saturating_mul(6_u32),8_u32));regions.push(rect.union(Rect::new(rect.x().saturating_add(5_i32),rect.y().saturating_add(4_i32),size.0,size.1)));},
             }
         }}regions

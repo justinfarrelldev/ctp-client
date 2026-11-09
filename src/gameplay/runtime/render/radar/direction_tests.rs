@@ -57,11 +57,10 @@ fn white_bounds(
     Ok(Rect::new(low_x, low_y, width, height))
 }
 
-/// Released `RadarMap::MapToPixel/RenderViewRect` and `TiledMap::ScrollMap` use
-/// matching screen axes. New explicit request restores directional agreement,
-/// rather than cosmetically moving an outline away from the actual camera.
+/// Released staggered chart axes supersede November6's rotated-domain approximation.
+/// Both terrain and outline use source row shear, not an outline-only translation.
 #[test]
-fn camera_down_moves_native_radar_rectangle_only_down_and_right_only_right() {
+fn native_radar_pan_follows_released_staggered_coordinates_and_exact_zoom_independent_deltas() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {
         for (wrap_x, wrap_y) in [(false, false), (true, false), (false, true), (true, true)] {
             let received:ServerProjection=serde_json::from_value(serde_json::json!({"revision":1_i64,"turn":1_u32,"world":{"min_x":7_i64,"min_y":9_i64,"width":96_i64,"height":80_i64,"wrap_x":wrap_x,"wrap_y":wrap_y},"tiles":[]})).map_err(|error|error.to_string())?;
@@ -78,15 +77,8 @@ fn camera_down_moves_native_radar_rectangle_only_down_and_right_only_right() {
                         .saturating_mul(4_i32),
                 );
                 let down = white_bounds(canvas, &state, &camera)?;
-                assert_eq!(
-                    down.x(),
-                    before.x(),
-                    "downward pan must not move minimap sideways ({wrap_x}/{wrap_y})"
-                );
-                assert!(
-                    down.y() > before.y(),
-                    "downward pan moves white rectangle down"
-                );
+                assert!((16_i32..=17_i32).contains(&down.x().saturating_sub(before.x())),"source9-column shift at174/96, topology{wrap_x}/{wrap_y}");
+                assert!((13_i32..=14_i32).contains(&down.y().saturating_sub(before.y())),"source6-row shift at174/80");
                 camera.center_on(MapPoint::new(55_u16, 49_u16));
                 camera.pan_pixels(
                     i32::try_from(camera.tile_width())
@@ -95,15 +87,8 @@ fn camera_down_moves_native_radar_rectangle_only_down_and_right_only_right() {
                     0_i32,
                 );
                 let right = white_bounds(canvas, &state, &camera)?;
-                assert_eq!(
-                    right.y(),
-                    before.y(),
-                    "rightward pan must not move minimap vertically"
-                );
-                assert!(
-                    right.x() > before.x(),
-                    "rightward pan moves white rectangle right"
-                );
+                assert!((3_i32..=4_i32).contains(&right.x().saturating_sub(before.x())),"source2-column shift at174/96");
+                assert!((-9_i32..=-8_i32).contains(&right.y().saturating_sub(before.y())),"source-4-row shift at174/80");
                 camera.zoom_in();
             }
             assert_eq!(
