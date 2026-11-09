@@ -140,7 +140,7 @@ mod tests {
             tiles: vec![
                 ServerTileProjection { id: "a".to_owned(), x: 1, y: 1, ..ServerTileProjection::default() },
                 ServerTileProjection { id: "b".to_owned(), x: 2, y: 1, ..ServerTileProjection::default() },
-            ],
+            ].into(),
             ..ServerProjection::default()
         };
         let mut index = ObservedTiles::default();
@@ -238,7 +238,7 @@ mod tests {
                 x: 1,
                 y: 1,
                 ..ServerTileProjection::default()
-            }],
+            }].into(),
             ..ServerProjection::default()
         };
         let mut index = ObservedTiles::default();

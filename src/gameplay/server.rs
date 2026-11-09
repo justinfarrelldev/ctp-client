@@ -127,8 +127,8 @@ pub struct ServerProjection {
     /// Required authoritative turn.
     pub turn: u32,
     /// Visible/remembered tiles; Go nil slices encode as null.
-    #[serde(default, deserialize_with = "deserialize_nullable_vec")]
-    pub tiles: Vec<ServerTileProjection>,
+    #[serde(default, deserialize_with = "super::shared_vec::nullable")]
+    pub tiles: super::shared_vec::SharedVec<ServerTileProjection>,
     /// Visible units; Go nil slices encode as null.
     #[serde(default, deserialize_with = "deserialize_nullable_vec")]
     pub units: Vec<ServerUnitProjection>,

@@ -418,7 +418,7 @@ pub struct GameState {
     /// World height in tiles.
     pub height: u16,
     /// Tiles in row-major order.
-    pub tiles: Vec<MapTile>,
+    pub tiles: super::shared_vec::SharedVec<MapTile>,
     /// Units on the map.
     pub units: Vec<Unit>,
     /// Founded cities.
@@ -468,6 +468,9 @@ mod server_projection;
 /// Exact owner classification and source display-slot lookup.
 mod players;
 
+/// Immutable tile publication/clone and copy-on-write history without files/services.
+#[cfg(test)]
+mod shared_tiles_tests;
 #[cfg(test)]
 mod terrain_tests;
 /// Exact owner identities must remain distinct across viewer conversions.

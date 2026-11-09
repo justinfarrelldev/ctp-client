@@ -31,7 +31,7 @@ pub(super) struct Inputs {
     /// Exact canonical grid extents used for cell-index dependencies.
     dimensions: (u16, u16),
     /// Existing conservative complete model-tile equality, including fog/art.
-    tiles: Vec<MapTile>,
+    tiles: crate::gameplay::shared_vec::SharedVec<MapTile>,
     /// All existing display switches preserve their prior invalidation semantics.
     filters: MapFilters,
     /// Exact public palette slots/availability, never guessed from owner IDs.

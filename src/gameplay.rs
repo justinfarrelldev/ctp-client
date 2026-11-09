@@ -22,6 +22,8 @@ pub(in crate::gameplay) mod display;
 pub mod audio;
 /// Testable single-player game-state model.
 pub mod model;
+/// Exact immutable array ownership across received/render snapshots.
+pub mod shared_vec;
 /// SDL renderer/event loop for the in-game state.
 pub mod runtime;
 /// Authoritative Open CTP server HTTP client.

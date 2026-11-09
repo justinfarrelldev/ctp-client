@@ -167,7 +167,7 @@ pub(in crate::gameplay::model) fn game_state_from_server_projection(
         authoritative: true,
         width,
         height,
-        tiles,
+        tiles:tiles.into(),
         units,
         cities,
         contacts,
@@ -274,7 +274,7 @@ mod preparation_tests {
                 ServerTileProjection { id: "repeated".to_owned(), x: 1, y: 2, ..ServerTileProjection::default() },
                 ServerTileProjection { id: "other".to_owned(), x: 3, y: 4, ..ServerTileProjection::default() },
                 ServerTileProjection { id: "repeated".to_owned(), x: 5, y: 6, ..ServerTileProjection::default() },
-            ],
+            ].into(),
             ..ServerProjection::default()
         };
         let positions = tile_positions(&projection);

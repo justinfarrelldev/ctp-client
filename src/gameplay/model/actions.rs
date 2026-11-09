@@ -30,7 +30,7 @@ impl GameState {
             authoritative: false,
             width,
             height,
-            tiles: generated_tiles(width, height, seed),
+            tiles: generated_tiles(width, height, seed).into(),
             units: Vec::new(),
             cities: Vec::new(),
             contacts: generated_contacts(empire_count),

@@ -241,7 +241,7 @@ mod tests {
                     terrain: "plains".to_owned(),
                     ..ServerTileProjection::default()
                 },
-            ],
+            ].into(),
             ..ServerProjection::default()
         };
 
@@ -267,7 +267,7 @@ mod tests {
                 y: 4,
                 terrain: "plains".to_owned(),
                 ..ServerTileProjection::default()
-            }],
+            }].into(),
             ..ServerProjection::default()
         };
 

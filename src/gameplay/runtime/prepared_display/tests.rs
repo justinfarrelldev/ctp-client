@@ -40,7 +40,7 @@ fn prepared_display_moves_ready_worker_material_without_ui_reconstruction() {
     assert!(material.into_state(context).is_some(), "same immutable constructor context can be adopted");
 }
 
-/// Dense full response data retains original ownership and a separately owned material view.
+/// Dense response/material snapshots share immutable rows, never mutable aliases.
 #[test]
 fn ready_dense_9800_packet_keeps_exact_original_response_ownership() {
     let context = DisplayContext { empire_count:1, seed:42 };
@@ -52,11 +52,14 @@ fn ready_dense_9800_packet_keeps_exact_original_response_ownership() {
     wait_ready(&packet);
     let (original, material) = packet.into_parts();
     finish(&preparer);
-    let material = material.expect("completed dense conversion");
+    let mut material = material.expect("completed dense conversion");
     assert_eq!(original.tiles.len(), 9_800, "dense full packet");
     assert_eq!(original.tiles.as_ptr(), original_tiles, "ready worker releases its source Arc before publication; no original-response copy");
     assert_eq!(material.state.viewer.as_ref(), Some(original.as_ref()), "every received field is retained exactly");
-    assert_ne!(material.state.viewer.as_ref().expect("viewer").tiles.as_ptr(), original_tiles, "material owns its separate display viewer, no mutable source alias");
+    assert_eq!(material.state.viewer.as_ref().expect("viewer").tiles.as_ptr(),original_tiles,"unchanged worker/material views share immutable row ownership");
+    material.state.viewer.as_mut().expect("viewer").tiles[0_usize].terrain="different observed terrain".to_owned();
+    assert_ne!(material.state.viewer.as_ref().expect("viewer").tiles.as_ptr(),original_tiles,"actual writable material access first detaches, never aliases source");
+    assert_eq!(original.tiles[0_usize].terrain,"plains","original full response remains byte/value intact after material mutation");
 }
 
 /// A blocked optional lane cannot delay taking original data, and only its latest job runs.
