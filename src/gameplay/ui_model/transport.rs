@@ -10,6 +10,8 @@ use alloc::collections::BTreeSet;
 const SLOTS: usize = 5_usize;
 /// Source lower-panel styles and runtime cargo/tick artwork.
 mod panel;
+/// Exact same-tile/adjacent whole-army boarding offers shared by buttons and map.
+pub(in crate::gameplay) mod boarding;
 /// Immutable map target capture and current received-action matching.
 mod targeting;
 /// Explicit multi-cargo intents, serialized with fresh unsent authorization only.
@@ -32,9 +34,9 @@ pub mod transfers;
  * cargo actor/position. Ordinary HTTP disembark is single-unit: transfers.rs
  * captures explicit selected/all cargo and one target, then runtime delivers
  * freshly authorized UNSENT exact bodies only after OWN receipts. No fake atomic
- * payload, rejected-command replay or optimistic cargo membership. Same-tile-only boarding
- * and missing group/adjacent boarding support are server gaps, not permission to
- * move land units onto water or mint membership locally. No server calls here.
+ * payload, rejected-command replay or optimistic cargo membership. Versioned
+ * whole-army/adjacent boarding now uses exact server offers via boarding.rs;
+ * never move land units onto water or mint membership locally. No calls here.
  */
 /// Presentation-only actions shared by semantic and native source controls.
 #[derive(Debug, Clone, PartialEq, Eq)]

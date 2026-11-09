@@ -7,6 +7,8 @@ mod batch_tests;
 mod negatives;
 /// Independent source backdrop/icon/bevel/tick native framebuffer checks.
 mod pixels;
+/// Versioned whole-army/adjacent boarding through native map and semantic input.
+mod army_boarding;
 use super::{Harness, fixture, key};
 use crate::gameplay::{
     model::GameState,

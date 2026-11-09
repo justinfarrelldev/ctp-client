@@ -150,6 +150,14 @@ pub(super) fn cursor_for_frame(
         return if ui.hovered_tile.is_some_and(|point|crate::gameplay::ui_model::transport::accepts(state,ui,point)) {CursorKind::Unload}else{CursorKind::NoUnload};
     }
     if input.active_unit().is_none() {return CursorKind::Hand;}
+    /* Released ArmyData::FinishMove/MoveIntoTransport and Orders.txt::
+     * ORDER_BOARD_TRANSPORT accept an offered carrier cell, not ordinary land
+     * passability. Use the SAME complete manifest as click/drag delivery;
+     * civ3.ldl::CivMouse Move art/hotspot/scale remains unchanged.
+     */
+    if !input.presentation_stale(state) && !input.attack_targeting()
+        && ui.hovered_tile.is_some_and(|point|input.active_unit().is_some_and(|unit|!crate::gameplay::ui_model::transport::boarding::actions(state,unit,Some(point)).is_empty()))
+    {return CursorKind::Move;}
     if input.presentation_stale(state)
         || (!input.has_drag() && input.presented_unit_at(state, x, y).is_some())
     {

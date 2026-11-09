@@ -393,7 +393,7 @@ fn handle_left_release(
     ui: &mut InGameUiModel,
     camera: &Camera,
     movement: &mut MovementInputState,
-    authority: Option<&mut RuntimeAuthority>,
+    mut authority: Option<&mut RuntimeAuthority>,
 ) -> Option<GameplayOutcome> {
     if !state.popups.is_empty()
         || ui.open_menu.is_some()
@@ -406,6 +406,7 @@ fn handle_left_release(
     }
     movement.retain_selectable(state);
     if let Some(point) = camera.screen_to_tile(x, y) {
+        if movement.has_drag() && transport_input::board_at(state,ui,movement,point,authority.as_deref_mut()) {return None;}
         movement.extend_drag_to(state, point);
         if let Some(id) = movement.finish_city_click(state) {
             selection::select_city(state, ui, movement, id);

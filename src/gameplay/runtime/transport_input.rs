@@ -18,6 +18,30 @@ use sdl2::{
  * A received single-cargo disembark payload is captured and revalidated, never
  * synthesized from cargo positions or silently sent for every passenger.
  */
+/* Released ArmyData.cpp::FinishMove/MoveIntoTransport and
+ * controlpanelwindow.cpp::OrderDeliveryClick connect ordinary move-to-carrier
+ * and ORDER_BOARD_TRANSPORT (controlpanel.ldl Order9). Both use the exact
+ * versioned offer via transport/boarding.rs, never a water move or group split.
+ * Multiple distinct carrier manifests retain an explicit choice; selection of
+ * a carrier body must not steal an already-active passenger's destination.
+ */
+/// Dispatch one exact boarding offer at a map destination, or open its choices.
+pub(super) fn board_at(state:&mut GameState,ui:&mut InGameUiModel,movement:&mut MovementInputState,point:crate::gameplay::model::MapPoint,authority:Option<&mut RuntimeAuthority>)->bool {
+    if movement.presentation_stale(state)||movement.attack_targeting()||state.network!=crate::gameplay::model::NetworkStatus::Ready {return false;}
+    let Some(unit)=movement.active_unit() else {return false;};
+    if state.units.iter().any(|source|source.id==unit&&source.position==point) {return false;}
+    let actions=transport::boarding::actions(state,unit,Some(point)).into_iter().cloned().collect::<Vec<_>>();
+    if actions.is_empty() {return false;}
+    if actions.len()==1_usize {
+        if let Some(action)=actions.into_iter().next() {super::context_input::apply_context_intent(crate::gameplay::ui_model::context::ContextIntent::Submit(action),state,ui,movement,authority);}
+        if state.network==crate::gameplay::model::NetworkStatus::Pending {movement.deactivate();}
+    } else {
+        movement.cancel_drag();
+        ui.operation=crate::gameplay::ui_model::operations::OperationDialog::actions(state,"Choose Target",actions.into_iter());
+    }
+    true
+}
+
 /// Shared accessible/native toolbar and original U key, without a target wizard.
 pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel, movement: &mut MovementInputState) {
     if transport::begin_unload(state, ui) {

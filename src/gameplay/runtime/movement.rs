@@ -327,7 +327,16 @@ impl MovementInputState {
                 }
             }
         }
-        self.preview = Some(path_preview_between(state, active_unit_id, origin, target));
+        /* Released ArmyData.cpp::FinishMove/MoveIntoTransport treats the
+         * adjacent carrier cell as boarding, not a land movement tile. The
+         * shared exact offer in ui_model/transport/boarding.rs also owns native
+         * click/drag dispatch. Draw its one-cell valid target segment instead
+         * of a red impossible-water continuation; never submit it as move.
+         * Existing source path markers/reticles/scaling remain unchanged.
+         */
+        self.preview = Some(if target!=origin && !crate::gameplay::ui_model::transport::boarding::actions(state,active_unit_id,Some(target)).is_empty() {
+            MovementPathPreview {unit_id:active_unit_id,origin,good_path:vec![target],bad_path:Vec::new()}
+        } else {path_preview_between(state, active_unit_id, origin, target)});
     }
 }
 

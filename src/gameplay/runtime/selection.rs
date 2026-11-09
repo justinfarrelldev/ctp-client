@@ -26,8 +26,11 @@ pub(super) fn map_click(
     movement: &mut MovementInputState,
     x: i32,
     y: i32,
-    authority: Option<&mut RuntimeAuthority>,
+    mut authority: Option<&mut RuntimeAuthority>,
 ) {
+    if let Some(point)=camera.screen_to_tile(x,y) {
+        if super::transport_input::board_at(state,ui,movement,point,authority.as_deref_mut()) {return;}
+    }
     if movement::begin_presented_unit_drag(state, movement, camera, x, y) {
         if movement.active_unit().is_some() && !movement.presentation_stale(state) {
             ui.active_tab = ControlPanelTab::Unit;

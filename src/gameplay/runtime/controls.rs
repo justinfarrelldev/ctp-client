@@ -283,6 +283,7 @@ fn selected_order<'state>(
 /// Exact selected-unit candidates; multiple targets require an explicit chooser.
 fn candidate_orders<'state>(state: &'state GameState, route: &str) -> Vec<&'state crate::gameplay::server::interface::LegalAction> {
     let Some(unit) = state.selected_unit() else { return Vec::new(); };
+    if route=="embark" {return crate::gameplay::ui_model::transport::boarding::actions(state,unit.id,None);}
     let Some(viewer) = state.viewer.as_ref() else { return Vec::new(); };
     let Some(source) = viewer.units.iter().find(|source| crate::gameplay::model::UnitId::from_server_id(&source.id) == unit.id) else { return Vec::new(); };
     viewer.interface.legal_actions.iter().filter(|action| action.route == route && (if route == "combat" { source.facts["army_id"].as_str() == Some(action.entity_id.as_str()) } else { action.entity_id == source.id }) && action.http_supported()).collect()
@@ -490,7 +491,7 @@ mod tests {
 
     #[test]
     fn boarding_requires_one_exact_selected_unit_and_transport_not_a_first_candidate() {
-        let mut projection:crate::gameplay::server::ServerProjection=serde_json::from_str(r#"{"revision":1,"turn":1,"tiles":[{"id":"a","x":0,"y":0,"terrain":"plains"}],"units":[{"id":"passenger","type_id":"UNIT_WARRIOR","owner_id":"human","tile_id":"a"},{"id":"carrier","type_id":"UNIT_CARGO_HELICOPTER","owner_id":"human","tile_id":"a","cargo_capacity":2,"cargo_domains":["land"]}],"legal_actions":[{"route":"embark","entity_id":"passenger","target_id":"carrier","payload":{"unit_id":"passenger","transport_id":"carrier"}}]}"#).expect("embark fixture");
+        let mut projection:crate::gameplay::server::ServerProjection=serde_json::from_str(r#"{"revision":1,"turn":1,"viewer_player_id":"human","tiles":[{"id":"a","x":0,"y":0,"terrain":"plains"}],"units":[{"id":"passenger","type_id":"UNIT_WARRIOR","owner_id":"human","tile_id":"a"},{"id":"carrier","type_id":"UNIT_CARGO_HELICOPTER","owner_id":"human","tile_id":"a","cargo_capacity":2,"cargo_domains":["land"]}],"legal_actions":[{"route":"embark","entity_id":"passenger","target_id":"carrier","payload":{"unit_id":"passenger","transport_id":"carrier"}}]}"#).expect("embark fixture");
         let state = GameState::from_server_projection(&projection, 1, 42);
         assert_eq!(
             intent_for_label(&state, ControlPanelTab::Unit, "Board Transport"),

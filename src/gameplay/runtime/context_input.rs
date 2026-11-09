@@ -85,6 +85,10 @@ pub(super) fn apply_context_intent(
                     revision: state.viewer.as_ref().map_or(-1_i64, |viewer| viewer.revision),
                     route: action.route.clone(), payload: action.payload.clone(),
                 };
+                if command.route=="embark" && !command.valid_for(state) {
+                    "This boarding manifest is no longer current".clone_into(&mut ui.status_text);
+                    return;
+                }
                 if super::combat::confirm(state, ui, &command) { return; }
                 if let Some(authority) = authority {
                     submit_authoritative_command(authority, state, &action.route, action.payload);
