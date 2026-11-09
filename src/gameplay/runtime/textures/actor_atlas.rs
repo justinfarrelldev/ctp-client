@@ -7,7 +7,7 @@ use sdl2::{
     render::{BlendMode, Canvas, RenderTarget, Texture, TextureCreator},
 };
 /// Checked shelf placement and edge-replicated straight RGBA, independent of SDL.
-mod packing;
+use crate::display::regions as packing;
 use packing::{Placement, Shelf};
 
 /* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::{Draw,DrawHerald,
@@ -215,7 +215,7 @@ impl<'texture> Cache<'texture> {
                 return Ok(false);
             };
             let data = pixels()?;
-            let Some(padded) = packing::pixels(request.size, &data) else {
+            let Some(padded) = packing::pixels(request.size, &data,SIDE) else {
                 return Ok(false);
             };
             let Some(placed) = self.upload(creator, destination, request, &padded) else {

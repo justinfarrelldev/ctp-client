@@ -4,7 +4,7 @@ use sdl2::rect::Rect;
 
 /// Committed shelf cursor; no source region can overlap an earlier upload.
 #[derive(Clone, Copy, Default)]
-pub(super) struct Shelf {
+pub struct Shelf {
     /// Next unused X coordinate in the current shelf.
     x: u32,
     /// Current shelf's top coordinate.
@@ -14,17 +14,17 @@ pub(super) struct Shelf {
 }
 /// Immutable proposed placement; failed source/native uploads cannot consume it.
 #[derive(Clone, Copy)]
-pub(super) struct Placement {
+pub struct Placement {
     /// Complete upload, including one replicated edge pixel on every side.
-    pub(super) outer: Rect,
+    pub outer: Rect,
     /// Exact original source pixels, not stretched to include the padding.
-    pub(super) inner: Rect,
+    pub inner: Rect,
     /// New shelf state only after successful publication.
-    pub(super) after: Shelf,
+    pub after: Shelf,
 }
 impl Shelf {
     /// Try this shelf, or one following shelf, without changing existing state.
-    pub(super) fn place(self, size: (u32, u32), limit: u32) -> Option<Placement> {
+    pub fn place(self, size: (u32, u32), limit: u32) -> Option<Placement> {
         if !fits_page(size, limit) {
             return None;
         }
@@ -60,7 +60,7 @@ impl Shelf {
     }
 }
 /// Reject empty, overflowing and unbounded source dimensions before allocation.
-pub(super) fn fits_page(size: (u32, u32), limit: u32) -> bool {
+pub fn fits_page(size: (u32, u32), limit: u32) -> bool {
     size.0 > 0_u32
         && size.1 > 0_u32
         && size
@@ -78,8 +78,8 @@ pub(super) fn fits_page(size: (u32, u32), limit: u32) -> bool {
  * Integer source geometry stays untouched; padding exists only in cache storage.
  */
 /// Validate tightly packed source RGBA and add a bounded one-pixel edge margin.
-pub(super) fn pixels(size: (u32, u32), source: &[u8]) -> Option<Vec<u8>> {
-    if !fits_page(size, super::SIDE) {
+pub fn pixels(size: (u32, u32), source: &[u8], limit:u32) -> Option<Vec<u8>> {
+    if !fits_page(size, limit) {
         return None;
     }
     let width = usize::try_from(size.0).ok()?;

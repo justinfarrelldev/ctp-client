@@ -15,6 +15,8 @@ pub mod asset_memo;
 
 /// Bounded exact-pixel text textures shared by menu and gameplay on one renderer.
 pub mod text_cache;
+/// Shared checked atlas geometry and exact clamp-edge replication, without native state.
+pub mod regions;
 
 use crate::config::ctp2_options::Ctp2DisplayMode;
 use sdl2::video::{FullscreenType, Window, WindowPos};

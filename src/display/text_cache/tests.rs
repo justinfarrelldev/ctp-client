@@ -4,6 +4,61 @@ use crate::gameplay::runtime::test_support::with_canvas;
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect,surface::Surface};
 use alloc::rc::Rc;
 
+thread_local! {/// Count actual successful cache-owned native allocations, not source hashes.
+    static NATIVE_CREATIONS:core::cell::Cell<usize>=const {core::cell::Cell::new(0_usize)};
+}
+/// Native owner constructor observation, inert outside fileless tests.
+pub(super) fn note_native_creation(){NATIVE_CREATIONS.with(|count|count.set(count.get().saturating_add(1_usize)));}
+
+/// Actual first-manager labels must not create one native GPU texture per raster.
+#[test]
+fn distinct_cold_rasters_share_bounded_native_storage_without_sharing_source_identity() {
+    let result=with_canvas((80_u32,60_u32),|canvas| {
+        let _scope=Scope::begin(canvas);NATIVE_CREATIONS.with(|count|count.set(0_usize));let mut owners=Vec::new();
+        for value in 0_u8..24_u8 {
+            let mut surface=raster(Color::RGBA(value,50_u8,150_u8,90_u8))?;surface.set_blend_mode(sdl2::render::BlendMode::Blend)?;
+            let owner=texture(canvas,&surface)?.ok_or("cold actual raster")?;assert!(owners.iter().all(|old|!Rc::ptr_eq(old,&owner)),"source pixels/metadata remain independent exact entries, not a single overwritten raster");owners.push(owner);
+        }
+        assert_eq!(NATIVE_CREATIONS.with(core::cell::Cell::get),1_usize,"24 new manager labels must share ONE native storage allocation, not24 per-label creations");
+        for owner in owners {owner.copy(canvas,Rect::new(0_i32,0_i32,9_u32,5_u32),false)?;}
+        Ok(())
+    });assert!(result.is_ok(),"cold labels keep source identity/native owner lifetime: {result:?}");
+}
+
+/// One charged page plus CPU rasters remains within the original total budget.
+#[test]
+fn page_storage_budget_and_unsupported_surface_properties_keep_exact_direct_fallback() {
+    let result=with_canvas((80_u32,60_u32),|canvas| {
+        let _scope=Scope::begin(canvas);let mut surface=raster(Color::RED)?;surface.set_blend_mode(sdl2::render::BlendMode::Blend)?;
+        CACHE.with(|slot|slot.borrow_mut().as_mut().expect("cache").byte_limit=super::atlas::BYTES.saturating_add(180_usize));
+        let first=texture(canvas,&surface)?.ok_or("packed source")?;surface.fill_rect(None,Color::BLUE)?;let _next=texture(canvas,&surface)?.ok_or("next packed source")?;
+        CACHE.with(|slot| {let slot=slot.borrow();let cache=slot.as_ref().expect("cache");assert_eq!(cache.entries.len(),1_usize,"page bytes do not silently exceed the original retained native budget");assert_eq!(cache.bytes.saturating_add(super::atlas::BYTES),cache.byte_limit,"GPU page storage is charged alongside exact owned CPU comparison rasters");});
+        for variant in 0_u8..4_u8 {
+            let mut changed=raster(Color::GREEN)?;
+            match variant {0_u8=>changed.set_alpha_mod(50_u8),1_u8=>changed.set_color_mod(Color::RGB(25_u8,50_u8,75_u8)),2_u8=>changed.set_color_key(true,Color::GREEN)?,_=>changed.set_blend_mode(sdl2::render::BlendMode::None)?}
+            let ordinary=texture(canvas,&changed)?.ok_or("supported ordinary conversion")?;assert!(matches!(*ordinary,super::Raster::Direct(..)),"unsupported surface semantics MUST use SDL's unchanged standalone upload");
+        }
+        first.copy(canvas,Rect::new(0_i32,0_i32,9_u32,5_u32),false)?;
+        Ok(())
+    });assert!(result.is_ok(),"page budget/source conversion fallback: {result:?}");
+}
+
+/// A full page cannot overwrite a copied/evicted but still strongly held source.
+#[test]
+fn full_page_fallback_and_recycling_wait_for_every_held_source_owner() {
+    let result=with_canvas((80_u32,60_u32),|canvas| {
+        let _scope=Scope::begin(canvas);CACHE.with(|slot|slot.borrow_mut().as_mut().expect("cache").entry_limit=1_usize);NATIVE_CREATIONS.with(|count|count.set(0_usize));
+        let mut surface=Surface::new(1022_u32,1022_u32,PixelFormatEnum::RGBA32)?;surface.set_blend_mode(sdl2::render::BlendMode::Blend)?;surface.fill_rect(None,Color::RED)?;
+        let held=texture(canvas,&surface)?.ok_or("full first page")?;let page=CACHE.with(|slot|Rc::downgrade(slot.borrow().as_ref().expect("cache").page.as_ref().expect("source page")));
+        surface.fill_rect(None,Color::BLUE)?;let second=texture(canvas,&surface)?.ok_or("page exhaustion remains direct")?;assert!(matches!(*second,super::Raster::Direct(..)),"full pages preserve direct behavior instead of overwriting retained sources");
+        surface.fill_rect(None,Color::GREEN)?;let third=texture(canvas,&surface)?.ok_or("held evicted region")?;assert!(matches!(*third,super::Raster::Direct(..)),"eviction is NOT permission to overwrite an outside synchronous owner");
+        canvas.set_draw_color(Color::BLACK);canvas.clear();held.copy(canvas,Rect::new(0_i32,0_i32,80_u32,60_u32),false)?;assert!(canvas.read_pixels(None,PixelFormatEnum::RGBA32)?.chunks_exact(4_usize).all(|pixel|pixel==[255_u8,0_u8,0_u8,255_u8]),"retired full source remains complete red, not new blue/green");drop(held);
+        surface.fill_rect(None,Color::YELLOW)?;let _fourth=texture(canvas,&surface)?.ok_or("released page recycled")?;
+        CACHE.with(|slot| {let slot=slot.borrow();let cache=slot.as_ref().expect("cache");assert!(page.ptr_eq(&Rc::downgrade(cache.page.as_ref().expect("same bounded page"))),"no extra page allocation on recycle");assert!(matches!(*cache.entries[0_usize].texture,super::Raster::Packed {..}),"fully unused page can pack new sources");});
+        assert_eq!(NATIVE_CREATIONS.with(core::cell::Cell::get),3_usize,"one page plus two necessary full-page direct fallbacks, no fresh recycled page");Ok(())
+    });assert!(result.is_ok(),"exhaustion and safe page reuse: {result:?}");
+}
+
 /// Independent surfaces can represent identical text from entirely different font owners.
 fn raster(color:Color)->Result<Surface<'static>,String> {
     let mut surface=Surface::new(9_u32,5_u32,PixelFormatEnum::RGBA32)?;
