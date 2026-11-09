@@ -11,7 +11,7 @@ enum Part {
         path:Vec<MapPoint>,/// Current approved source feedback color.
         color:Color},
     /// The existing explicit no-route-quote label.
-    Destination(MapPoint),
+    Destination(MapPoint,&'static str),
     /// Explicit local-preview boundary only, never a multiplayer route quote.
     Turn(TurnBoundary),
 }
@@ -35,14 +35,15 @@ impl Scene {
     pub(in crate::gameplay::runtime) fn capture(state:&GameState,input:&MovementInputState)->Self {
         let mut parts=Vec::new();
         if let Some(origin)=input.planned_path_origin() {
-            let (color,quoted)=super::route_style(state);
+            let (mut color,quoted)=super::route_style(state);
+            if input.offered_label().is_some() {color=MOVEMENT_GO_COLOR;}
             let path=if quoted {input.planned_path().to_vec()}else{input.planned_path().last().copied().into_iter().collect()};
-            parts.push(Part::Line {origin,path,color});if !quoted {parts.extend(input.planned_path().last().copied().map(Part::Destination));}
+            parts.push(Part::Line {origin,path,color});if !quoted {parts.extend(input.planned_path().last().copied().map(|point|Part::Destination(point,super::destination_text(state,input,point))));}
             if let Some(id)=input.active_unit().filter(|_id|quoted) {parts.extend(crate::gameplay::model::planning::turn_boundaries(state,id,input.planned_path()).into_iter().map(Part::Turn));}
         }
         if input.planned_path().is_empty() {
             if let Some((unit,viewer))=state.selected_unit().zip(state.viewer.as_ref()) {
-                if let Some(order)=viewer.interface.movement_orders.iter().find(|order|UnitId::from_server_id(&order.unit_id)==unit.id||order.unit_ids.iter().any(|id|UnitId::from_server_id(id)==unit.id)) {let destination=MapPoint::new(order.target_x,order.target_y);parts.push(Part::Line {origin:unit.position,path:vec![destination],color:MOVEMENT_WAIT_COLOR});parts.push(Part::Destination(destination));}
+                if let Some(order)=viewer.interface.movement_orders.iter().find(|order|UnitId::from_server_id(&order.unit_id)==unit.id||order.unit_ids.iter().any(|id|UnitId::from_server_id(id)==unit.id)) {let destination=MapPoint::new(order.target_x,order.target_y);parts.push(Part::Line {origin:unit.position,path:vec![destination],color:MOVEMENT_WAIT_COLOR});parts.push(Part::Destination(destination,super::destination_text(state,input,destination)));}
             }
         }
         if let Some(origin)=input.planned_bad_path_origin(){parts.push(Part::Line {origin,path:input.planned_bad_path().to_vec(),color:MOVEMENT_STOP_COLOR});}
@@ -54,7 +55,7 @@ impl Scene {
         for part in &self.parts {
             match part {
                 Part::Line {origin,path,color}=>for segment in planned_path_segments(camera,*origin,path){draw_thick_line(canvas,segment,*color)?;},
-                Part::Destination(point)=>destination_label(canvas,font,Some(*point),camera)?,
+                Part::Destination(point,label)=>destination_label(canvas,font,Some(*point),camera,label)?,
                 Part::Turn(boundary)=>draw_turn_marker(canvas,font,MovementTurnMarker {rect:turn_marker_rect(camera,boundary.point),label:boundary.turn},if boundary.turn==1_u32 {MOVEMENT_GO_COLOR}else{MOVEMENT_WAIT_COLOR})?,
             }
         }Ok(())
@@ -66,7 +67,7 @@ impl Scene {
         for instance in camera.copies() {for part in &self.parts {
             match part {
                 Part::Line {origin,path,..}=>for segment in planned_path_segments(&instance,*origin,path) {let left=segment.start.x.min(segment.end.x);let top=segment.start.y.min(segment.end.y);regions.push(Rect::new(left,top,segment.start.x.abs_diff(segment.end.x).saturating_add(1_u32),segment.start.y.abs_diff(segment.end.y).saturating_add(1_u32)));},
-                Part::Destination(point)=>if let Some(font)=font {if let Ok((width,height))=font.size_of("Destination only; route unavailable") {let anchor=super::tile_line_anchor(instance,*point);regions.push(Rect::new(anchor.x,anchor.y,width,height));}},
+                Part::Destination(point,label)=>if let Some(font)=font {if let Ok((width,height))=font.size_of(label) {let anchor=super::tile_line_anchor(instance,*point);let zoom=instance.tile_width().div_euclid(94_u32).max(1_u32);regions.push(Rect::new(anchor.x,anchor.y,width.saturating_mul(zoom),height.saturating_mul(zoom)));}},
                 Part::Turn(boundary)=>{let rect=turn_marker_rect(&instance,boundary.point);let label=boundary.turn.to_string();let size=font.and_then(|font|font.size_of(&label).ok()).unwrap_or_else(||(u32::try_from(label.len()).unwrap_or(u32::MAX).saturating_mul(6_u32),8_u32));regions.push(rect.union(Rect::new(rect.x().saturating_add(5_i32),rect.y().saturating_add(4_i32),size.0,size.1)));},
             }
         }}regions

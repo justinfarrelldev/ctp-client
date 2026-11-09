@@ -370,13 +370,22 @@ fn unit_stat(
     )
 }
 
+/* Released UnitControlPanel::UpdateOrderButtons/GiveOrder ->
+ * ControlPanelWindow::BeginOrderDelivery wires Orders.txt::ORDER_UNLOAD:
+ * ButtonLocation10, CPIcon upsi03.tga, cursor68/invalid69. Installed
+ * english/uidata/layouts/controlpanel.ldl::UnitOrderButtonGrid.Order10 inherits
+ * CTP2_ORDER_ICON_BUTTON. Semantic cargo recognition already enabled this slot;
+ * missing art incorrectly selected upbt02x disabled chrome. Restore upsi03.rim
+ * through the ordinary original image lookup, with unchanged40x30 button and
+ *26x26 icon placement/current scaling. Enabled state remains shared with input.
+ */
 /// Same twelve source art/enabled decisions for paint and exact dependency inspection.
 pub(super) fn order_icons(state:&GameState)->Vec<(Option<&'static str>,bool)> {
     let selected=state.selected_unit();let settler=selected.is_some_and(|unit|unit.kind==UnitKind::Settler);
     let controls=crate::gameplay::runtime::controls::panel_controls(state,ControlPanelTab::Unit);
     (0_i32..12_i32).map(|index| {
         let rect=order_rect(index);let enabled=controls.iter().find(|control|control.rect==rect).is_some_and(|control|control.enabled);
-        let icon=if selected.is_none() {None}else{match index {0=>Some("upsi26.rim"),3=>Some("upsi29.rim"),4|8 if settler=>Some("upsi04.rim"),1 if !settler=>Some("upsi27.rim"),2 if !settler=>Some("upsi28.rim"),9=>Some("upsi02.rim"),11=>Some("upsi30.rim"),_=>None}};
+        let icon=if selected.is_none() {None}else{match index {0=>Some("upsi26.rim"),3=>Some("upsi29.rim"),4|8 if settler=>Some("upsi04.rim"),1 if !settler=>Some("upsi27.rim"),2 if !settler=>Some("upsi28.rim"),9=>Some("upsi02.rim"),10=>Some("upsi03.rim"),11=>Some("upsi30.rim"),_=>None}};
         (icon,icon.is_some()&&enabled)
     }).collect()
 }

@@ -42,6 +42,24 @@ pub(super) fn board_at(state:&mut GameState,ui:&mut InGameUiModel,movement:&mut 
     true
 }
 
+/* ArmyData::ExecuteUnloadOrder/FinishUnloadOrder and MOVE_THEN_UNLOAD
+ * provenance is beside transport/targeting.rs::plan_at. An adjacent explicit
+ * landing gesture uses the SAME selected/all plan and treaty question as U;
+ * do not send a carrier move onto land when no complete unload offer exists.
+ */
+/// Consume only an active loaded carrier's current landing gesture.
+pub(super) fn land_at(state:&mut GameState,ui:&mut InGameUiModel,movement:&mut MovementInputState,point:crate::gameplay::model::MapPoint,authority:Option<&mut RuntimeAuthority>)->bool {
+    if movement.active_unit()!=state.selected_unit||movement.active_unit().is_none()||movement.presentation_stale(state)||movement.attack_targeting() {return false;}
+    let plan=transport::landing_plan(state,ui,point);
+    if plan.is_none()&&!transport::landing_cell(state,point) {return false;}
+    movement.cancel_drag();
+    if let Some(plan)=plan {
+        super::transport_delivery::deliver(plan,state,ui,authority);
+        if state.network==crate::gameplay::model::NetworkStatus::Pending||ui.operation.is_some() {movement.deactivate();}
+    } else {"No current unload offer for every selected passenger at this shore".clone_into(&mut ui.status_text);}
+    true
+}
+
 /// Shared accessible/native toolbar and original U key, without a target wizard.
 pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel, movement: &mut MovementInputState) {
     if transport::begin_unload(state, ui) {
@@ -109,11 +127,11 @@ pub(super) fn prepare(event: &Event, state: &GameState, ui: &mut InGameUiModel) 
     if blocked || explicit || lost || changed {
         ui.management.transport.cancel_target();
     }
-    if !was_target
-        && matches!(*event,Event::MouseButtonDown {mouse_btn:MouseButton::Left,x,y,..} if !super::click_in_non_map_ui(x,y))
-    {
-        ui.management.transport.close();
-    }
+    /* Preserve GetSelectedCargo switches until actual selection changes; a map
+     * shore click is now an explicit selected/all unload gesture. Shared native
+     * dispatch reconciles the source carrier AFTER pointer selection instead of
+     * erasing cargo choices before the gesture can capture them.
+     */
     (was_target||was_transfer) && explicit && !blocked
 }
 /// Only the owned map cell delivery is consumed; other input retains its owner.

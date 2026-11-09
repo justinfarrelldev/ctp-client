@@ -259,6 +259,32 @@ pub(in crate::gameplay) fn choose_plan(
 ) -> Option<transfers::Plan> {
     targeting::choose_plan(state, ui, point)
 }
+/// Exact current shore gesture shares all-cargo/selected-cargo target admission.
+pub(in crate::gameplay) fn landing_plan(state:&GameState,ui:&InGameUiModel,point:MapPoint)->Option<transfers::Plan> {targeting::plan_at(state,ui,point)}
+
+/* Released ArmyData::ExecuteUnloadOrder/FinishUnloadOrder handles adjacent
+ * landing; FinishMove retains carrier entry to cities. Here a known land cell
+ * only DISAMBIGUATES a shore gesture: stale/unknown cargo cannot authorize
+ * unloading or silently fall through to an illegal retained carrier move.
+ * Only landing_plan's exact fresh offers authorize dispatch. Preserve explicit
+ * current ship-move offers and city exceptions rather than imposing new rules.
+ */
+/// Known adjacent land is a transport landing destination, never ordinary sailing.
+/// Cities retain authoritative carrier-entry exceptions; offers can still unload there.
+pub(in crate::gameplay) fn landing_cell(state:&GameState,point:MapPoint)->bool {
+    let Some(transport)=carrier(state).filter(|transport|transport.facts["domain"].as_str()==Some("sea")) else {return false;};
+    let Some(origin)=state.selected_unit().map(|unit|unit.position) else {return false;};
+    let Some(viewer)=state.viewer.as_ref() else {return false;};
+    let mut targets=viewer.tiles.iter().filter(|tile|(tile.x,tile.y)==(point.x,point.y));
+    let Some(target)=targets.next() else {return false;};
+    if target.id==transport.tile_id {return false;}
+    if viewer.interface.legal_actions.iter().any(|action|action.route=="move"&&action.entity_id==transport.id&&action.target_id==target.id&&action.payload["unit_id"].as_str()==Some(transport.id.as_str())&&action.payload["tile_id"].as_str()==Some(target.id.as_str())) {return false;}
+    targets.next().is_none()
+        && point!=origin && crate::gameplay::model::topology::Topology::from_state(state).is_some_and(|topology|topology.distance(origin,point)<=1_u16)
+        && state.tile(point).is_some_and(|tile|tile.terrain.passable_by_land()&&tile.fog!=crate::gameplay::model::FogState::Hidden)
+        && !viewer.cities.iter().any(|city|city.tile_id==target.id)
+}
+
 /// Cursor eligibility is based on the same exact current target, not local simulation.
 pub(in crate::gameplay) fn accepts(state: &GameState, ui: &InGameUiModel, point: MapPoint) -> bool {
     targeting::accepts(state, ui, point)

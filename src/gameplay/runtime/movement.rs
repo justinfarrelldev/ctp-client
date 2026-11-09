@@ -13,6 +13,8 @@ use super::super::model::{GameState, MapPoint, PlayerId, UnitId};
 mod actor_tests;
 /// Source-pose pointer selection, distinct from explicit semantic unit activation.
 mod pointer;
+/// Exact offered transport destinations share preview and execution admission.
+mod transport;
 
 /// Neighbor offsets used by original-style eight-direction land pathing.
 const NEIGHBOR_DELTAS: [(i16, i16); 8] = [
@@ -58,6 +60,8 @@ struct MovementPathPreview {
     good_path: Vec<MapPoint>,
     /// Invalid continuation equivalent to CTP2 `m_bad_path`, excluding origin.
     bad_path: Vec<MapPoint>,
+    /// Explicit offered action, not a route estimate or traversal permission.
+    offer:Option<&'static str>,
 }
 
 /// In-progress click-drag state.
@@ -89,6 +93,10 @@ struct NeighborCandidate {
 }
 
 impl MovementInputState {
+    /// Exact offered selected/all landing feedback, shared with map dispatch.
+    pub(super) fn preview_landing_to(&mut self,state:&GameState,ui:&crate::gameplay::ui_model::InGameUiModel,point:MapPoint) {transport::preview(self,state,ui,point);}
+    /// Explicit offered action rather than an estimated route/turn count.
+    pub(super) fn offered_label(&self)->Option<&'static str> {self.preview.as_ref().and_then(|preview|preview.offer)}
     /// Records actually drawn source descriptors, without applying gameplay facts.
     pub(super) fn record_presented(
         &mut self,
@@ -176,6 +184,7 @@ impl MovementInputState {
             origin,
             good_path: Vec::new(),
             bad_path: Vec::new(),
+            offer:None,
         });
         self.drag = Some(MovementDrag {
             unit_id,
@@ -335,7 +344,7 @@ impl MovementInputState {
          * Existing source path markers/reticles/scaling remain unchanged.
          */
         self.preview = Some(if target!=origin && !crate::gameplay::ui_model::transport::boarding::actions(state,active_unit_id,Some(target)).is_empty() {
-            MovementPathPreview {unit_id:active_unit_id,origin,good_path:vec![target],bad_path:Vec::new()}
+            MovementPathPreview {unit_id:active_unit_id,origin,good_path:vec![target],bad_path:Vec::new(),offer:Some("Board Transport")}
         } else {path_preview_between(state, active_unit_id, origin, target)});
     }
 }
@@ -415,15 +424,17 @@ fn path_preview_between(
             origin,
             good_path: Vec::new(),
             bad_path: Vec::new(),
+            offer:None,
         };
     }
-    if is_passable(state, unit_id, target) {
+    if !crate::gameplay::ui_model::transport::landing_cell(state,target) && is_passable(state, unit_id, target) {
         if let Some(good_path) = computed_path_between(state, unit_id, origin, target) {
             return MovementPathPreview {
                 unit_id,
                 origin,
                 good_path,
                 bad_path: Vec::new(),
+                offer:None,
             };
         }
     }
@@ -432,6 +443,7 @@ fn path_preview_between(
         origin,
         good_path: Vec::new(),
         bad_path: super::journeys::world_line(state, origin, target),
+        offer:None,
     }
 }
 

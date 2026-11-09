@@ -9,6 +9,8 @@ mod negatives;
 mod pixels;
 /// Versioned whole-army/adjacent boarding through native map and semantic input.
 mod army_boarding;
+/// Native shore-directed carrier gestures share exact selected/all unload delivery.
+mod shore;
 use super::{Harness, fixture, key};
 use crate::gameplay::{
     model::GameState,

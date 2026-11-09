@@ -12,6 +12,26 @@ use sdl2::pixels::{Color, PixelFormatEnum};
 use sdl2::rect::Rect;
 use std::path::Path;
 
+/// Semantic cargo recognition must paint the actual enabled retail Unload artwork.
+#[test]
+fn loaded_carrier_native_unload_slot_matches_enabled_source_upsi03_icon() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _scope=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();
+        let mut textures=GameplayTextures::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2"),&creator,true).map_err(|error|error.to_string())?;
+        let viewer:crate::gameplay::server::ServerProjection=serde_json::from_value(serde_json::json!({"revision":7_i64,"turn":1_u32,"viewer_player_id":"me","tiles":[{"id":"sea","x":1_u16,"y":1_u16,"terrain":"TERRAIN_WATER_SHALLOW"}],"units":[{"id":"ship","type_id":"UNIT_CORACLE","owner_id":"me","tile_id":"sea","cargo_capacity":1_u8,"movement":100_i16},{"id":"cargo","type_id":"UNIT_WARRIOR","owner_id":"me","tile_id":"","transport_id":"ship"}]})).map_err(|error|error.to_string())?;
+        let mut state=crate::gameplay::model::GameState::from_server_projection(&viewer,1_u8,1_u64);state.popups.clear();let ui=InGameUiModel::default();
+        assert!(state.select_unit(crate::gameplay::model::UnitId::from_server_id("ship")),"select received carrier");
+        assert!(controls::intent_for_label(&state,ControlPanelTab::Unit,"Unload").is_some(),"semantic Unload already enabled independently of icon");
+        super::panel::draw_panel(canvas,&mut textures,&state,&ui,None).map_err(|error|error.to_string())?;
+        let slot=controls::order_rect(10_i32);let rect=Rect::new(slot.x,slot.y,slot.width,slot.height);
+        let actual=canvas.read_pixels(Some(rect),PixelFormatEnum::RGBA32)?;
+        super::chrome::draw_art_rect(canvas,&textures,"upbt02u.rim",rect).map_err(|error|error.to_string())?;
+        super::chrome::draw_art_rect(canvas,&textures,"upsi03.rim",Rect::new(slot.x.saturating_add(7_i32),slot.y.saturating_add(2_i32),26_u32,26_u32)).map_err(|error|error.to_string())?;
+        let expected=canvas.read_pixels(Some(rect),PixelFormatEnum::RGBA32)?;
+        assert_eq!(actual,expected,"whole native slot10 must show enabled retail upsi03, not disabled blank art");Ok(())
+    });assert!(result.is_ok(),"native Unload icon: {result:?}");
+}
+
 #[test]
 fn city_and_empire_progress_pictures_match_original_art_in_source_panel_coordinates() {
     let result = with_canvas((800_u32, 600_u32), |canvas| {

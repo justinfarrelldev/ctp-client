@@ -101,9 +101,32 @@ pub fn target(state: &GameState, unit: UnitId, point: MapPoint) -> Option<Manage
  * missing army. These local diagnostics have no retail LDL/string counterpart.
  * The whole-cell support message applies only to old pair advertisements.
  */
+/* Released ArmyData.cpp::MoveIntoForeigner/VerifyAttack and movement-order
+ * execution consume actual movement allowance; retained journeys can exhaust a
+ * Warrior before a civilian encounter. Original Orders.txt::ORDER_ATTACK and
+ * controlpanelwindow.cpp::OrderDeliveryUpdate keep attack target testing apart
+ * from movement. Modern server diagnostic (no retail LDL string): only explicit
+ * own current movement0/first_move=false with NO valid quote proves exhaustion.
+ * Never attribute every absent/malformed quote to movement, invisibility or the
+ * civilian class, and never override an exact current server combat offer.
+ */
+/// True only for a fresh observed spent budget at a fresh target without a quote.
+#[must_use]
+pub fn exhausted_at(state:&GameState,unit:UnitId,point:MapPoint)->bool {
+    let Some(viewer)=state.viewer.as_ref() else {return false;};
+    let mut sources=viewer.units.iter().filter(|source|UnitId::from_server_id(&source.id)==unit);
+    let Some(source)=sources.next() else {return false;};
+    sources.next().is_none() && state.roster.viewer()==Some(source.owner_id.as_str())
+        && source.facts.get("stale").is_none_or(|flag|flag.as_bool()==Some(false)) && !source.tile_id.is_empty()
+        && source.movement==0_i16 && source.facts["first_move"].as_bool()==Some(false)
+        && viewer.tiles.iter().any(|tile|tile.x==point.x&&tile.y==point.y&&!tile.stale)
+        && actions(state,unit,point).is_empty()
+}
+
 /// Explains missing server support without offering a non-retail workaround.
 #[must_use]
 pub fn unavailable_reason(state: &GameState, unit: UnitId, point: MapPoint) -> &'static str {
+    if exhausted_at(state,unit,point) {return "No movement remaining this turn; wait for your next turn";}
     let Some(viewer) = state.viewer.as_ref() else { return "No current server attack for this cell"; };
     let Some(source) = viewer.units.iter().find(|source| UnitId::from_server_id(&source.id) == unit) else { return "No current server attack for this cell"; };
     if source.facts["army_id"].as_str().is_none_or(str::is_empty) { return "No current server attack for this cell"; }

@@ -50,45 +50,48 @@ pub(super) fn begin(state: &GameState, ui: &mut InGameUiModel) -> bool {
     local
         .selected
         .retain(|id| carried.iter().any(|unit| unit.id == *id));
-    let passengers: Vec<_> = carried
-        .into_iter()
-        .filter(|unit| local.selected.is_empty() || local.selected.contains(&unit.id))
-        .cloned()
-        .collect();
-    let mut choices = Vec::new();
-    for action in unload_actions(state)
-        .into_iter()
-        .filter(|action| passengers.iter().any(|unit| unit.id == action.entity_id))
-    {
-        if let Some(command) = ManagerCommand::advertised(state, action) {
-            if !choices.contains(&command) {
-                choices.push(command);
-            }
-        }
-    }
-    if choices.is_empty()
-        || passengers.iter().any(|unit| {
-            !choices
-                .iter()
-                .any(|command| command.payload["unit_id"].as_str() == Some(unit.id.as_str()))
-        })
-    {
-        "No current unload destination is offered for every selected passenger"
-            .clone_into(&mut ui.status_text);
+    local.target=capture_target(state,transport,&local.selected);
+    if local.target.is_none() {
+        "No current unload destination is offered for every selected passenger".clone_into(&mut ui.status_text);
         return true;
     }
-    let Some(viewer) = state.viewer.as_ref() else {
-        return false;
-    };
-    local.target = Some(Target {
-        revision: viewer.revision,
-        carrier: transport.clone(),
-        passengers,
-        choices,
-    });
     "Choose one map destination for the selected cargo".clone_into(&mut ui.status_text);
     true
 }
+/// Shared exact target capture for U/button targeting and shore-directed gestures.
+fn capture_target(state:&GameState,transport:&ServerUnitProjection,selected:&alloc::collections::BTreeSet<String>)->Option<Target> {
+    if state.network!=NetworkStatus::Ready {return None;}
+    let carried=cargo(state,&transport.id);
+    if carried.is_empty()||carried.len()>5_usize||selected.iter().any(|id|!carried.iter().any(|unit|unit.id==*id)) {return None;}
+    let passengers:Vec<_>=carried.into_iter().filter(|unit|selected.is_empty()||selected.contains(&unit.id)).cloned().collect();
+    let mut choices=Vec::new();
+    for action in unload_actions(state).into_iter().filter(|action|passengers.iter().any(|unit|unit.id==action.entity_id)) {
+        if let Some(command)=ManagerCommand::advertised(state,action) {if !choices.contains(&command) {choices.push(command);}}
+    }
+    if choices.is_empty()||passengers.iter().any(|unit|!choices.iter().any(|command|command.payload["unit_id"].as_str()==Some(unit.id.as_str()))) {return None;}
+    Some(Target {revision:state.viewer.as_ref()?.revision,carrier:transport.clone(),passengers,choices})
+}
+
+/* Released ArmyData.cpp::ExecuteUnloadOrder/FinishUnloadOrder and
+ * UNIT_ORDER_MOVE_THEN_UNLOAD connect an adjacent shore gesture to selected/all
+ * cargo, via UnitControlPanel::GetSelectedCargo and ControlPanelWindow::
+ * OrderDeliveryClick (Orders.txt::ORDER_UNLOAD, controlpanel.ldl Order10).
+ * This is ONLY a current exact offered adjacent landing. Reuse the same Plan
+ * and treaty/receipt serialization as explicit U/Unload; never persist a local
+ * sail-then-unload order across turns/reconnects or simulate a sea-unit land move.
+ */
+/// Pure feedback/execution admission; no local selection reset or cargo mutation.
+pub(super) fn plan_at(state:&GameState,ui:&InGameUiModel,point:MapPoint)->Option<Plan> {
+    let transport=carrier(state)?;
+    let origin=state.selected_unit()?.position;
+    if point==origin||crate::gameplay::model::topology::Topology::from_state(state)?.distance(origin,point)>1_u16 {return None;}
+    let empty=alloc::collections::BTreeSet::new();
+    let selected=if ui.management.transport.carrier.as_deref()==Some(transport.id.as_str()) {&ui.management.transport.selected}else{&empty};
+    let target=capture_target(state,transport,selected)?;
+    let commands=at(state,&target,point)?;
+    Plan::capture(state,transport,target.passengers,commands)
+}
+
 /// Exact captured records, not a revision alone, establish current target context.
 pub(super) fn current(state: &GameState, target: &Target) -> bool {
     let actions = unload_actions(state);

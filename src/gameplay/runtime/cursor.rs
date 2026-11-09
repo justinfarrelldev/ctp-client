@@ -150,6 +150,17 @@ pub(super) fn cursor_for_frame(
         return if ui.hovered_tile.is_some_and(|point|crate::gameplay::ui_model::transport::accepts(state,ui,point)) {CursorKind::Unload}else{CursorKind::NoUnload};
     }
     if input.active_unit().is_none() {return CursorKind::Hand;}
+    /* ExecuteUnloadOrder/FinishUnloadOrder and MOVE_THEN_UNLOAD are cited
+     * beside transport::targeting::plan_at. One current selected/all offer
+     * supplies both cursor/path and single-passenger receipt delivery; no offer
+     * means NoUnload at known shore, not permission for a ship-over-land move.
+     */
+    if !input.presentation_stale(state) && !input.attack_targeting() {
+        if let Some(point)=ui.hovered_tile {
+            if crate::gameplay::ui_model::transport::landing_plan(state,ui,point).is_some() {return CursorKind::Unload;}
+            if crate::gameplay::ui_model::transport::landing_cell(state,point) {return CursorKind::NoUnload;}
+        }
+    }
     /* Released ArmyData::FinishMove/MoveIntoTransport and Orders.txt::
      * ORDER_BOARD_TRANSPORT accept an offered carrier cell, not ordinary land
      * passability. Use the SAME complete manifest as click/drag delivery;
@@ -215,6 +226,7 @@ pub(super) fn refresh_map_pointer(
         .filter(|point| state.in_bounds(*point));
     if let Some(point) = ui.hovered_tile {
         input.preview_path_to(state, point);
+        input.preview_landing_to(state,ui,point);
     } else {
         input.cancel_drag();
     }

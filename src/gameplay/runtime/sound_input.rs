@@ -40,6 +40,7 @@ pub(super) fn handle_event(event: &Event, state: &mut GameState, ui: &mut InGame
      * outer boundary too. Retiring targeting is NOT a new unit-selection voice.
      */
     if state.network==crate::gameplay::model::NetworkStatus::Pending {movement.deactivate();}
+    crate::gameplay::ui_model::transport::reconcile(state,ui);
     let after = (state.selected_unit, movement.active_unit());
     if before != after && after.0.is_some() && (before.0!=after.0||after.1.is_some()) { selected(state, ui); }
     outcome

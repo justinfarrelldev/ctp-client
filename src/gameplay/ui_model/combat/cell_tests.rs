@@ -13,6 +13,21 @@ fn fixture(independent:bool)->GameState {
     let viewer:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":2_u32,"viewer_player_id":"human","tiles":[{"id":"a","x":1_u16,"y":1_u16,"terrain":"TERRAIN_PLAINS"},{"id":"b","x":2_u16,"y":1_u16,"terrain":"TERRAIN_PLAINS"}],"units":units,"diplomacy":{"relations":[{"target_player_id":"other","regard":"neutral"}]},"legal_actions":[{"command":"combat","route":"combat","entity_id":if independent {"our-unit"}else{"our-army"},"target_id":"b","payload":payload}]})).expect("versioned projection");
     GameState::from_server_projection(&viewer,2_u8,7_u64)
 }
+/// Explicit spent movement explains absent attacks, never every missing quote.
+#[test]
+fn exhausted_movement_reason_requires_known_budget_and_never_overrides_valid_combat_quote() {
+    let id=UnitId::from_server_id("our-unit");let point=MapPoint::new(2_u16,1_u16);
+    for mode in 0_u8..7_u8 {
+        let mut state=fixture(false);let viewer=state.viewer.as_mut().expect("viewer");
+        viewer.units[0_usize].movement=0_i16;viewer.units[0_usize].facts["first_move"]=json!(false);
+        if !matches!(mode,1_u8|6_u8) {viewer.interface.legal_actions.clear();}
+        match mode {1|2=>viewer.units[0_usize].movement=100_i16,3=>viewer.units[0_usize].facts["first_move"]=json!(null),4=>viewer.units[0_usize].facts["stale"]=json!(true),5=>viewer.tiles[1_usize].stale=true,_=>{}}
+        let reason=super::unavailable_reason(&state,id,point);
+        assert_eq!(reason.contains("movement remaining"),mode==0_u8,"precise spent-budget diagnostic mode{mode}");
+        assert_eq!(target(&state,id,point).is_some(),matches!(mode,1_u8|6_u8),"only the exact received valid quote authorizes an attack");
+    }
+}
+
 #[test]
 fn cell_combat_uses_exact_tile_quote_for_all_armies_and_independent_actor() {
     for independent in [false,true] {

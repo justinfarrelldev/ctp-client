@@ -29,6 +29,7 @@ pub(super) fn map_click(
     mut authority: Option<&mut RuntimeAuthority>,
 ) {
     if let Some(point)=camera.screen_to_tile(x,y) {
+        if super::transport_input::land_at(state,ui,movement,point,authority.as_deref_mut()) {return;}
         if super::transport_input::board_at(state,ui,movement,point,authority.as_deref_mut()) {return;}
     }
     if movement::begin_presented_unit_drag(state, movement, camera, x, y) {

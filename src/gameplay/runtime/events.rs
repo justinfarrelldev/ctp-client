@@ -67,6 +67,11 @@ pub(super) fn dispatch_event(
             state.dismiss_popup();
             None
         }
+        /* SelItemClick.cpp::CancelPathingClick/SelItem.cpp::Deselect retire
+         * drawable movement. After modal owners decline Escape, cancel this
+         * explicit map/shore intent too; do not retain a hidden unload gesture.
+         */
+        Event::KeyDown {keycode:Some(sdl2::keyboard::Keycode::ESCAPE),repeat:false,..} => {movement.deactivate();None}
         Event::KeyDown {
             keycode: Some(keycode),
             keymod,
@@ -157,4 +162,5 @@ fn pointer_motion(
     } else {
         handle_mouse_hover(x, y, state, camera, movement);
     }
+    if let Some(point)=ui.hovered_tile {movement.preview_landing_to(state,ui,point);}
 }
