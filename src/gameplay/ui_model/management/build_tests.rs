@@ -34,6 +34,23 @@ fn fixture() -> (ManagementUi, GameState) {
     (ui, state)
 }
 
+/// Payment/funding awaits owner begin even with zero ordinary production.
+#[test]
+fn paid_rush_reports_awaiting_owner_begin_without_rebuy_or_fake_completion() {
+    let (mut ui,mut state)=fixture();
+    let source=city(&mut state);
+    source.rush_buy_quote=Some(serde_json::from_value(json!({"revision":7_i64,"status":"paid"})).expect("paid quote has no new charge"));
+    source.production_forecast=Some(serde_json::from_value(json!({"revision":7_i64,"status":"awaiting-owner-begin","rate":0_i64,"turns":1_u32,"assumption":"next-owner-begin"})).expect("authoritative paid phase"));
+    select(&mut ui,&state,"c2:head");let widgets=ui.widgets(&state);
+    assert_eq!(widgets.iter().find(|widget|widget.id=="RushBuyCost").expect("price field").label,"Paid","not an unknown quote or another charge");
+    let buy=widgets.iter().find(|widget|widget.id=="RushBuyButton").expect("buy field");
+    assert!(buy.intent.is_none()&&buy.unavailable.as_deref().is_some_and(|reason|reason.contains("awaiting owner begin")),"no second debit; exact funding-phase explanation");
+    assert_eq!(crate::gameplay::ui_model::observed::production(&state.viewer.as_ref().expect("viewer").cities[1_usize],7_i64),"Awaiting owner begin","zero rate is not stalled or already-created defender");
+    assert_eq!(super::build::estimates::text(&state,ui.view.as_ref().expect("Build"),"QueueGroup.QueueList","c2:head","Turns").as_deref(),Some("1"),"compact original turns cell uses authoritative next-owner-begin estimate");
+    assert_eq!(crate::gameplay::ui_model::observed::quote(&state.viewer.as_ref().expect("viewer").cities[1_usize],7_i64),"Paid","inspection and native price box agree");
+    assert!(state.units.is_empty(),"price/phase observations never create units");
+}
+
 /// Change only the explicitly identified fixture city; never the first city.
 fn city(state: &mut GameState) -> &mut ServerCityProjection {
     state.viewer.as_mut().expect("viewer").cities.iter_mut().find(|city| city.id == "c2").expect("exact chosen city")

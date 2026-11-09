@@ -111,9 +111,22 @@ impl Forecast {
     /// Only valid finite estimates at the displayed revision become numbers.
     #[must_use]
     pub fn label(&self, revision: i64) -> String {
+        if self.awaiting_owner_begin(revision) {return "Awaiting owner begin".to_owned();}
         if self.revision == revision && matches!(self.status.as_str(), "estimated" | "completed") {
             self.turns.map_or_else(|| "—".to_owned(), |turns| turns.to_string())
         } else { "—".to_owned() }
+    }
+
+    /* Released CityData::PayForBuyFront -> BuildQueue::AddBuyFront/BuyFront
+     * funds at owner end; CityData::TryToBuild/BuildQueue::BuildFront constructs
+     * at next owner begin. Server docs/owner-production-cadence.md exposes that
+     * exact phase rather than a completed defender or a positive output rate.
+     * This label is a modern authority explanation, not an original LDL string.
+     */
+    /// Exact supported paid/funded phase, including authoritative zero ordinary rate.
+    #[must_use]
+    pub fn awaiting_owner_begin(&self,revision:i64)->bool {
+        self.revision==revision&&self.status=="awaiting-owner-begin"&&self.assumption=="next-owner-begin"&&self.turns==Some(1_u32)
     }
 }
 

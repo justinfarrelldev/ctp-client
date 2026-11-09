@@ -60,6 +60,7 @@ pub(super) fn text(state: &GameState, view: &ManagerView, path: &str) -> Option<
     Some(match quote.status.as_str() {
         "available" | "insufficient-gold" => quote.cost.filter(|cost| *cost >= 0_i64)
             .map_or_else(|| "—".to_owned(), |cost| cost.to_string()),
+        "paid" => "Paid".to_owned(),
         "completed" | "empty-queue" | "not-rushable" => "---".to_owned(),
         _ => "—".to_owned(),
     })
@@ -90,6 +91,13 @@ pub(super) fn binding(ui: &ManagementUi, state: &GameState, view: &ManagerView, 
     let Some(viewer) = state.viewer.as_ref() else {
         return Some(disabled("No current authoritative city snapshot"));
     };
+    /* Released PayForBuyFront/AddBuyFront -> owner-end BuyFront -> owner-begin
+     * TryToBuild/BuildFront does not create a defender at payment. Current
+     * owner-production-cadence contract reports paid/no second charge and
+     * awaiting-owner-begin. Same editqueue.ldl RushBuy controls/scale stay;
+     * explicit phase text is a server-authoritative explanation, not retail art.
+     */
+    if quote(state,city).is_some_and(|quote|quote.status=="paid") {return Some(disabled("This queue head is paid; awaiting owner begin"));}
     let affordable = quote(state, city).is_some_and(|quote| {
         quote.status == "available" && quote.cost.zip(viewer.diplomacy.as_ref())
             .is_some_and(|(cost, nation)| cost >= 0_i64 && cost <= i64::from(nation.gold))
@@ -159,7 +167,7 @@ fn clear_request(state: &GameState, view: &ManagerView) -> Option<ManagerCommand
     let current = quote(state, city)?;
     match current.status.as_str() {
         "available" | "insufficient-gold" if current.cost.is_some_and(|cost| cost >= 0_i64) => super::queue::request(state, view, "QueueGroup.ClearButton"),
-        "completed" => {
+        "completed" | "paid" => {
             let items = city.facts["queue"].as_array()?;
             if items.len() <= 1_usize { return None; }
             let head = items.first()?["entry_id"].as_str()?;
@@ -190,7 +198,7 @@ pub(super) fn load_replacement(state: &GameState, view: &ManagerView, items: &[S
         let current = current?;
         match current.status.as_str() {
             "available" | "insufficient-gold" if current.cost.is_some_and(|cost| cost >= 0_i64) => {},
-            "completed" => { let head = city.facts["queue"].as_array()?.first()?["entry_id"].as_str()?; entries.push(json!({"entry_id":head})); },
+            "completed" | "paid" => { let head = city.facts["queue"].as_array()?.first()?["entry_id"].as_str()?; entries.push(json!({"entry_id":head})); },
             _ => return None,
         }
     }

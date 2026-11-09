@@ -20,6 +20,38 @@ pub(in crate::gameplay) fn items<'view>(viewer:&'view ServerProjection,city:&'vi
     Some(items)
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/EditQueue.cpp::UpdateChoiceLists
+ * passes each candidate's full price to CityData.cpp::HowMuchLonger(cost),
+ * independently of queue occupancy. Installed editqueue.ldl::eq_UnitItem.box.
+ * Time/eq_BuildingWonderItem.box.Time keep their current style/geometry.
+ * Server docs/production-candidate-forecasts.md and engine/
+ * production_candidate_forecast.go provide exact adjusted cost/turns, inheriting
+ * revision/city/content hash/operation from the COMPLETE authorized parent.
+ * Never subtract head stock/rush funding or reconstruct difficulty/economy.
+ */
+/// Finite full-cost candidate estimate, bound to this viewer/city/turn/rules snapshot.
+pub(in crate::gameplay) fn candidate_turns(viewer:&ServerProjection,city:&ServerCityProjection,id:&str)->Option<i64> {
+    if !viewer.interface.supports("production_candidate_forecasts")||viewer.interface.viewer_player_id.as_ref().and_then(Value::as_str)!=Some(city.owner_id.as_str()) {return None;}
+    let offered=items(viewer,city)?.iter().find(|item|item["id"].as_str()==Some(id))?;
+    if !matches!(offered["kind"].as_str(),Some("unit"|"building"|"wonder")) {return None;}
+    let forecast=&city.facts["production_options"]["candidate_forecasts"];
+    if forecast["version"].as_str()!=Some("ctp2-production-candidate-forecasts-v1")
+        || forecast["player_id"].as_str()!=Some(city.owner_id.as_str())||forecast["turn"].as_u64()!=Some(u64::from(viewer.turn))
+        ||forecast["assumption"].as_str()!=Some("full-cost-at-current-effective-rate")
+    {return None;}
+    let rate=forecast["rate"].as_i64().filter(|rate|*rate>=0_i64)?;
+    let mut rows=forecast["estimates"].as_array()?.iter().filter(|row|row["item_id"].as_str()==Some(id));
+    let row=rows.next()?;
+    if rows.next().is_some() {return None;}
+    let cost=row["adjusted_cost"].as_i64().filter(|cost|*cost>=0_i64)?;
+    let turns=row["turns"].as_i64().filter(|turns|*turns>=0_i64)?;
+    match (forecast["status"].as_str()?,row["status"].as_str()?) {
+        ("available","estimated") if rate>0_i64&&cost>0_i64&&turns>0_i64=>Some(turns),
+        ("available"|"stalled","completed") if cost==0_i64&&turns==0_i64=>Some(0_i64),
+        _=>None,
+    }
+}
+
 /// New city candidate at this revision; legacy servers authorize only explicit actions.
 #[must_use]
 pub(in crate::gameplay) fn permits(viewer:&ServerProjection,city:&ServerCityProjection,id:&str)->bool {

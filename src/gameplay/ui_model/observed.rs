@@ -17,6 +17,7 @@ pub fn tile_value(tile: Option<&ServerTileProjection>, field: &str) -> String {
 /// A known, current owned price is distinct from permission to buy.
 #[must_use]
 pub fn quote(city: &ServerCityProjection, revision: i64) -> String {
+    if city.rush_buy_quote.as_ref().is_some_and(|quote|quote.revision==revision&&quote.status=="paid") {return "Paid".to_owned();}
     city.rush_buy_quote
         .as_ref()
         .filter(|quote| {

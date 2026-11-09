@@ -38,17 +38,31 @@ pub(in crate::gameplay::ui_model::management) fn text(state: &GameState, view: &
 fn turns(state: &GameState, view: &ManagerView, path: &str, id: &str) -> Option<i64> {
     let viewer = state.viewer.as_ref()?;
     let city = data::city(state, view)?;
-    let forecast = city.production_forecast.as_ref().filter(|forecast| forecast.revision == viewer.revision)?;
     if path == "QueueGroup.QueueList" {
+        let forecast = city.production_forecast.as_ref().filter(|forecast| forecast.revision == viewer.revision)?;
         let entries = city.facts["queue"].as_array()?;
         let mut matching = entries.iter().enumerate().filter(|&(_index, item)| item["entry_id"].as_str().or_else(|| item["id"].as_str()) == Some(id));
         let (index, item) = matching.next()?;
         if matching.next().is_some() || !finite(item) { return None; }
         if index == 0_usize {
+            if forecast.awaiting_owner_begin(viewer.revision) {return forecast.turns.map(i64::from);}
             return matches!(forecast.status.as_str(), "estimated" | "completed").then_some(forecast.turns).flatten().map(i64::from);
+        }
+        if viewer.interface.supports("production_candidate_forecasts") {
+            return crate::gameplay::server::production::candidate_turns(viewer,city,item["id"].as_str()?);
         }
         duration(item["cost"].as_i64()?, rate(forecast)?)
     } else {
+        /* Current server production_options.candidate_forecasts is independent
+         * of queue-head status/rate. The source full-cost overload and exact
+         * parent/player/turn/pin binding are documented beside production.rs::
+         * candidate_turns. Missing/unsupported candidate values stay unknown;
+         * never borrow head stock/rush funding, base costs or another rate.
+         */
+        if viewer.interface.supports("production_candidate_forecasts") {
+            return crate::gameplay::server::production::candidate_turns(viewer,city,id);
+        }
+        let forecast = city.production_forecast.as_ref().filter(|forecast| forecast.revision == viewer.revision)?;
         let item = choice(viewer, city, id)?;
         if !finite(item) { return None; }
         duration(item["cost"].as_i64()?, rate(forecast)?)

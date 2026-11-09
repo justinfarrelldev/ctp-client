@@ -35,6 +35,42 @@ fn label(ui: &ManagementUi, state: &GameState, id: &str) -> String {
         .label
 }
 
+/// Candidate forecasts do not depend on a queue, its rate or its stored shields.
+#[test]
+fn current_candidate_forecasts_are_queue_independent_adjusted_and_exactly_snapshot_bound() {
+    let (mut ui,mut original)=fixture();let viewer=original.viewer.as_mut().expect("viewer");
+    viewer.interface.viewer_player_id=Some(json!("human"));
+    viewer.interface.contract=Some(serde_json::from_value(json!({"version":2_u32,"features":{"production_options":true,"production_candidate_forecasts":true}})).expect("current candidate contract"));
+    viewer.interface.rules=Some(json!({"content_hash":"pin","units":[{"id":"UNIT_HOPLITE","production_cost":999_i64}]}).into());
+    viewer.interface.legal_actions=serde_json::from_value(json!([{"route":"edit-production","entity_id":"c","payload":{"city_id":"c","entries":[]}}])).expect("own edit authority");
+    viewer.cities[0_usize].facts["queue"]=json!([]);
+    viewer.cities[0_usize].production_forecast=Some(serde_json::from_value(json!({"revision":7_i64,"status":"no-target","assumption":"constant-current-economy"})).expect("empty queue head"));
+    viewer.cities[0_usize].facts["production_options"]=json!({"revision":7_i64,"city_id":"c","content_hash":"pin","operation":"append","status":"complete","items":[{"id":"UNIT_HOPLITE","kind":"unit","cost":140_i64}],"candidate_forecasts":{"version":"ctp2-production-candidate-forecasts-v1","player_id":"human","turn":4_u32,"status":"available","rate":40_i64,"assumption":"full-cost-at-current-effective-rate","estimates":[{"item_id":"UNIT_HOPLITE","adjusted_cost":280_i64,"status":"estimated","turns":7_u32}]}});
+    for mode in 0_u8..16_u8 {
+        let mut state=original.clone();let current_viewer=state.viewer.as_mut().expect("viewer");let city=&mut current_viewer.cities[0_usize];
+        match mode {
+            1=>city.production_forecast=None,
+            2=>city.production_forecast=Some(serde_json::from_value(json!({"revision":7_i64,"status":"estimated","rate":999_i64,"turns":1_u32,"assumption":"constant-current-economy"})).expect("irrelevant head forecast")),
+            3=>{let duplicate=city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize].clone();city.facts["production_options"]["candidate_forecasts"]["estimates"].as_array_mut().expect("estimates").push(duplicate);}
+            4=>city.facts["production_options"]["candidate_forecasts"]["player_id"]=json!("foreign"),
+            5=>city.facts["production_options"]["candidate_forecasts"]["turn"]=json!(3_u32),
+            6=>city.facts["production_options"]["revision"]=json!(6_i64),
+            7=>city.facts["production_options"]["content_hash"]=json!("other"),
+            8=>city.facts["production_options"]["candidate_forecasts"]["version"]=json!("future"),
+            9=>city.facts["production_options"]["candidate_forecasts"]["assumption"]=json!("unknown"),
+            10=>{city.facts["production_options"]["candidate_forecasts"]["status"]=json!("stalled");city.facts["production_options"]["candidate_forecasts"]["rate"]=json!(0_i64);}
+            11=>city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize]["status"]=json!("unavailable"),
+            12=>city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize]["status"]=json!("continuous"),
+            13=>city.facts["production_options"]["candidate_forecasts"]["rate"]=json!(null),
+            14=>{city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize]["status"]=json!("completed");city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize]["turns"]=json!(0_u32);city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize]["adjusted_cost"]=json!(0_i64);}
+            15=>city.facts["production_options"]["candidate_forecasts"]["estimates"][0_usize]["adjusted_cost"]=json!(null),_=>{}
+        }
+        ui.reconcile(&state);let expected=match mode {0..=2=>"7",14=>"0",_=>"---"};
+        assert_eq!(super::text(&state,ui.view.as_ref().expect("Build"),"ItemsBox.UnitsList","UNIT_HOPLITE","Time").as_deref(),Some(expected),"candidate full-cost/current-bound mode{mode}");
+        if mode<=2_u8||mode==14_u8 {assert_eq!(label(&ui,&state,"ItemsBox.UnitsList/UNIT_HOPLITE/cell/box.Time"),expected,"actual original candidate Time cell");}
+    }
+}
+
 #[test]
 fn build_estimates_distinguish_remaining_head_from_full_cost_duplicate_and_choice() {
     let (ui, state) = fixture();
