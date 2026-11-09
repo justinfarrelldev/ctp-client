@@ -219,6 +219,17 @@ pub(super) fn draw_screen_selection_brackets(
     let center_y = position
         .1
         .saturating_add(i32::try_from(camera.tile_height().div_euclid(2)).unwrap_or(0_i32));
+    let zoom=i32::try_from(camera.tile_width().div_euclid(94_u32)).unwrap_or(1_i32).max(1_i32);
+    if zoom>1_i32 {
+        canvas.set_draw_color(color);
+        for segment in bracket_segments_for_bounds(-25_i32,-25_i32,25_i32,25_i32) {
+            for offset in movement_feedback_stroke_offsets() {
+                draw_scaled_selection_line(canvas,segment,(*offset,0_i32),(center_x,center_y),zoom)?;
+                if *offset!=0_i32 {draw_scaled_selection_line(canvas,segment,(0_i32,*offset),(center_x,center_y),zoom)?;}
+            }
+        }
+        return Ok(());
+    }
     for segment in bracket_segments_for_bounds(
         center_x.saturating_sub(25),
         center_y.saturating_sub(25),
@@ -228,6 +239,15 @@ pub(super) fn draw_screen_selection_brackets(
         draw_thick_line(canvas, segment, color)?;
     }
     Ok(())
+}
+
+/// Enlarge each original fallback line pixel, preserving inclusive end caps.
+fn draw_scaled_selection_line(canvas:&mut Canvas<Window>,segment:MovementLineSegment,offset:(i32,i32),center:(i32,i32),zoom:i32)->Result<(),GameplayError> {
+    let x=segment.start.x.min(segment.end.x).saturating_add(offset.0).saturating_mul(zoom).saturating_add(center.0);
+    let y=segment.start.y.min(segment.end.y).saturating_add(offset.1).saturating_mul(zoom).saturating_add(center.1);
+    let width=segment.start.x.abs_diff(segment.end.x).saturating_add(1_u32).saturating_mul(u32::try_from(zoom).unwrap_or(1_u32));
+    let height=segment.start.y.abs_diff(segment.end.y).saturating_add(1_u32).saturating_mul(u32::try_from(zoom).unwrap_or(1_u32));
+    canvas.fill_rect(Rect::new(x,y,width,height)).map_err(runtime_error)
 }
 
 /// Returns selected-unit bracket line segments at the original CTP2 tile-centered position.

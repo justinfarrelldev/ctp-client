@@ -6,7 +6,7 @@
 
 use super::{
     actors::unit_target_rect,
-    text::{draw_centered_text, draw_text},
+    text::map_zoom,
 };
 use crate::gameplay::model::{City, CityId, FogState, GameState, PlayerId, TerrainKind};
 use crate::gameplay::runtime::{Camera, textures::GameplayTextures};
@@ -133,7 +133,14 @@ fn draw_labels_mode(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,st
     if !state.filters.city_names {return Ok(());}
     let screen=cull.then(||super::actors::bounds::viewport(canvas)).flatten().and_then(|screen|canvas.clip_rect().map_or(Some(screen),|clip|screen.intersection(clip)));
     let zoom=i32::try_from(camera.tile_width().div_euclid(94_u32)).unwrap_or(1_i32).max(1_i32);
-    let height=u32::try_from(font.map_or(12_i32,|font|font.height())).unwrap_or(12_u32).max(10_u32);
+    /* TiledMap::DrawCityNames (released tiledraw.cpp)
+     * and civ3.ldl::TiledMapFontStringTable establish source caption metrics.
+     * Requested world zoom scales whole strips/fonts/padding, not only anchors;
+     * original overlay UI scaling stays unchanged. Production remains the
+     * explicitly approved own-city extension and uses only received estimates.
+     */
+    let factor=u32::try_from(zoom).unwrap_or(1_u32);
+    let height=u32::try_from(font.map_or(12_i32,|font|font.height())).unwrap_or(12_u32).max(10_u32).saturating_mul(factor);
     for city in state.cities.iter().filter(|city| visible(state, city)) {
         let (x,anchor_y)=camera.tile_to_screen(city.position);
         let y=anchor_y.saturating_sub(12_i32.saturating_mul(zoom));
@@ -181,20 +188,20 @@ fn draw_labels_mode(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,st
         let population = source
             .filter(|source| source.population > 0_u32)
             .map_or_else(|| "—".to_owned(), |source| source.population.to_string());
-        let name_width = text_width(font, name).saturating_add(6_u32);
+        let name_width = text_width(font, name).saturating_add(6_u32).saturating_mul(factor);
         let population_width = text_width(font, &population)
             .saturating_add(4_u32)
-            .max(12_u32);
+            .max(12_u32).saturating_mul(factor);
         let population_rect = Rect::new(x, y, population_width, height);
         canvas.set_draw_color(color);
         canvas.fill_rect(population_rect).map_err(runtime_error)?;
-        draw_centered_text(
+        map_zoom::centered(
             canvas,
             font,
             &population,
             population_rect,
             Color::RGB(255_u8, 255_u8, 255_u8),
-            false,
+            factor,
         )?;
         let name_rect = Rect::new(
             x.saturating_add(i32::try_from(population_width).unwrap_or(0_i32)),
@@ -202,7 +209,7 @@ fn draw_labels_mode(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,st
             name_width,
             height,
         );
-        strip(canvas, font, name, name_rect, color)?;
+        strip(canvas, font, name, name_rect, color,factor)?;
         if city.owner == PlayerId::Human {
             if let Some(item) = source
                 .and_then(|source| source.facts["queue"].as_array())
@@ -242,10 +249,10 @@ fn draw_labels_mode(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,st
                 let rect = Rect::new(
                     x,
                     y.saturating_add(i32::try_from(height).unwrap_or(12_i32)),
-                    text_width(font, &production).saturating_add(6_u32),
+                    text_width(font, &production).saturating_add(6_u32).saturating_mul(factor),
                     height,
                 );
-                strip(canvas, font, &production, rect, color)?;
+                strip(canvas, font, &production, rect, color,factor)?;
             }
         }
     }
@@ -273,19 +280,16 @@ fn strip(
     text: &str,
     rect: Rect,
     color: Color,
+    zoom:u32,
 ) -> Result<(), GameplayError> {
     canvas.set_draw_color(Color::RGB(0_u8, 0_u8, 0_u8));
     canvas.fill_rect(rect).map_err(runtime_error)?;
     canvas.set_draw_color(color);
-    canvas.draw_rect(rect).map_err(runtime_error)?;
-    draw_text(
-        canvas,
-        font,
-        text,
-        rect.x().saturating_add(3_i32),
-        rect.y(),
-        Color::RGB(255_u8, 255_u8, 255_u8),
-    )
+    for inset in 0_u32..zoom {
+        let step=i32::try_from(inset).unwrap_or(0_i32);
+        canvas.draw_rect(Rect::new(rect.x().saturating_add(step),rect.y().saturating_add(step),rect.width().saturating_sub(inset.saturating_mul(2_u32)),rect.height().saturating_sub(inset.saturating_mul(2_u32)))).map_err(runtime_error)?;
+    }
+    map_zoom::at(canvas,font,text,(rect.x().saturating_add(3_i32.saturating_mul(i32::try_from(zoom).unwrap_or(1_i32))),rect.y()),Color::RGB(255_u8,255_u8,255_u8),zoom)
 }
 
 /// Actual font metrics; fallback is only for deliberate font-free tests.

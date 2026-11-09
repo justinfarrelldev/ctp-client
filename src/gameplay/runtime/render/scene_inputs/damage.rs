@@ -28,7 +28,7 @@ impl City {
     fn bounds(&self,textures:&mut GameplayTextures<'_>,camera:&Camera,font:Option<&Font<'_, '_>>,regions:&mut Vec<Rect>)->Result<(),GameplayError> {
         if let Some(sprite)=textures.city_texture(self.population,self.water,self.explored,self.age.as_deref())? {let size=sprite.texture.query();for instance in camera.copies(){regions.push(super::super::actors::unit_target_rect(size.width,size.height,sprite.hotpoint,instance.tile_to_screen(self.point),zoom(camera)));}}
         if self.caption.is_some() {
-            let height=u32::try_from(font.map_or(12_i32,|font|font.height())).unwrap_or(12_u32).max(10_u32);let extent=crate::gameplay::display::map_size();
+            let height=u32::try_from(font.map_or(12_i32,|font|font.height())).unwrap_or(12_u32).max(10_u32).saturating_mul(u32::try_from(zoom(camera)).unwrap_or(1_u32));let extent=crate::gameplay::display::map_size();
             for instance in camera.copies(){let y=instance.tile_to_screen(self.point).1.saturating_sub(12_i32.saturating_mul(zoom(camera)));regions.push(Rect::new(0_i32,y,extent.0,height.saturating_mul(2_u32).saturating_add(1_u32)));}
         }Ok(())
     }

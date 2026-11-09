@@ -224,9 +224,9 @@ fn draw_presented_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures
          * disjoint existing herald/HP/flag regions (textures/herald.rs), never
          * group actors, flatten the sprite/shadow or alter their painter order.
          */
-        if !retained||!crate::gameplay::runtime::textures::herald::draw_with_atlas(canvas,textures,herald_index(stack),color,(shield_x,shield_y),|width|presented.health.map(|sample|sample.pixels(width)),Some(&mut *atlas))? {
-            draw_stack_shield(canvas,textures,stack,shield_x,shield_y,color,presented.health)?;
-            draw_flag(canvas,textures,color,shield_x,shield_y)?;
+        if !retained||!crate::gameplay::runtime::textures::herald::draw_with_atlas(canvas,textures,herald_index(stack),color,((shield_x,shield_y),u32::try_from(zoom).unwrap_or(1_u32)),|width|presented.health.map(|sample|sample.pixels(width)),Some(&mut *atlas))? {
+            draw_map_shield(canvas,textures,stack,(shield_x,shield_y),color,presented.health,u32::try_from(zoom).unwrap_or(1_u32))?;
+            draw_flag(canvas,textures,color,shield_x,shield_y,u32::try_from(zoom).unwrap_or(1_u32))?;
         }
         if Some(unit.id) == input.active_unit() || Some(unit.id) == state.selected_unit {
             draw_selection(
@@ -249,14 +249,14 @@ fn draw_flag(
     color: Color,
     x: i32,
     y: i32,
+    zoom:u32,
 ) -> Result<(), GameplayError> {
     if let Some(flag) = textures.map_icon(23, color)? {
         let size = flag.query();
         let top = y
-            .saturating_sub(i32::try_from(size.height).unwrap_or(0_i32))
-            .saturating_sub(5);
+            .saturating_sub(i32::try_from(size.height.saturating_add(5_u32).saturating_mul(zoom)).unwrap_or(0_i32));
         canvas
-            .copy(flag, None, Rect::new(x, top, size.width, size.height))
+            .copy(flag, None, Rect::new(x, top, size.width.saturating_mul(zoom), size.height.saturating_mul(zoom)))
             .map_err(runtime_error)?;
         #[cfg(test)]
         crate::gameplay::runtime::textures::herald::note(textures);
@@ -339,6 +339,18 @@ pub(super) fn draw_stack_shield(
     Ok(())
 }
 
+/// World herald and its HP retain source pixels/semantics while zooming together.
+fn draw_map_shield(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,count:usize,origin:(i32,i32),color:Color,health:Option<health::Sample>,zoom:u32)->Result<(),GameplayError> {
+    if zoom==1_u32 {return draw_stack_shield(canvas,textures,count,origin.0,origin.1,color,health);}
+    if let Some(icon)=textures.map_icon(herald_index(count),color)? {
+        let size=icon.query();
+        canvas.copy(icon,None,Rect::new(origin.0,origin.1,size.width.saturating_mul(zoom),size.height.saturating_mul(zoom))).map_err(runtime_error)?;
+        #[cfg(test)]
+        crate::gameplay::runtime::textures::herald::note(textures);
+        if let Some(sample)=health {sample.draw_scaled(canvas,origin,size.width,zoom)?;}
+    }Ok(())
+}
+
 /* Released gfx/spritesys/UnitActor.cpp::DrawSelectionBrackets uses COLOR_RED
  * for a selected city, GREEN for a movable army, YELLOW otherwise; installed
  * ctp2_data/default/gamedata/Colors00.txt defines these exact RGB values. Geometry is
@@ -364,6 +376,12 @@ fn draw_selection(
     position: (i32, i32),
     color: Color,
 ) -> Result<(), GameplayError> {
+    /* UnitActor::DrawSelectionBrackets/tileset.h MAPICON_BRACKET1..4 establish
+     * the source25px extent and four masks. Requested world-zoom behavior scales
+     * both extent and mask dimensions; this is not a global/per-widget UI scale.
+     */
+    let factor=camera.tile_width().div_euclid(94_u32).max(1_u32);
+    let extent=25_i32.saturating_mul(i32::try_from(factor).unwrap_or(1_i32));
     let (x, y) = position;
     let center_x = x
         .saturating_add(i32::try_from(camera.tile_width()).map_or(47_i32, |v| v.div_euclid(2_i32)));
@@ -380,22 +398,11 @@ fn draw_selection(
             return movement::draw_screen_selection_brackets(canvas, camera, position, color);
         };
         let size = icon.query();
-        let left = if right {
-            center_x
-                .saturating_add(25_i32)
-                .saturating_sub(i32::try_from(size.width).map_or(0_i32, |v| v))
-        } else {
-            center_x.saturating_sub(25_i32)
-        };
-        let top = if bottom {
-            center_y
-                .saturating_add(25_i32)
-                .saturating_sub(i32::try_from(size.height).map_or(0_i32, |v| v))
-        } else {
-            center_y.saturating_sub(25_i32)
-        };
+        let width=size.width.saturating_mul(factor);let height=size.height.saturating_mul(factor);
+        let left = if right {center_x.saturating_add(extent).saturating_sub(i32::try_from(width).unwrap_or(0_i32))}else{center_x.saturating_sub(extent)};
+        let top = if bottom {center_y.saturating_add(extent).saturating_sub(i32::try_from(height).unwrap_or(0_i32))}else{center_y.saturating_sub(extent)};
         canvas
-            .copy(icon, None, Rect::new(left, top, size.width, size.height))
+            .copy(icon, None, Rect::new(left, top, width, height))
             .map_err(runtime_error)?;
     }
     Ok(())

@@ -36,9 +36,13 @@ impl Sample {
     }
     /// Draws the retail map bar independently of UI scaling and portrait styling.
     pub(super) fn draw(self,canvas:&mut Canvas<Window>,x:i32,y:i32,width:u32)->Result<(),GameplayError> {
-        let (filled,color)=self.pixels(width);
-        canvas.set_draw_color(Color::RGB(0_u8,0_u8,0_u8));canvas.fill_rect(Rect::new(x,y.saturating_sub(4_i32),width,4_u32)).map_err(runtime_error)?;
-        if filled>0_u32 {canvas.set_draw_color(color);canvas.fill_rect(Rect::new(x.saturating_add(1_i32),y.saturating_sub(3_i32),filled,2_u32)).map_err(runtime_error)?;}
+        self.draw_scaled(canvas,(x,y),width,1_u32)
+    }
+    /// Scale source HP pixels with world zoom, never change fraction/thresholds.
+    pub(super) fn draw_scaled(self,canvas:&mut Canvas<Window>,origin:(i32,i32),width:u32,zoom:u32)->Result<(),GameplayError> {
+        let (filled,color)=self.pixels(width);let step=i32::try_from(zoom).unwrap_or(1_i32);
+        canvas.set_draw_color(Color::RGB(0_u8,0_u8,0_u8));canvas.fill_rect(Rect::new(origin.0,origin.1.saturating_sub(4_i32.saturating_mul(step)),width.saturating_mul(zoom),4_u32.saturating_mul(zoom))).map_err(runtime_error)?;
+        if filled>0_u32 {canvas.set_draw_color(color);canvas.fill_rect(Rect::new(origin.0.saturating_add(step),origin.1.saturating_sub(3_i32.saturating_mul(step)),filled.saturating_mul(zoom),2_u32.saturating_mul(zoom))).map_err(runtime_error)?;}
         Ok(())
     }
 }

@@ -40,6 +40,8 @@ fn native_hit_descriptors_follow_nontransparent_installed_sprite_pixels_at_actua
                 let mut camera = Camera::for_test_identity();
                 if enlarged {
                     camera.zoom_in();
+                    // Isolate mask/zoom geometry from the separately tested center-anchor pan.
+                    camera=camera.render_domain();
                 }
                 canvas.set_draw_color(Color::RGB(255_u8, 0_u8, 255_u8));
                 canvas.clear();

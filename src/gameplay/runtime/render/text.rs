@@ -11,6 +11,8 @@ use crate::gameplay::{GameplayError, runtime_error};
 
 /// Bounded owned native pixels within typed immutable frame-font lifetimes only.
 pub(super) mod raster_memo;
+/// World-caption text zoom is separate from fixed overlay UI scaling.
+pub(super) mod map_zoom;
 
 /// Width of one fallback glyph in pixels.
 const GLYPH_WIDTH: i32 = 5;
@@ -219,8 +221,13 @@ fn draw_bitmap_text(
     y: i32,
     color: Color,
 ) -> Result<(), GameplayError> {
+    draw_bitmap_scaled(canvas,text,x,y,color,GLYPH_SCALE)
+}
+
+/// Same emergency glyph scanlines enlarged as world-caption pixels only.
+fn draw_bitmap_scaled(canvas:&mut Canvas<Window>,text:&str,x:i32,y:i32,color:Color,glyph_scale:u32)->Result<(),GameplayError> {
     canvas.set_draw_color(color);
-    let scale = i32::try_from(GLYPH_SCALE).map_or(1_i32, |value| value.max(1_i32));
+    let scale = i32::try_from(glyph_scale).map_or(1_i32, |value| value.max(1_i32));
     let mut cursor_x = x;
     for character in text.chars() {
         if character == ' ' {
@@ -239,7 +246,7 @@ fn draw_bitmap_text(
                 }
                 let column_x = cursor_x.saturating_add(i32::from(column).saturating_mul(scale));
                 canvas
-                    .fill_rect(Rect::new(column_x, row_y, GLYPH_SCALE, GLYPH_SCALE))
+                    .fill_rect(Rect::new(column_x, row_y, glyph_scale, glyph_scale))
                     .map_err(runtime_error)?;
             }
         }

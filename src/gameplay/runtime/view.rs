@@ -340,15 +340,40 @@ impl Camera {
         self.offset_y = self.offset_y.saturating_sub(dy);
     }
 
-    /// Zooms in.
-    pub(super) fn zoom_in(&mut self) {
-        self.zoom = self.zoom.saturating_add(1_i32).min(3_i32);
-    }
+    /* Released ctp2_source/ctp2_code/gfx/tilesys/tiledmap.cpp::
+     * ZoomIn/ZoomOut -> ZoomUpdate retains mapViewCenter before recalculating
+     * metrics; controlpanelwindow.cpp::ContextMenuCallback menu Zoom entries
+     * call those methods. Preserve current1..3 integer zoom, source94x72 tile
+     * geometry and all UI scaling. Requested wheel extension anchors an exact
+     * native map pixel under the cursor; menu/buttons use screen center.
+     * The fixed24px top-menu translation is outside world scaling. Rebase only
+     * presentation offsets, never canonical coordinates, quotes or journeys.
+     */
+    /// Zooms in around screen center, as menu/button navigation requires.
+    pub(super) fn zoom_in(&mut self) {self.zoom_around(true,None);}
 
-    /// Zooms out.
-    pub(super) fn zoom_out(&mut self) {
-        self.zoom = self.zoom.saturating_sub(1_i32).max(1_i32);
+    /// Zooms out around screen center without shifting the map origin.
+    pub(super) fn zoom_out(&mut self) {self.zoom_around(false,None);}
+
+    /// Keeps the world pixel under a native map anchor fixed to integer precision.
+    pub(super) fn zoom_around(&mut self,increase:bool,anchor:Option<(i32,i32)>) {
+        let next=if increase {self.zoom.saturating_add(1_i32).min(3_i32)}else{self.zoom.saturating_sub(1_i32).max(1_i32)};
+        if next==self.zoom {return;}
+        let (width,height)=crate::gameplay::display::map_signed();
+        let anchor=anchor.unwrap_or_else(||(width.div_euclid(2_i32),height.div_euclid(2_i32)));
+        let menu=i32::try_from(MENU_BAR_HEIGHT).unwrap_or(24_i32);
+        self.offset_x=zoom_offset(self.offset_x,anchor.0,self.zoom,next);
+        self.offset_y=zoom_offset(self.offset_y,anchor.1.saturating_sub(menu),self.zoom,next);
+        self.zoom=next;
     }
+}
+
+/// Wide checked affine rebase; valid1..3 zoom never wraps extreme pan offsets.
+fn zoom_offset(offset:i32,anchor:i32,old:i32,new:i32)->i32 {
+    let relative=i64::from(anchor).saturating_sub(i64::from(offset));
+    let scaled=relative.saturating_mul(i64::from(new)).checked_div(i64::from(old)).unwrap_or(relative);
+    let result=i64::from(anchor).saturating_sub(scaled);
+    i32::try_from(result).unwrap_or(if result<0_i64 {i32::MIN}else{i32::MAX})
 }
 
 #[cfg(test)]
@@ -358,6 +383,46 @@ mod tests {
         TILE_GRID_HEIGHT, TILE_PIXEL_HEADROOM, TILE_PIXEL_HEIGHT, TILE_PIXEL_WIDTH,
     };
     use crate::gameplay::model::GameState;
+
+    /// Button zoom preserves the exact world pixel at the center, not map origin.
+    #[test]
+    fn camera_button_zoom_preserves_screen_center_and_limits() {
+        let _scope=crate::gameplay::display::Scope::new((800_u32,600_u32));
+        let point=crate::gameplay::model::MapPoint::new(7_u16,5_u16);
+        let mut camera=Camera::for_test_identity();
+        let start=camera.tile_click_center_to_screen(point);
+        camera.pan_pixels(start.0.saturating_sub(400_i32),start.1.saturating_sub(300_i32));
+        for _ in 0_u8..4_u8 {
+            camera.zoom_in();
+            assert_eq!(camera.tile_click_center_to_screen(point),(400_i32,300_i32),"center survives zoom in/cap");
+        }
+        for _ in 0_u8..4_u8 {
+            camera.zoom_out();
+            assert_eq!(camera.tile_click_center_to_screen(point),(400_i32,300_i32),"center survives zoom out/cap");
+        }
+    }
+
+    /// Wheel consumes its native cursor coordinates even without prior motion.
+    #[test]
+    fn native_wheel_zoom_anchors_cursor_independently_of_ui_scale_and_pan() {
+        for percent in [100_u16,175_u16,200_u16] {
+            let _scope=crate::gameplay::display::Scope::new((1600_u32,1200_u32));
+            let mut state=GameState::new(96_u16,80_u16,1_u8,42_u64);state.popups.clear();
+            let original=state.clone();
+            let mut ui=crate::gameplay::ui_model::InGameUiModel::default();
+            ui.management.ui_scale=crate::config::ctp2_options::ui_scale::UiScale::from_percent(percent).expect("existing scale");
+            let mut input=crate::gameplay::runtime::MovementInputState::default();
+            let mut camera=Camera::for_test_identity();let point=crate::gameplay::model::MapPoint::new(11_u16,7_u16);
+            let anchor=(310_i32,210_i32);let start=camera.tile_click_center_to_screen(point);
+            camera.pan_pixels(start.0.saturating_sub(anchor.0),start.1.saturating_sub(anchor.1));
+            for delta in [1_i32,1_i32,-1_i32,-1_i32] {
+                let event=sdl2::event::Event::MouseWheel {timestamp:0_u32,window_id:0_u32,which:0_u32,x:0_i32,y:delta,direction:sdl2::mouse::MouseWheelDirection::Normal,precise_x:0.0_f32,precise_y:0.0_f32,mouse_x:anchor.0,mouse_y:anchor.1};
+                crate::gameplay::runtime::handle_event(&event,&mut state,&mut ui,&mut camera,&mut input,None);
+                assert_eq!(camera.tile_click_center_to_screen(point),anchor,"cursor anchor with UI{percent} delta{delta}");
+                assert_eq!(state,original,"zoom changes no game rules/selection");
+            }
+        }
+    }
 
     #[test]
     fn tile_constants_match_ctp2_source_dimensions() {

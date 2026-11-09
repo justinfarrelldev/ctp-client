@@ -104,15 +104,19 @@ pub(super) fn dispatch_event(
             pointer_motion(x, y, mousestate.left(), state, ui, camera, movement);
             None
         }
-        Event::MouseWheel { y, .. } => {
+        Event::MouseWheel { y, mouse_x, mouse_y, .. } => {
             if ui.context.is_some() || ui.map_info.is_some() {
                 return None;
             }
+            let pointer=crate::gameplay::display::ui_point(mouse_x,mouse_y);
+            ui.pointer=Some(pointer);
+            let anchor=(!click_in_non_map_ui(pointer.0,pointer.1)).then_some((mouse_x,mouse_y));
             match y.cmp(&0_i32) {
-                Ordering::Greater => camera.zoom_in(),
-                Ordering::Less => camera.zoom_out(),
+                Ordering::Greater => camera.zoom_around(true,anchor),
+                Ordering::Less => camera.zoom_around(false,anchor),
                 Ordering::Equal => {}
             }
+            cursor::refresh_map_pointer(state,ui,camera,movement);
             None
         }
         _ => None,

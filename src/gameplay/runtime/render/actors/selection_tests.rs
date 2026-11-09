@@ -69,6 +69,28 @@ fn assert_masks(root: &Path, actual: &[u8], color: Color) -> Result<(), String> 
     Ok(())
 }
 
+/// The complete source reticle scales with world zoom, not only its center anchor.
+#[test]
+fn map_selection_masks_scale_uniformly_at_all_existing_zoom_levels() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let creator=canvas.texture_creator();let mut textures=GameplayTextures::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2"),&creator,true).map_err(|error|error.to_string())?;
+        let mut camera=Camera::for_test_identity();let position=(100_i32,100_i32);let color=Color::RGB(0_u8,255_u8,0_u8);
+        canvas.set_draw_color(Color::RGB(17_u8,19_u8,23_u8));canvas.clear();draw_selection(canvas,&mut textures,&camera,position,color).map_err(|error|error.to_string())?;
+        let reference=canvas.read_pixels(Some(sdl2::rect::Rect::new(122_i32,111_i32,50_u32,50_u32)),PixelFormatEnum::RGBA32)?;
+        for zoom in [2_u32,3_u32] {
+            camera.zoom_in();canvas.set_draw_color(Color::RGB(17_u8,19_u8,23_u8));canvas.clear();
+            draw_selection(canvas,&mut textures,&camera,position,color).map_err(|error|error.to_string())?;
+            let scale=i32::try_from(zoom).map_err(|error|error.to_string())?;
+            let actual=canvas.read_pixels(Some(sdl2::rect::Rect::new(100_i32.saturating_add(22_i32.saturating_mul(scale)),100_i32.saturating_add(11_i32.saturating_mul(scale)),50_u32.saturating_mul(zoom),50_u32.saturating_mul(zoom))),PixelFormatEnum::RGBA32)?;
+            let factor=usize::try_from(zoom).map_err(|error|error.to_string())?;
+            for (index,pixel) in actual.chunks_exact(4_usize).enumerate() {
+                let source=index.div_euclid(50_usize.saturating_mul(factor)).div_euclid(factor).saturating_mul(50_usize).saturating_add(index.rem_euclid(50_usize.saturating_mul(factor)).div_euclid(factor)).saturating_mul(4_usize);
+                if pixel!=&reference[source..source.saturating_add(4_usize)] {return Err(format!("selection not source-scaled at zoom{zoom} pixel{index}"));}
+            }
+        }Ok(())
+    });assert!(result.is_ok(),"world-scaled selection: {result:?}");
+}
+
 #[test]
 fn city_selection_source_red_masks_share_green_yellow_geometry_and_never_paint_stale_foreign_city()
 {

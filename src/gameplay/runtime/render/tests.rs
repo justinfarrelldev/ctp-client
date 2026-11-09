@@ -86,6 +86,8 @@ fn movement_feedback_uses_ctp2_line_bracket_and_turn_box_geometry() {
 fn path_lines_and_turn_boxes_use_ground_centers_not_the_bottom_of_the_tile_canvas() {
     let mut camera = Camera::for_test_identity();
     for zoom in 1_i32..=3_i32 {
+        // Source geometry oracle, independent of the new center-anchored translation.
+        camera=camera.render_domain();
         let segments = movement::planned_path_segments(
             &camera,
             MapPoint::new(2_u16, 2_u16),
