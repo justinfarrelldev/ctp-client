@@ -245,6 +245,7 @@ pub(super) fn run_sdl_game_on_canvas(
         &texture_creator,
         config.server.required,
     )?;
+    textures.prepare_terrain_pool(canvas.info().flags);
     let mut frame_texture = frame::new_target(&texture_creator,canvas)?;
     /* Released ui/aui_common/aui_textbase.cpp::TextReloadFont/DrawThisText
      * obtains source fonts through the shared g_ui resource owner; installed

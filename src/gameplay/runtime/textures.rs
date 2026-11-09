@@ -44,6 +44,8 @@ mod tests;
 mod units;
 /// Exact composed terrain with bounded incremental native texture retention.
 mod terrain;
+/// Optional fixed native terrain slots with renderer-scoped fallback.
+mod terrain_pool;
 /// Shared exact uploads for unit/city/resource SPR frames and original UI images.
 mod upload;
 use upload::{texture_from_frame,texture_from_pixels,texture_from_rgba};
@@ -101,6 +103,8 @@ pub(super) struct GameplayTextures<'texture> {
     palette:Option<crate::gameplay::assets::player_colors::PlayerPalette>,
     /// Cached composed terrain, keyed by chosen variant and four neighbors.
     terrain: terrain::Cache<Texture<'texture>>,
+    /// Optional native storage outlives visual-key eviction, not this renderer.
+    terrain_pool:terrain_pool::Pool<Texture<'texture>>,
     /// UI chrome keyed by original asset name.
     ui: Vec<(&'static str, Texture<'texture>)>,
     /// Single reusable virtual-UI surface; never changes the landscape target.
@@ -169,6 +173,7 @@ impl<'texture> GameplayTextures<'texture> {
             tiles: None,
             palette:None,
             terrain: terrain::Cache::default(),
+            terrain_pool:terrain_pool::Pool::default(),
             ui: Vec::new(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
@@ -217,6 +222,7 @@ impl<'texture> GameplayTextures<'texture> {
                 Ok(palette)=>Some(palette),Err(error) if strict=>return Err(error),Err(_)=>None,
             },
             terrain: terrain::Cache::default(),
+            terrain_pool:terrain_pool::Pool::default(),
             ui: Vec::new(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),

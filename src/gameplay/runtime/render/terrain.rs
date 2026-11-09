@@ -153,6 +153,9 @@ fn draw_cached_hidden(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<
 
 #[cfg(test)]
 mod tests;
+/// Native storage recycling must preserve queued original source pixels.
+#[cfg(test)]
+mod pool_tests;
 
 /// Draws fallback ground when original tiles are unavailable.
 fn draw_fallback_tile(

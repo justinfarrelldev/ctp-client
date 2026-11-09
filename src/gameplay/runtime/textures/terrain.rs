@@ -39,24 +39,39 @@ impl<T> Default for Cache<T> {
     }
 }
 impl<T> Cache<T> {
-    /// Actual retained native inventory, excluding a transient cold candidate.
+    /// Actual retained source-image inventory, excluding unused native storage
+    /// and a transient cold candidate.
     pub(super) fn len(&self) -> usize {
         self.images.len()
     }
-    /// Warm access never invokes its source provider; successful cold admission
-    /// evicts only one LRU value. Failure preserves every prior image and order.
+    /// Direct-drop adapter keeps fileless native eviction/lifetime regressions
+    /// exercising the same production admission core, without requiring a pool.
+    #[cfg(test)]
     pub(super) fn get_or_try_insert(
         &mut self,
         key: TerrainTextureKey,
         build: impl FnOnce() -> Result<T, GameplayError>,
     ) -> Result<&T, GameplayError> {
+        let (image, retired) = self.get_or_try_insert_with_evicted(key, build)?;
+        drop(retired);
+        Ok(image)
+    }
+    /// Warm access never invokes its provider. Successful cold admission lends
+    /// one evicted native owner back for recycling; failure preserves the cache.
+    pub(super) fn get_or_try_insert_with_evicted(
+        &mut self,
+        key: TerrainTextureKey,
+        build: impl FnOnce() -> Result<T, GameplayError>,
+    ) -> Result<(&T, Option<T>), GameplayError> {
+        let mut retired = None;
         if !self.images.contains_key(&key) {
             let image = build()?;
             if self.len() >= TERRAIN_CACHE_LIMIT {
                 let oldest = self.order.pop_front().ok_or_else(|| {
                     runtime_error("Composed terrain ownership order is unavailable".to_owned())
                 })?;
-                if self.images.remove(&oldest).is_none() {
+                retired = self.images.remove(&oldest);
+                if retired.is_none() {
                     return Err(runtime_error(
                         "Composed terrain ownership order is inconsistent".to_owned(),
                     ));
@@ -70,6 +85,7 @@ impl<T> Cache<T> {
         self.order.push_back(key);
         self.images
             .get(&key)
+            .map(|image| (image, retired))
             .ok_or_else(|| runtime_error("Completed terrain source was not retained".to_owned()))
     }
 }
@@ -111,19 +127,26 @@ impl<'texture> GameplayTextures<'texture> {
                 .tile(point)
                 .is_some_and(|tile| tile.fog == FogState::Explored);
         let key = (neighborhood[4_usize], number, neighbors, river, explored);
-        self.terrain
-            .get_or_try_insert(key, || {
-                let mut image =
-                    tiles.compose_with_river(neighborhood[4_usize], neighbors, number, river)?;
-                if explored {
-                    crate::gameplay::assets::pixel::shade_explored(
-                        &mut image.data,
-                        tiles.format == crate::gameplay::assets::tile::PixelFormat::Rgb565,
-                    );
-                }
+        let (texture, retired) = self.terrain.get_or_try_insert_with_evicted(key, || {
+            let mut image =
+                tiles.compose_with_river(neighborhood[4_usize], neighbors, number, river)?;
+            if explored {
+                crate::gameplay::assets::pixel::shade_explored(
+                    &mut image.data,
+                    tiles.format == crate::gameplay::assets::tile::PixelFormat::Rgb565,
+                );
+            }
+            if let Some(mut texture) = self.terrain_pool.take() {
+                texture
+                    .update(None, &image.data, image.pitch)
+                    .map_err(|error| runtime_error(error.to_string()))?;
+                Ok(texture)
+            } else {
                 texture_from_rgba(creator, &image)
-            })
-            .map(Some)
+            }
+        })?;
+        self.terrain_pool.recycle(retired);
+        Ok(Some(texture))
     }
 }
 /// Stub native lifetimes, cold-failure chronology and exact recipe identities.
