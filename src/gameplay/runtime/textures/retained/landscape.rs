@@ -66,7 +66,7 @@ impl<'texture> Cache<'texture> {
     }
     /// Preserve exact unaffected chunks across local observations, not revision guesses.
     fn refresh(&mut self,state:&GameState) {
-        if self.state.as_ref().is_some_and(|old|old.matches(state)) {return;}
+        if self.state.as_mut().is_some_and(|old|old.validate(state)) {return;}
         if let Some(points)=self.state.as_ref().and_then(|old|old.changed(state)) {
             self.dirty.extend(self.chunks.keys().filter(|key|self.dependencies.get(key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))).copied());
         } else {
@@ -194,6 +194,9 @@ fn copy_chunks(canvas:&mut Canvas<Window>,cache:&Cache<'_>,region:Region)->Resul
 }
 #[cfg(test)]
 mod tests;
+/// Actual source-layer dependency and observed-row validation work.
+#[cfg(test)]
+mod dependency_tests;
 /// Warm native submission count and complete-pixel presentation regressions.
 #[cfg(test)]
 mod submission_tests;

@@ -22,6 +22,7 @@ pub struct SharedVec<T> {
 }
 /// Non-owning non-ABA witness of one immutable array allocation, not its contents.
 /// A writable Arc boundary dissociates weak aliases even with only one strong owner.
+#[derive(Debug)]
 pub struct Stamp<T> {
     /// Weak identity cannot keep tile/observation values alive or expose writable data.
     values:Weak<Vec<T>>,

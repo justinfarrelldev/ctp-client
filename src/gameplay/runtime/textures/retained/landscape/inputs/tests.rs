@@ -12,6 +12,43 @@ fn state() -> GameState {
     let viewer:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,"viewer_player_id":"human","players":[{"id":"human","color_index":0_u8}],"contract":{"version":2_u32,"features":{"observed_river_geometry":true}},"world":{"width":16_i64,"height":12_i64,"wrap_x":true,"wrap_y":true},"rules":{"terrain_improvements":[{"id":"TILEIMP_FARMS","build_turns":3_u32}],"units":[{"id":"UNIT_WARRIOR"}]},"tiles":[{"id":"a","x":3_u16,"y":3_u16,"terrain":"TERRAIN_PLAINS","owner_id":"human"},{"id":"b","x":4_u16,"y":3_u16,"terrain":"TERRAIN_PLAINS","influence_city_id":"c"}],"cities":[{"id":"c","tile_id":"a","name":"Rome","queue":[]}]})).expect("explicit viewer fixture");
     GameState::from_server_projection(&viewer, 1_u8, 42_u64)
 }
+/// Model fog/art/grid/borders retain exact damage while other source layers stay independent.
+#[test]
+fn model_ground_fields_and_only_actual_ground_flags_control_damage() {
+    let original=state();let inputs=Inputs::capture(&original);let point=MapPoint::new(3_u16,3_u16);let index=3_usize.saturating_mul(usize::from(original.width)).saturating_add(3_usize);
+    for case in 0_u8..13_u8 {
+        let mut next=original.clone();
+        match case {
+            0_u8=>next.filters.fog_of_war= !next.filters.fog_of_war,
+            1_u8=>next.filters.grid= !next.filters.grid,
+            2_u8=>next.filters.political_borders= !next.filters.political_borders,
+            3_u8=>next.filters.city_influence= !next.filters.city_influence,
+            4_u8=>next.filters.radar= !next.filters.radar,
+            5_u8=>next.filters.city_names= !next.filters.city_names,
+            6_u8=>next.filters.trade_routes= !next.filters.trade_routes,
+            7_u8=>next.tiles[index].terrain=crate::gameplay::model::TerrainKind::Desert,
+            8_u8=>next.tiles[index].art_base_type=if next.tiles[index].art_base_type==Some(0_u8) {Some(1_u8)}else{Some(0_u8)},
+            9_u8=>next.tiles[index].river= !next.tiles[index].river,
+            10_u8=>next.tiles[index].feature=Some(crate::gameplay::model::TileFeature::Ruin),
+            11_u8=>next.tiles[index].fog=crate::gameplay::model::FogState::Explored,
+            _=>next.tiles[index].good_id=Some("separately-painted-deposit".to_owned()),
+        }
+        let warm=(4_u8..=6_u8).contains(&case)||case==12_u8;
+        assert_eq!(inputs.matches(&next),warm,"actual ground dependency case{case}");
+        let expected=if case<4_u8 {None}else if warm {Some(BTreeSet::new())}else {Some(BTreeSet::from([point]))};
+        assert_eq!(inputs.changed(&next),expected,"exact global/local/no-damage case{case}");
+    }
+}
+
+/// River geometry admission reads the current envelope revision even when rows are shared.
+#[test]
+fn same_immutable_rows_cannot_hide_a_changed_river_geometry_revision_admission() {
+    let mut original=state();let viewer=original.viewer.as_mut().expect("viewer");viewer.tiles[0_usize].river=Some(true);viewer.tiles[0_usize].facts["river_geometry"]=json!({"version":"ctp2-river-edges-v1","observed_revision":8_i64,"edges":5_u8,"beach":true});
+    let inputs=Inputs::capture(&original);let mut next=original.clone();next.viewer.as_mut().expect("viewer").revision=8_i64;
+    assert!(!inputs.matches(&next),"immutable row identity alone cannot conceal future-to-current river geometry admission");
+    assert_eq!(inputs.changed(&next),Some(BTreeSet::from([MapPoint::new(3_u16,3_u16)])),"exact newly admitted geometry damages its existing observed source cell");
+}
+
 /// Full DTO churn in actor/queue/rule/report data cannot replace a warm visual key.
 #[test]
 fn nonvisual_changes_are_warm_without_retaining_their_payloads() {
