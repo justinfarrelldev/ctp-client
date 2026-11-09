@@ -13,8 +13,22 @@ const MAX_CHUNKS:usize=256_usize;
 mod damage;
 /// Owned visual-only inputs, not a cloned authoritative gameplay model.
 mod inputs;
+/// Optional completed native viewport reduces warm driver draw submissions.
+mod presentation;
 /// Integer zoom plus signed world-pixel chunk coordinates.
 type Key=(u32,i32,i32);
+/// Native visible chunk coordinates and exact signed destination origin.
+#[derive(Clone,Copy)]
+struct Region {
+    /// Inclusive horizontal chunk range.
+    xs:(i32,i32),
+    /// Inclusive vertical chunk range.
+    ys:(i32,i32),
+    /// Current canonical map origin in screen pixels.
+    origin:(i32,i32),
+    /// Source tile width defining this retained zoom domain.
+    zoom:u32,
+}
 /// Renderer-owned bounded world-chunk storage.
 #[derive(Default)]
 pub(super) struct Cache<'texture> {
@@ -33,6 +47,11 @@ pub(super) struct Cache<'texture> {
     creations:usize,
     /// Least-recently-used keys; no unbounded camera history.
     order:VecDeque<Key>,
+    /// At most one bounded full-density completed ground viewport.
+    presentation:presentation::Presentation<'texture>,
+    /// Actual retained-ground native copies, including completed presentation copies.
+    #[cfg(test)]
+    copies:core::cell::Cell<usize>,
     /// Temporary halo target avoids changing line/hat clipping at inner seams.
     scratch:Option<Texture<'texture>>,
     /// Keep cold chunk construction off the native window until the batch ends.
@@ -87,7 +106,8 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
         // offscreen history; at most192 visible chunks fit the256-entry budget.
         for y in ys.0..=ys.1 {for x in xs.0..=xs.1 {let key=(zoom,x,y);if cache.chunks.contains_key(&key) {if let Some(index)=cache.order.iter().position(|old|*old==key) {cache.order.remove(index);}cache.order.push_back(key);}}}
         let missing:Vec<_>=(ys.0..=ys.1).flat_map(|y|(xs.0..=xs.1).map(move|x|(zoom,x,y))).filter(|key|!cache.chunks.contains_key(key)||cache.dirty.contains(key)).collect();
-        if !missing.is_empty() {
+        let damaged=!missing.is_empty();
+        if damaged {
             /* SDL restores native-window drawable metrics on every target
              * return. Batch cold scratch/crop targets inside a tiny offscreen
              * owner, returning to the actual window only once. All visible
@@ -146,20 +166,37 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
         for y in ys.0..=ys.1 {for x in xs.0..=xs.1 {
             let key=(zoom,x,y);
             if let Some(index)=cache.order.iter().position(|old|*old==key) {cache.order.remove(index);}cache.order.push_back(key);
-            let image=cache.chunks.get(&key).ok_or_else(||runtime_error("missing retained terrain chunk".to_owned()))?;
-            let sx=i64::from(x).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.0));let sy=i64::from(y).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.1));
-            let rect=Rect::new(i32::try_from(sx).map_err(|error|runtime_error(error.to_string()))?,i32::try_from(sy).map_err(|error|runtime_error(error.to_string()))?,SIDE,SIDE);
-            if let Some(image)=image.as_ref() {canvas.copy(image,None,rect).map_err(runtime_error)?;}
-            // render.rs::draw_frame already clears the entire viewport opaque
-            // black. Fixed-size opaque chunk copies are disjoint; proven black
-            // chunks cannot change a pixel and must submit NO colored quads.
         }}
+        let images=(ys.0..=ys.1).flat_map(|y|(xs.0..=xs.1).map(move|x|(zoom,x,y)))
+            .filter(|key|cache.chunks.get(key).is_some_and(Option::is_some)).take(2_usize).count();
+        let enabled=images>1_usize && (canvas.info().flags&2_u32!=0_u32 || cfg!(test));
+        let mut presentation=core::mem::take(&mut cache.presentation);
+        let composed=presentation.draw(canvas,creator,camera,transform,damaged,enabled,|target|copy_chunks(target,&cache,Region {xs,ys,origin,zoom}));
+        cache.presentation=presentation;
+        if composed? {
+            #[cfg(test)] {cache.copies.set(cache.copies.get().saturating_add(1_usize));}
+        } else {copy_chunks(canvas,&cache,Region {xs,ys,origin,zoom})?;}
         Ok(())
     })();
     let restored=transform.apply(canvas);textures.retained.landscape=cache;result.and(restored)
 }
+/// Exact disjoint opaque source copies; caller supplies the same black backdrop.
+fn copy_chunks(canvas:&mut Canvas<Window>,cache:&Cache<'_>,region:Region)->Result<(),GameplayError> {
+    let Region {xs,ys,origin,zoom}=region;
+    for y in ys.0..=ys.1 {for x in xs.0..=xs.1 {
+        let image=cache.chunks.get(&(zoom,x,y)).ok_or_else(||runtime_error("missing retained terrain chunk".to_owned()))?;
+        let sx=i64::from(x).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.0));let sy=i64::from(y).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.1));
+        let rect=Rect::new(i32::try_from(sx).map_err(|error|runtime_error(error.to_string()))?,i32::try_from(sy).map_err(|error|runtime_error(error.to_string()))?,SIDE,SIDE);
+        if let Some(image)=image.as_ref() {canvas.copy(image,None,rect).map_err(runtime_error)?;#[cfg(test)] {cache.copies.set(cache.copies.get().saturating_add(1_usize));}}
+        // Proven unknown chunks contribute only the existing opaque black backdrop.
+    }}
+    Ok(())
+}
 #[cfg(test)]
 mod tests;
+/// Warm native submission count and complete-pixel presentation regressions.
+#[cfg(test)]
+mod submission_tests;
 /// Original installed terrain/overlay/SPR-shadow equality through local damage.
 #[cfg(test)]
 mod source_tests;
