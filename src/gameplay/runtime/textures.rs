@@ -108,7 +108,7 @@ pub(super) struct GameplayTextures<'texture> {
     /// Terrain-only radar retained independently of moving markers and camera.
     radar:radar::TerrainCache<'texture>,
     /// One immutable black/transparent ground mask on this renderer, never a terrain hat.
-    hidden_ground:Option<((u32,u32),Texture<'texture>)>,
+    hidden_ground:hidden_ground::Cache<Texture<'texture>>,
     /// Renderer/session-local composed layers; never persisted or shared across creators.
     retained:retained::Layers<'texture>,
     /// Source map icons, including brackets, flags and numbered heralds.
@@ -172,7 +172,7 @@ impl<'texture> GameplayTextures<'texture> {
             ui: Vec::new(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
-            hidden_ground:None,
+            hidden_ground:hidden_ground::Cache::default(),
             retained:retained::Layers::default(),
             icons: BTreeMap::new(),
             colored_icons: BTreeMap::new(),
@@ -225,7 +225,7 @@ impl<'texture> GameplayTextures<'texture> {
             actor_atlas:actor_atlas::Cache::default(),
             ui_layer:None,
             radar:radar::TerrainCache::default(),
-            hidden_ground:None,
+            hidden_ground:hidden_ground::Cache::default(),
             retained:retained::Layers::default(),
             city_catalog: match crate::gameplay::assets::cities::CityArtCatalog::load(root) {
                 Ok(catalog) => catalog,
