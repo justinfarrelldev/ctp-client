@@ -2,6 +2,16 @@
 
 use super::ServerProjection;
 
+/// Snapshot/model/UI clones share immutable received definitions, not duplicate
+/// their nested rule arrays. Any later mutation must detach, never alter history.
+#[test]
+fn projection_clones_share_exact_rules_and_mutation_does_not_change_old_snapshots(){
+ let original:ServerProjection=serde_json::from_str(r#"{"revision":7,"turn":1,"rules":{"content_hash":"original-pin","units":[{"id":"UNIT_WARRIOR","movement":100}],"unknown":{"retained":true}}}"#).expect("synthetic rules projection");let mut cloned=original.clone();
+ let before=original.interface.rules.as_ref().expect("original rules");let shared=cloned.interface.rules.as_ref().expect("cloned rules");assert!(core::ptr::eq(&before["units"],&shared["units"]),"projection clones must not deep-copy immutable rule arrays");assert_eq!(original,cloned,"exact whole projection equality retained");
+ cloned.interface.rules.as_mut().expect("detached clone")["units"][0_usize]["movement"]=serde_json::json!(200_i64);cloned.interface.rules.as_mut().expect("detached pin")["content_hash"]=serde_json::json!("new-pin");
+ assert_eq!(original.interface.rules.as_ref().expect("old rules")["units"][0_usize]["movement"],100_i64,"mutating another snapshot cannot alter old rules");assert_eq!(original.interface.rules.as_ref().expect("old pin")["content_hash"],"original-pin","canonical pin stays bound to original snapshot");assert_ne!(original,cloned,"changed content/pin is never a false warm equality");
+}
+
 #[test]
 fn viewer_interface_retains_exact_legal_actions_rules_and_management_data() {
     let projection: ServerProjection = serde_json::from_str(r#"{

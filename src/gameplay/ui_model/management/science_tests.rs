@@ -272,7 +272,7 @@ fn sorted_fixture() -> (ManagementUi, GameState) {
     let (mut ui, mut state) = fixture();
     let viewer = state.viewer.as_mut().expect("viewer");
     viewer.interface.research.as_mut().expect("research").advances = ["ADVANCE_RELIGION", "ADVANCE_AGRICULTURE", "ADVANCE_TOOLMAKING", "ADVANCE_MISSING", "ADVANCE_NULL", "ADVANCE_NEGATIVE", "ADVANCE_ZERO"].into_iter().map(str::to_owned).collect();
-    viewer.interface.rules = Some(json!({"advances":[{"id":"ADVANCE_TOOLMAKING","cost":196_i64},{"id":"ADVANCE_AGRICULTURE","cost":242_i64},{"id":"ADVANCE_RELIGION","cost":334_i64},{"id":"ADVANCE_NULL","cost":null},{"id":"ADVANCE_NEGATIVE","cost":-1_i64},{"id":"ADVANCE_ZERO","cost":0_i64},{"id":"ADVANCE_BALLISTICS","cost":570_i64}]}));
+    viewer.interface.rules = Some(json!({"advances":[{"id":"ADVANCE_TOOLMAKING","cost":196_i64},{"id":"ADVANCE_AGRICULTURE","cost":242_i64},{"id":"ADVANCE_RELIGION","cost":334_i64},{"id":"ADVANCE_NULL","cost":null},{"id":"ADVANCE_NEGATIVE","cost":-1_i64},{"id":"ADVANCE_ZERO","cost":0_i64},{"id":"ADVANCE_BALLISTICS","cost":570_i64}]}).into());
     ui.open(ManagerKind::Science, &state, None);
     (ui, state)
 }

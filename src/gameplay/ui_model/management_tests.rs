@@ -412,7 +412,7 @@ fn related_research_and_library_close_restore_parent_city_and_queue_selections()
 fn library_variables_use_current_projected_rules_and_never_execute_source_expressions() {
     let mut state = fixture();
     state.viewer.as_mut().expect("viewer").interface.rules =
-        Some(json!({"advances":[{"id":"ADVANCE_BALLISTICS","cost":731_i32}]}));
+        Some(json!({"advances":[{"id":"ADVANCE_BALLISTICS","cost":731_i32}]}).into());
     let mut management = ui();
     alloc::sync::Arc::make_mut(&mut management.library.catalog)
         .articles

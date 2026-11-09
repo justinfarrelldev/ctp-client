@@ -85,7 +85,7 @@ fn build_estimates_use_received_append_prices_instead_of_catalog_or_stored_progr
             .expect("contract"),
     );
     viewer.interface.rules = Some(
-        json!({"content_hash":"pin","units":[{"id":"UNIT_HOPLITE","production_cost":999_i64}]}),
+        json!({"content_hash":"pin","units":[{"id":"UNIT_HOPLITE","production_cost":999_i64}]}).into(),
     );
     viewer.interface.legal_actions = serde_json::from_value(
         json!([{"route":"edit-production","entity_id":"c","payload":{"city_id":"c"}}]),

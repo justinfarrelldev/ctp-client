@@ -8,6 +8,9 @@ use serde_json::Value;
 
 use super::projection::deserialize_nullable_vec;
 
+/// Exact received rule JSON with immutable/COW snapshot ownership.
+pub mod shared_json;
+
 /// Viewer-specific movement facts; hidden cells do not acquire invented costs.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 pub struct TilePlanning {
@@ -171,7 +174,7 @@ pub struct ServerInterface {
     pub research: Option<Research>,
     /// Runtime content definitions; optional for older servers.
     #[serde(default)]
-    pub rules: Option<Value>,
+    pub rules: Option<shared_json::SharedJson>,
     /// Authoritative city accounting reports; never locally simulated.
     #[serde(default, deserialize_with = "deserialize_nullable_vec")]
     pub city_reports: Vec<Value>,

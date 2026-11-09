@@ -202,7 +202,7 @@ fn build_queue_edit_native_funded_guard_does_not_fallthrough_or_mutate_queue_on_
 fn buildable_fixture() -> Harness {
     let mut harness=fixture();
     let interface=&mut harness.state.viewer.as_mut().expect("viewer").interface;
-    interface.rules=Some(json!({"units":[{"id":"UNIT_WARRIOR","production_cost":50_i64},{"id":"UNIT_SETTLER","production_cost":330_i64},{"id":"UNIT_HOPLITE","production_cost":100_i64}]}));
+    interface.rules=Some(json!({"units":[{"id":"UNIT_WARRIOR","production_cost":50_i64},{"id":"UNIT_SETTLER","production_cost":330_i64},{"id":"UNIT_HOPLITE","production_cost":100_i64}]}).into());
     interface.contract.as_mut().expect("v2 opt-in").features.insert("atomic_production_queue".to_owned(),true);
     for id in ["UNIT_WARRIOR","UNIT_SETTLER","UNIT_HOPLITE"] {
         interface.legal_actions.push(crate::gameplay::server::interface::LegalAction { route:"queue-production".to_owned(),entity_id:"c2".to_owned(),target_id:id.to_owned(),payload:json!({"city_id":"c2","item":{"id":id,"kind":"unit","cost":50_i64}}),..crate::gameplay::server::interface::LegalAction::default() });

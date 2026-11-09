@@ -26,7 +26,7 @@ fn science_limits_require_exact_government_identity_and_cannot_fabricate_current
     let mut state = fixture();
     let path = "TabGroup.Tab1.TabPanel.Commerce.Modify.Secondary.Spinner";
     state.viewer.as_mut().expect("viewer").interface.rules =
-        Some(json!({"governments":[{"max_science_percent":5_i64}]}));
+        Some(json!({"governments":[{"max_science_percent":5_i64}]}).into());
     assert_eq!(
         policy::spec(&state, path)
             .expect("parameter domain")
@@ -37,7 +37,7 @@ fn science_limits_require_exact_government_identity_and_cannot_fabricate_current
     let viewer = state.viewer.as_mut().expect("viewer");
     viewer.diplomacy.as_mut().expect("policy").facts["government_id"] = json!("GOVERNMENT_TEST");
     viewer.interface.rules =
-        Some(json!({"governments":[{"id":"GOVERNMENT_TEST","max_science_percent":40_i64}]}));
+        Some(json!({"governments":[{"id":"GOVERNMENT_TEST","max_science_percent":40_i64}]}).into());
     assert_eq!(
         policy::spec(&state, path)
             .expect("government range")
@@ -46,7 +46,7 @@ fn science_limits_require_exact_government_identity_and_cannot_fabricate_current
         "a government receipt can change the cap without rewriting its stored science policy; never pretend a local clamp was received"
     );
     state.viewer.as_mut().expect("viewer").interface.rules =
-        Some(json!({"governments":[{"id":"GOVERNMENT_TEST","max_science_percent":"unknown"}]}));
+        Some(json!({"governments":[{"id":"GOVERNMENT_TEST","max_science_percent":"unknown"}]}).into());
     assert!(
         policy::spec(&state, path).is_none(),
         "malformed disclosed caps are not a valid unrestricted default"

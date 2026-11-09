@@ -161,7 +161,7 @@ pub(super) fn rows(ui: &ManagementUi, state: &GameState) -> Vec<(String, String)
 
 /// Exact viewer metadata, never numeric age data read from the installed game.
 fn rules(state: &GameState) -> Option<&Value> {
-    state.viewer.as_ref()?.interface.rules.as_ref()
+    state.viewer.as_ref()?.interface.rules.as_deref()
 }
 
 /// Direct advance ages or the latest required enabling age for another category.

@@ -75,7 +75,7 @@ fn projection() -> ServerProjection {
                 ],
                 "units":[{"id":"UNIT_SETTLER","attack":0_i64,"defense":10_i64,"armor":1_i64,"ranged":0_i64,"firepower":1_i64,"visibility_range":1_i64,"production_cost":100_i64},{"id":"UNIT_HOPLITE","attack":10_i64,"defense":15_i64,"armor":1_i64,"ranged":0_i64,"firepower":1_i64,"visibility_range":1_i64,"production_cost":20_i64}],
                 "production":[{"id":"BUILDING_GRANARY","kind":"building","cost":50_i64,"upkeep":1_i64,"effects":[{"kind":"yield_food_percent","value":10_i64}]}]
-            })),
+            }).into()),
             legal_actions: vec![LegalAction {
                 command: "queue-production".to_owned(),
                 route: "queue-production".to_owned(),

@@ -10,7 +10,7 @@ pub(super) fn dialog(ui: &ManagementUi, state: &GameState) -> Option<OperationDi
     let viewer = state.viewer.as_ref()?;
     let article = ui.library.current.as_deref();
     let goals = article
-        .and_then(|id| targets(viewer.interface.rules.as_ref(), id))
+        .and_then(|id| targets(viewer.interface.rules.as_deref(), id))
         .unwrap_or_default();
     let current = viewer.interface.research.as_ref().map_or_else(
         || "Unavailable".to_owned(),

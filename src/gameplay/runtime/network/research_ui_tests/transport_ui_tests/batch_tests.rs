@@ -252,7 +252,7 @@ fn multi_cargo_failure_escape_and_source_scope_changes_cancel_only_unsent_work()
                     first.cities.push(serde_json::from_value(json!({"id":id,"tile_id":"shore","owner_id":"other","name":"Ambiguous foreign target","population":1_u8})).expect("adversarial duplicate city projection"));
                 }
             }
-            9_u8 => first.interface.rules = Some(json!({"content_hash":"changed-rules-pin"})),
+            9_u8 => first.interface.rules = Some(json!({"content_hash":"changed-rules-pin"}).into()),
             _ => {}
         }
         sync::apply(
