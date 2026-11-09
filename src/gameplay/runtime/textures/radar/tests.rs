@@ -6,6 +6,24 @@ use crate::gameplay::{
 };
 use sdl2::pixels::PixelFormatEnum;
 
+/// New typed HUD dependencies cannot turn unchanged frames into full map-color scans.
+#[test]
+fn actual_radar_current_checks_skip_unchanged_owned_cells_after_exact_validation() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let creator=canvas.texture_creator();let mut cache=TerrainCache::default();let mut state=world(true,false);let projection=Projection::new(&state).ok_or("projection")?;
+        cache.prepare(&creator,&state,projection).map_err(|error|error.to_string())?;let _previous=super::color_lookups(true);
+        assert!(cache.current(&state,projection),"actual prepared colors");
+        assert_eq!(super::color_lookups(false),0_usize,"a shared immutable array with the same dimensions/domain proves unchanged colors without a scan");
+        state.tiles[0_usize].river= !state.tiles[0_usize].river;
+        assert!(cache.current(&state,projection),"new nonvisual values still validate actual sampled colors");
+        assert!(super::color_lookups(true)>0_usize,"different actual arrays must not use revision/address guesses");
+        assert!(cache.current(&state,projection),"validated current facts now warm");
+        assert_eq!(super::color_lookups(false),0_usize,"successful exact proof adopts current immutable ownership even when no upload was needed");
+        state.width=state.width.saturating_sub(1_u16);let _current=cache.current(&state,projection);
+        assert!(super::color_lookups(false)>0_usize,"same immutable array alone cannot conceal a changed canonical lookup row stride/bound");Ok(())
+    });assert!(result.is_ok(),"radar exact ownership witness: {result:?}");
+}
+
 #[test]
 fn automatic_renderer_retains_headless_fallback_and_gameplay_targets() {
     let result = with_canvas((32_u32, 32_u32), |existing| {

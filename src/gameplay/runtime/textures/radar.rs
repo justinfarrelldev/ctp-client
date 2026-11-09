@@ -28,10 +28,36 @@ pub(super) struct TerrainCache<'texture> {
     samples: Vec<(MapPoint, Rgb)>,
     /// Opaque exact-size terrain, owned by the same creator as gameplay art.
     texture: Option<Texture<'texture>>,
+    /// Non-owning exact validated model-array witness; never retain hidden tile values.
+    source:Option<Source>,
 }
+/// Same immutable model values/domain/row stride prove the sampled RGB stayed equal.
+struct Source {
+    /// Plain owned `MapTile` values cannot mutate without breaking this weak witness.
+    tiles:crate::gameplay::shared_vec::Stamp<crate::gameplay::model::MapTile>,
+    /// Canonical row stride/bounds affect lookups independently of public radar extents.
+    dimensions:(u16,u16),
+}
+impl Source {
+    /// Record only allocation identity after successful exact pixel validation/publication.
+    fn capture(state:&GameState)->Self {Self {tiles:state.tiles.stamp(),dimensions:(state.width,state.height)}}
+    /// Complete proof needs the same lookup dimensions, not just the same array.
+    fn matches(&self,state:&GameState)->bool {self.tiles.matches(&state.tiles)&&self.dimensions==(state.width,state.height)}
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// Per-test actual cell-color reads, independent of native timing/global state.
+    static COLORS:core::cell::Cell<usize>=const {core::cell::Cell::new(0_usize)};
+}
+/// Returns/resets the current inert test's exact cell-read counter.
+#[cfg(test)]
+fn color_lookups(reset:bool)->usize {COLORS.with(|count|if reset {count.replace(0_usize)}else{count.get()})}
 
 /// Preserve the existing radar's visible/remembered color and hidden/missing black.
 fn color(state: &GameState, point: MapPoint) -> Rgb {
+    #[cfg(test)]
+    COLORS.with(|count|count.set(count.get().saturating_add(1_usize)));
     state
         .tile(point)
         .filter(|tile| tile.fog != FogState::Hidden)
@@ -65,13 +91,7 @@ impl<'texture> TerrainCache<'texture> {
          * A warm frame checks distinct cells only, with no inverse pixel loop,
          * allocation, raster or upload. Hidden terrain changes remain invisible.
          */
-        if self.texture.is_some()
-            && self.projection == Some(projection)
-            && self
-                .samples
-                .iter()
-                .all(|&(point, previous)| color(state, point) == previous)
-        {
+        if self.current(state,projection) {
             return Ok(false);
         }
         let rect = projection.plot();
@@ -124,8 +144,23 @@ impl<'texture> TerrainCache<'texture> {
             },
         )?;
         self.samples = samples.into_iter().collect();
-        self.projection = Some(projection);
+        self.projection = Some(projection);self.source=Some(Source::capture(state));
         Ok(true)
+    }
+
+    /// Compare only the exact already sampled output colors, never unrelated tile facts.
+    pub(super) fn current(&mut self,state:&GameState,projection:Projection)->bool {
+        if self.texture.is_none()||self.projection!=Some(projection) {return false;}
+        /* MapTile has no interior mutable state. SharedVec's private Arc boundary
+         * detaches/dissociates every writable reference, including the weak-only
+         * case. Same validated allocation + exact dimensions/domain is therefore
+         * unchanged actual input, not a revision/hash/raw-address guess. A new
+         * owner still checks every previous sampled color; adopt its weak witness
+         * only after that exact proof, even if no GPU upload was necessary.
+         */
+        if self.source.as_ref().is_some_and(|source|source.matches(state)) {return true;}
+        let current=self.samples.iter().all(|&(point,previous)|color(state,point)==previous);
+        if current {self.source=Some(Source::capture(state));}current
     }
 
     /// A radar-only damage update must follow a real painter with matching chart geometry.

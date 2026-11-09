@@ -62,6 +62,21 @@ fn shared_array_readers_clone_zero_values_and_one_mutable_owner_detaches_once() 
     assert_eq!(copies.load(Ordering::Relaxed),6_usize,"shared consumption clones precisely its remaining payload");
 }
 
+/// A weak witness never retains values or falsely survives weak-only writable access.
+#[test]
+fn shared_array_weak_witness_breaks_before_all_writes_without_retaining_source_values() {
+    let mut only=SharedVec::from(vec![1_u16,2_u16]);let before=only.stamp();
+    assert!(before.matches(&only),"current immutable owner");only[0_usize]=9_u16;
+    assert!(!before.matches(&only),"even one strong owner must dissociate a weak render witness before indexing");
+    let old=only.clone();let shared=old.stamp();for value in &mut only {*value=value.saturating_add(1_u16);}
+    assert!(shared.matches(&old)&&!shared.matches(&only),"shared mutable iteration preserves frozen readers and retires writable proof");
+    assert_eq!(old.as_slice(),[9_u16,2_u16],"actual immutable values remain exact");
+    let element=Arc::new(AtomicUsize::new(0_usize));let rows=SharedVec::from(vec![Arc::clone(&element)]);let stamp=rows.stamp();
+    assert!(stamp.matches(&rows),"live array witnessed");drop(rows);
+    assert_eq!(Arc::strong_count(&element),1_usize,"weak cache witnesses do not keep any tile/observation values alive");
+    let replacement=SharedVec::from(vec![element]);assert!(!stamp.matches(&replacement),"expired allocation cannot ABA-match a new array");
+}
+
 /// Mutation through slices, mutable getters and indexes uses the same boundary as Vec methods.
 #[test]
 fn shared_array_all_mutable_views_preserve_ordered_snapshot_values() {

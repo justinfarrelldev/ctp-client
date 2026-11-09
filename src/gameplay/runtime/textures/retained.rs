@@ -70,12 +70,12 @@ pub(super) struct Layers<'texture> {
     /// Native authored diamond-line pixels, independent of map translation.
     diamonds:core::cell::RefCell<diamonds::Cache<'texture>>,
 }
-/// Conservative exact UI/renderer/font dependencies, including live battle state.
+/// Exact typed ordinary/conservative exceptional UI plus renderer/font dependencies.
 struct UiKey {
-    /// Exact owned received/render state, shared only after full value equality.
-    state:Arc<GameState>,
-    /// All semantic/hover/query/dialog/battle state.
-    ui:crate::gameplay::ui_model::InGameUiModel,
+    /// Proved ordinary draw-only facts, or conservative exact exceptional consumers.
+    content:UiContent,
+    /// Actual chart domain/selected outline; terrain samples live in its separate cache.
+    chart:Option<(crate::gameplay::runtime::radar::Projection,Option<Rect>)>,
     /// Actual source tip/terrain description, not merely a hovered coordinate.
     footer:String,
     /// Actual rectangular radar projection pixels, not raw map translation.
@@ -91,7 +91,51 @@ struct UiKey {
     /// Original final primitive blending, independent of the texture's blend mode.
     blend:BlendMode,
 }
+/// Plain HUD never owns canonical reports/quotes merely to retain its source pixels.
+enum UiContent {
+    /// Exact ordinary source panel/menu decisions, with no model or complete UI snapshot.
+    Plain(alloc::boxed::Box<crate::gameplay::runtime::render::hud_inputs::Plain>),
+    /// Unproved/overlapping/manager consumers remain fully exact, not partially synthesized.
+    Conservative {
+        /// Complete immutable currently permitted display facts.
+        state:Arc<GameState>,
+        /// Full semantic/battle/dialog/query state including exceptional draw dependencies.
+        ui:alloc::boxed::Box<crate::gameplay::ui_model::InGameUiModel>,
+    },
+}
+impl UiContent {
+    /// Only exceptional consumers own canonical state; ordinary keys expose none.
+    #[expect(clippy::pattern_type_mismatch,reason="Borrow the non-Copy frozen state owner without cloning it merely to inspect the enum variant")]
+    const fn conservative_state(&self)->Option<&Arc<GameState>> {
+        match self {Self::Conservative {state,..}=>Some(state),Self::Plain(_)=>None}
+    }
+    /// Compare proved draw inputs or preserve full exceptional draw dependencies.
+    #[expect(clippy::pattern_type_mismatch,reason="Borrow non-Copy typed/boxed UI variants without extra ownership clones or moving canonical values")]
+    fn matches(&mut self,plain:Option<&crate::gameplay::runtime::render::hud_inputs::Plain>,view:&crate::gameplay::ui_model::InGameUiModel,previous_footer:&str,footer:&str,same_state:bool)->bool {
+        match self {
+            Self::Plain(previous)=>plain.is_some_and(|current|previous.as_ref()==current),
+            Self::Conservative {ui:previous,..}=> {
+                if plain.is_some() {return false;}
+                /* Released ui/aui_common/aui_mouse.cpp::SetCursor/civ3.ldl::CivMouse
+                 * retain independent cursor art. render/context.rs alone uses raw
+                 * pointer coordinates in this UI target. InfoBar.cpp::SetTextFromMap
+                 * (INFOBAR_UNEXPLORED), StatusBar.cpp::SetText and controlpanel.ldl::
+                 * ControlPanelWindow.ControlPanel.StatusBar own permission-safe
+                 * footer text. Preserve exact context hover; outside context menus,
+                 * only equal actual tip text can ignore coordinate-only changes.
+                 */
+                if previous.context.is_none()&&view.context.is_none() {
+                    previous.pointer=view.pointer;
+                    if previous_footer==footer {previous.hovered_tile=view.hovered_tile;}
+                }
+                same_state&&previous.as_ref()==view
+            },
+        }
+    }
+}
 /// Reuses existing UI pixels while all actual dependencies remain equal.
+/// `paint` must be the exact panel/menu/modal group in `render::paint_frame`;
+/// additional unrelated overlays need their own audited dependencies, not this key.
 pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,state:&GameState,view:&crate::gameplay::ui_model::InGameUiModel,camera:&Camera,fonts:crate::gameplay::runtime::fonts::RenderFonts<'_, '_, '_>,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
     if textures.creator.is_none() {return crate::gameplay::runtime::ui_layer::draw(canvas,textures,paint);}
     let transform=Transform::capture(canvas)?;let size=crate::gameplay::display::size();
@@ -99,47 +143,40 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
     // Only radar reads camera within this UI painter. Reuse HUD until the exact
     // RadarMap::RenderViewRect-derived rectangles change; units/cursor stay live.
     let viewports=state.filters.radar.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|projection.viewports(camera))).flatten();
-    /* Actual HUD camera/status damage must repaint, but cannot repeatedly
-     * deep-clone the unchanged authoritative rules/tile projection. Retain the
-     * same immutable owned snapshot ONLY after exact full value equality.
-     * New receipts/metadata still capture independent state; no revision,
-     * address, TTL or stale-authorization shortcut. This changes ownership,
-     * not render/LDL geometry, colors, inputs, density or draw order.
+    /* Ordinary source HUD helpers record exactly its drawable labels/art/
+     * health/enabled/palette/cargo/style facts (see render/hud_inputs.rs's
+     * released callback/LDL chain), not unrelated terrain/quotes/closed managers.
+     * Chart colors/marker/domain/outline remain independent exact damage below.
+     * Exceptional/overlapping consumers preserve the original full model/UI
+     * snapshot ONLY after actual value equality. No canonical DTO is stripped,
+     * no revision/address/TTL authorization shortcut, and current inputs still
+     * read full current facts. Source geometry/density/order stay unchanged.
      */
-    let snapshot=textures.retained.ui.as_ref().filter(|key|key.state.as_ref()==state).map(|key|Arc::clone(&key.state));
-    let footer=view.footer_status(state).into_owned();let mut camera_changed=false;
+    let plain=crate::gameplay::runtime::render::hud_inputs::Plain::capture(textures,state,view)?;
+    let snapshot=plain.is_none().then(||textures.retained.ui.as_ref().and_then(|key|key.content.conservative_state()).filter(|previous|previous.as_ref()==state).map(Arc::clone)).flatten();
+    let chart=state.filters.radar.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|(projection,crate::gameplay::runtime::render::radar::marker(state,projection)))).flatten();
+    let chart_stale=plain.is_some()&&state.filters.radar&&chart.is_some_and(|(projection,_)|!textures.radar.current(state,projection));
+    let footer=view.footer_status(state).into_owned();let mut camera_changed=false;let mut chart_changed=false;
     let mut warm=textures.ui_layer.is_some() && textures.retained.ui.as_mut().is_some_and(|key| {
-        /* render.rs::draw_cursor paints the native pointer AFTER this target;
-         * render/context.rs::draw_context is the only UI painter reading raw
-         * pointer coordinates. AUI ui/aui_common/aui_mouse.cpp::SetCursor and
-         * civ3.ldl::CivMouse retain that separate cursor/hotspot behavior.
-         * Outside context menus, preserve exact hover/status/focus/query state
-         * but do not rebuild the HUD just because the native cursor moved1px.
-         */
-        if key.ui.context.is_none() && view.context.is_none() {
-            key.ui.pointer=view.pointer;
-            /* Released ctp2_source/ctp2_code/ui/aui_ctp2/InfoBar.cpp::InfoBar::
-             * SetTextFromMap (INFOBAR_UNEXPLORED) and ui/interface/StatusBar.cpp::
-             * StatusBar::SetText; english/uidata/layouts/controlpanel.ldl::
-             * ControlPanelWindow.ControlPanel.StatusBar. Exact text, not hovered
-             * coordinate, invalidates this cache. Map highlighting stays LIVE outside
-             * this HUD. Ignore coordinate-only changes ONLY when the actual
-             * permission-safe footer string is identical. Explicit tip changes
-             * still repaint, including raw pointer moves between source controls.
-             */
-            if key.footer==footer {key.ui.hovered_tile=view.hovered_tile;}
-        }
-        camera_changed=key.viewports!=viewports;
-        snapshot.is_some() && &key.ui==view && key.footer==footer && key.transform==transform && key.extent==extent && key.fonts==font_key
+        let content_matches=key.content.matches(plain.as_ref(),view,&key.footer,&footer,snapshot.is_some());
+        camera_changed=key.viewports!=viewports;chart_changed=key.chart!=chart||chart_stale;
+        content_matches && key.footer==footer && key.transform==transform && key.extent==extent && key.fonts==font_key
     });
-    if warm&&camera_changed {let previous=textures.retained.ui.as_ref().and_then(|key|key.viewports.clone()).unwrap_or_default();warm=match radar_patch::apply(canvas,textures,state,view,camera,&previous) {Ok(applied)=>applied,Err(error)=>{textures.retained.ui=None;return Err(error);}};if warm {if let Some(key)=textures.retained.ui.as_mut() {key.viewports.clone_from(&viewports);}}}
+    if warm&&(camera_changed||chart_changed) {
+        let repaired=if chart_changed {radar_patch::chart(canvas,textures,state,view,camera)}else {
+            let previous=textures.retained.ui.as_ref().and_then(|key|key.viewports.clone()).unwrap_or_default();radar_patch::apply(canvas,textures,state,view,camera,&previous)
+        };
+        warm=match repaired {Ok(applied)=>applied,Err(error)=>{textures.retained.ui=None;return Err(error);}};
+        if warm {if let Some(key)=textures.retained.ui.as_mut() {key.viewports.clone_from(&viewports);key.chart=chart;}}
+    }
     let sparse=radar_patch::unobscured(state,view)&&state.network==crate::gameplay::model::NetworkStatus::Ready&&!view.stack_expanded&&view.active_tab==crate::gameplay::ui_model::ControlPanelTab::Unit&&view.management.panel.name=="ControlPanelWindow";
     let result=crate::gameplay::runtime::ui_layer::draw_cached(canvas,textures,warm,sparse,paint);
     if result.is_err() {textures.retained.ui=None;}
     else if warm {
         if let Some(key)=textures.retained.ui.as_ref() {canvas.set_draw_color(key.color);canvas.set_blend_mode(key.blend);}
     } else {
-        textures.retained.ui=Some(UiKey {state:snapshot.unwrap_or_else(||Arc::new(state.clone())),ui:view.clone(),footer,viewports,transform,extent,fonts:font_key,color:canvas.draw_color(),blend:canvas.blend_mode()});
+        let content=plain.map_or_else(||UiContent::Conservative {state:snapshot.unwrap_or_else(||Arc::new(state.clone())),ui:alloc::boxed::Box::new(view.clone())},|plain|UiContent::Plain(alloc::boxed::Box::new(plain)));
+        textures.retained.ui=Some(UiKey {content,chart,footer,viewports,transform,extent,fonts:font_key,color:canvas.draw_color(),blend:canvas.blend_mode()});
     }
     result
 }
@@ -205,3 +242,6 @@ mod tests;
 /// Complete-frame cached/cold comparisons with moving native cursor and data changes.
 #[cfg(test)]
 mod pixel_tests;
+/// Exact plain-HUD versus independent chart invalidation/work/pixel proofs.
+#[cfg(test)]
+mod hud_tests;

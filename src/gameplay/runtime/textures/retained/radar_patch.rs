@@ -9,18 +9,32 @@ pub(super) fn unobscured(state:&GameState,view:&InGameUiModel)->bool {
 }
 /// Restores old/new outline damage from retained GPU terrain, then original live markers.
 pub(super) fn apply(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&InGameUiModel,camera:&Camera,previous:&[ViewRect])->Result<bool,GameplayError> {
+    repair(canvas,textures,state,view,camera,Some(previous))
+}
+/// Changed exact chart colors/domain/marker repair only the original174x174 interior.
+pub(super) fn chart(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&InGameUiModel,camera:&Camera)->Result<bool,GameplayError> {
+    repair(canvas,textures,state,view,camera,None)
+}
+/// None requests complete chart damage; otherwise repair the exact old/new outline union.
+fn repair(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&InGameUiModel,camera:&Camera,previous:Option<&[ViewRect]>)->Result<bool,GameplayError> {
     if !unobscured(state,view)||!matches!(canvas.blend_mode(),BlendMode::None|BlendMode::Blend) {return Ok(false);}
-    let Some(projection)=Projection::new(state) else{return Ok(false);};if !textures.radar.is_prepared(projection) {return Ok(false);}let plot=projection.plot();let current=outline::runs(&projection.viewports(camera),plot);let old=outline::runs(previous,plot);
-    if current==old {return Ok(true);}
-    let Some(damage)=current.iter().chain(&old).copied().reduce(|bounds,rect|bounds.union(rect)).and_then(|bounds|bounds.intersection(plot)) else{return Ok(true);};
+    let plot=crate::gameplay::runtime::layout::radar_map_rect();
+    let damage=if let Some(previous)=previous {
+        let Some(projection)=Projection::new(state) else{return Ok(false);};if !textures.radar.is_prepared(projection) {return Ok(false);}
+        let current=outline::runs(&projection.viewports(camera),plot);let old=outline::runs(previous,plot);
+        if current==old {return Ok(true);}
+        let Some(damage)=current.iter().chain(&old).copied().reduce(|bounds,rect|bounds.union(rect)).and_then(|bounds|bounds.intersection(plot)) else{return Ok(true);};damage
+    }else {plot};
     let (_,density)=crate::gameplay::runtime::ui_layer::raster_extent(crate::gameplay::display::size(),canvas.scale(),crate::gameplay::display::scale().percent())?;
     let before=Transform::capture(canvas)?;let color=canvas.draw_color();let Some(mut layer)=textures.ui_layer.take() else{return Ok(false);};let mut painted=Ok(());
     /* ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::RadarMap::DrawThis ->
      * UpdateMap copies retained terrain then RenderViewRect; installed
      * ctp2/ctp2_data/english/uidata/layouts/controlpanel.ldl::RadarWindow.RadarMap
-     * establishes the SAME opaque174x174 chart. Restore only the bounded union
-     * of old/new white pixels IN the existing same-density HUD target, then run
-     * the unchanged terrain/marker painter clipped to that damage. This keeps
+     * establishes the SAME opaque174x174 chart. Restore the bounded union of
+     * old/new white pixels, or the full chart interior after actual sampled
+     * terrain/domain/selected-marker changes, IN the existing same-density HUD
+     * target. Then run the unchanged terrain/marker painter clipped to that
+     * damage, not unrelated panel/menu/stat controls. This keeps
      * final fractional filtering, selected marker, alpha and overlay order exact.
      * Source HUD controls/fonts do not repaint, no CPU readback/upload stalls,
      * separate alpha-outline approximation, deferred camera step or new scaling.

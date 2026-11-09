@@ -44,6 +44,8 @@ mod observations;
 mod operations;
 /// Complete lower-right control panel.
 mod panel;
+/// Exact typed ordinary-HUD dependencies shared by invalidation consumers.
+pub(super) mod hud_inputs;
 /// Lower-left radar and filter toolbar.
 pub(super) mod radar;
 /// Expanded unit/army portrait grid.

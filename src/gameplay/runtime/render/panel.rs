@@ -65,10 +65,7 @@ pub(super) fn draw_panel<'draw, 'ttf: 'draw, 'rwops: 'draw>(
      * integration difference, NOT a claim of original partial-width progress.
      * No scaling changes; unavailable/nonsequential actors remain black.
      */
-    if state.viewer.as_ref().is_some_and(|viewer|viewer.interface.supports("turn_context")) {
-        let actor = crate::gameplay::ui_model::status::turn_actor(state)
-            .filter(|actor| state.roster.viewer() != Some(*actor));
-        let color = actor.map_or(Color::RGB(0, 0, 0), |actor| textures.observed_owner_color(state, actor));
+    if let Some(color)=progress_color(textures,state) {
         canvas.set_draw_color(color);
         canvas.fill_rect(panel_rect(61,106,66,5)).map_err(runtime_error)?;
     }
@@ -238,20 +235,7 @@ fn draw_unit_panel(
          * Preserve current geometry/font/selection and original localization
          * even when art is absent; unknown IDs retain the explicit old fallback.
          */
-        let title = art.map_or_else(
-            || {
-                source.map_or_else(
-                    || unit.kind.label().to_owned(),
-                    |source| {
-                        let localized = ui.management.book.label(&source.type_id);
-                        if localized == source.type_id {
-                            source.type_id.trim_start_matches("UNIT_").replace('_', " ")
-                        } else { localized.to_owned() }
-                    },
-                )
-            },
-            |art| art.label,
-        );
+        let title=unit_title(art,source,unit.kind,ui);
         draw_centered_text(
             canvas,
             font,
@@ -297,6 +281,24 @@ fn draw_unit_panel(
     if !cargo_view {draw_transport(canvas,textures,state,ui,fonts)?;}
     draw_orders(canvas, textures, state)
 }
+/// Exact current public turn-actor fill (None means the original optional bar is absent).
+pub(super) fn progress_color(textures:&GameplayTextures<'_>,state:&GameState)->Option<Color> {
+    state.viewer.as_ref().filter(|viewer|viewer.interface.supports("turn_context")).map(|_viewer| {
+        let actor=crate::gameplay::ui_model::status::turn_actor(state).filter(|actor|state.roster.viewer()!=Some(*actor));
+        actor.map_or(Color::RGB(0_u8,0_u8,0_u8),|actor|textures.observed_owner_color(state,actor))
+    })
+}
+/// Same localized/fallback title for actual painting and exact HUD dependencies.
+pub(super) fn unit_title(art:Option<crate::gameplay::assets::unit_catalog::UnitArt>,source:Option<&crate::gameplay::server::ServerUnitProjection>,kind:UnitKind,ui:&InGameUiModel)->String {
+    art.map_or_else(||source.map_or_else(||kind.label().to_owned(),|source| {
+        let localized=ui.management.book.label(&source.type_id);
+        if localized==source.type_id {source.type_id.trim_start_matches("UNIT_").replace('_'," ")}else{localized.to_owned()}
+    }),|art|art.label)
+}
+/// Exact received numeric labels; source style/positions remain in the original painter.
+pub(super) fn unit_values(source:Option<&crate::gameplay::server::ServerUnitProjection>,movement_points:i16)->[String;6_usize] {
+    [unit_stat(source,"attack"),unit_stat(source,"defense"),unit_stat(source,"ranged"),unit_stat(source,"firepower"),movement_points.max(0_i16).saturating_add(99_i16).div_euclid(100_i16).to_string(),unit_stat(source,"armor")]
+}
 /// Source transport descriptors paint the same controls used for accessible input.
 fn draw_transport(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,fonts:crate::gameplay::runtime::fonts::RenderFonts<'_, '_, '_>)->Result<(),GameplayError> {
     for widget in crate::gameplay::ui_model::transport::widgets(state,ui) {
@@ -327,14 +329,7 @@ fn draw_unit_values(
         .and_then(|tab| tab.child("TabPanel"))
         .and_then(|panel| panel.child("UnitSelectionDisplay"))
         .and_then(|display| display.child("SingleSelect"));
-    for (name, value, x, y) in [
-        ("Attack", unit_stat(source, "attack"), 306_i32, 78_i32),
-        ("Defend", unit_stat(source, "defense"), 325, 78),
-        ("Range", unit_stat(source, "ranged"), 306, 100),
-        ("Firepower", unit_stat(source, "firepower"), 325, 100),
-        ("Move", movement_points.max(0_i16).saturating_add(99_i16).div_euclid(100_i16).to_string(), 306, 122),
-        ("Armor", unit_stat(source, "armor"), 325, 122),
-    ] {
+    for ((name,x,y),value) in [("Attack",306_i32,78_i32),("Defend",325,78),("Range",306,100),("Firepower",325,100),("Move",306,122),("Armor",325,122)].into_iter().zip(unit_values(source,movement_points)) {
         let value_font = stat_styles.and_then(|styles| styles.child(name))
             .and_then(|stat| stat.child("Value"))
             .map_or(fonts.body, |node| fonts.control(node));
@@ -375,6 +370,17 @@ fn unit_stat(
     )
 }
 
+/// Same twelve source art/enabled decisions for paint and exact dependency inspection.
+pub(super) fn order_icons(state:&GameState)->Vec<(Option<&'static str>,bool)> {
+    let selected=state.selected_unit();let settler=selected.is_some_and(|unit|unit.kind==UnitKind::Settler);
+    let controls=crate::gameplay::runtime::controls::panel_controls(state,ControlPanelTab::Unit);
+    (0_i32..12_i32).map(|index| {
+        let rect=order_rect(index);let enabled=controls.iter().find(|control|control.rect==rect).is_some_and(|control|control.enabled);
+        let icon=if selected.is_none() {None}else{match index {0=>Some("upsi26.rim"),3=>Some("upsi29.rim"),4|8 if settler=>Some("upsi04.rim"),1 if !settler=>Some("upsi27.rim"),2 if !settler=>Some("upsi28.rim"),9=>Some("upsi02.rim"),11=>Some("upsi30.rim"),_=>None}};
+        (icon,icon.is_some()&&enabled)
+    }).collect()
+}
+
 /// Exact 4×3 grid and original command icons; blank slots stay disabled gray.
 fn draw_orders(
     canvas: &mut Canvas<Window>,
@@ -383,27 +389,9 @@ fn draw_orders(
 ) -> Result<(), GameplayError> {
     let selected = state.selected_unit();
     let settler = selected.is_some_and(|unit| unit.kind == UnitKind::Settler);
-    let controls = crate::gameplay::runtime::controls::panel_controls(state, ControlPanelTab::Unit);
-    for index in 0_i32..12_i32 {
-        let rect = order_rect(index);
-        let enabled = controls
-            .iter()
-            .find(|control| control.rect == rect)
-            .is_some_and(|control| control.enabled);
-        let icon = if selected.is_none() {
-            None
-        } else {
-            match index {
-                0 => Some("upsi26.rim"),
-                3 => Some("upsi29.rim"),
-                4 | 8 if settler => Some("upsi04.rim"),
-                1 if !settler => Some("upsi27.rim"),
-                2 if !settler => Some("upsi28.rim"),
-                9 => Some("upsi02.rim"),
-                11 => Some("upsi30.rim"),
-                _ => None,
-            }
-        };
+    for (offset,(icon,enabled)) in order_icons(state).into_iter().enumerate() {
+        let index=i32::try_from(offset).map_or(0_i32,|value|value);
+        let rect=order_rect(index);
         draw_art_rect(
             canvas,
             textures,

@@ -1,5 +1,5 @@
 //! Immutable shared array ownership with explicit value-preserving copy-on-write.
-use alloc::{sync::Arc,vec::Vec};
+use alloc::{sync::{Arc,Weak},vec::Vec};
 use core::{fmt,ops::{Deref,DerefMut}};
 use serde::{Deserialize,Deserializer,Serialize,Serializer};
 
@@ -19,6 +19,24 @@ pub struct SharedVec<T> {
     /// Private strong ownership; no mutable Arc or weak alias escapes this API.
     #[expect(clippy::rc_buffer,reason="Copy-on-write preserves the full Vec mutation/capacity API; Arc slices cannot expose push/retain")]
     values:Arc<Vec<T>>,
+}
+/// Non-owning non-ABA witness of one immutable array allocation, not its contents.
+/// A writable Arc boundary dissociates weak aliases even with only one strong owner.
+pub struct Stamp<T> {
+    /// Weak identity cannot keep tile/observation values alive or expose writable data.
+    values:Weak<Vec<T>>,
+}
+impl<T> Stamp<T> {
+    /// Whether the current immutable array is the witnessed exact allocation.
+    /// Only plain owned element values can treat this as a proof of unchanged values;
+    /// it cannot freeze a T exposing its own interior mutation.
+    #[must_use]
+    pub fn matches(&self,current:&SharedVec<T>)->bool {Weak::ptr_eq(&self.values,&Arc::downgrade(&current.values))}
+}
+impl<T> SharedVec<T> {
+    /// Observe immutable ownership without retaining any of the source values.
+    #[must_use]
+    pub fn stamp(&self)->Stamp<T> {Stamp {values:Arc::downgrade(&self.values)}}
 }
 impl<T> Clone for SharedVec<T> {
     fn clone(&self)->Self {Self {values:Arc::clone(&self.values)}}

@@ -287,6 +287,20 @@ fn draw_viewports(
     Ok(())
 }
 
+/* Released ui/aui_ctp2/radarmap.cpp::DrawThis -> UpdateMap -> RenderViewRect
+ * retains terrain and the white viewport within controlpanel.ldl::RadarWindow.
+ * RadarMap. This client's existing yellow5x5 selected-unit marker is an explicit
+ * integration addition, not claimed retail content. Share its SAME known-cell
+ * gate/projection/2px offsets with damage inspection; no art/layout/scaling or
+ * input/authority changes, and never infer a hidden cell from selection alone.
+ */
+/// Exact existing selected marker geometry/knowledge, shared with damage inspection.
+pub(in crate::gameplay::runtime) fn marker(state:&GameState,projection:Projection)->Option<Rect> {
+    state.selected_unit().filter(|unit|state.tile(unit.position).is_some_and(|tile|tile.fog!=FogState::Hidden)).map(|unit| {
+        let (x,y)=projection.pixel(unit.position);Rect::new(x.saturating_sub(2_i32),y.saturating_sub(2_i32),5_u32,5_u32)
+    })
+}
+
 /// Actual viewport and known selected position, clipped to the radar interior.
 fn draw_markers(
     canvas: &mut Canvas<Window>,
@@ -297,20 +311,10 @@ fn draw_markers(
 ) -> Result<(), GameplayError> {
     let retained=if let Some(textures)=textures {crate::gameplay::runtime::textures::retained::outline::draw(canvas,textures,crate::gameplay::runtime::layout::radar_map_rect(),projection.viewports(camera))?}else{false};
     if !retained {draw_viewports(canvas, camera, projection)?;}
-    if let Some(unit) = state.selected_unit().filter(|unit| {
-        state
-            .tile(unit.position)
-            .is_some_and(|tile| tile.fog != FogState::Hidden)
-    }) {
-        let (x, y) = projection.pixel(unit.position);
+    if let Some(bounds)=marker(state,projection) {
         canvas.set_draw_color(Color::RGB(248, 220, 80));
         canvas
-            .draw_rect(Rect::new(
-                x.saturating_sub(2_i32),
-                y.saturating_sub(2_i32),
-                5,
-                5,
-            ))
+            .draw_rect(bounds)
             .map_err(runtime_error)?;
     }
     Ok(())

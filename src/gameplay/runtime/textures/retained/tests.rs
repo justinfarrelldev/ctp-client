@@ -3,6 +3,11 @@ use super::{ground,ui};
 use crate::gameplay::{model::{GameState,TerrainKind},runtime::{Camera,test_support::with_canvas,textures::GameplayTextures}};
 use sdl2::{pixels::Color,rect::Rect};
 
+/// Exceptional consumers retain their exact complete immutable model owner.
+fn conservative(key:&super::UiKey)->Result<&alloc::sync::Arc<GameState>,String> {
+    key.content.conservative_state().ok_or_else(||"expected conservative popup-rich test consumer".to_owned())
+}
+
 #[test]
 #[expect(clippy::redundant_clone,reason="Clone is the operation under test: verify two owned UI snapshots share immutable resources, not two borrowed references")]
 fn cloned_ui_shares_immutable_layout_resources_instead_of_rescanning_copied_trees() {
@@ -103,12 +108,12 @@ fn changed_ui_reuses_owned_authoritative_state_snapshot_until_actual_state_chang
     let result=with_canvas((800_u32,600_u32),|canvas| {
         let _screen=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);let mut state=GameState::new(64_u16,48_u16,1_u8,42_u64);let camera=Camera::centered_on_selected(&state);let mut view=crate::gameplay::ui_model::InGameUiModel::default();let mut paints=0_u32;
         ui(canvas,&mut textures,&state,&view,&camera,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
-        let first=textures.retained.ui.as_ref().ok_or("first UI key")?.state.tiles.as_ptr();view.status_text="changed displayed status".to_owned();let mut moved=camera;moved.pan_pixels(30_i32,10_i32);
+        let first=conservative(textures.retained.ui.as_ref().ok_or("first UI key")?)?.tiles.as_ptr();view.status_text="changed displayed status".to_owned();let mut moved=camera;moved.pan_pixels(30_i32,10_i32);
         ui(canvas,&mut textures,&state,&view,&moved,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
-        assert_eq!(paints,2_u32,"UI/camera really repaint, not frozen to avoid deep copies");assert!(core::ptr::eq(first,textures.retained.ui.as_ref().ok_or("changed UI key")?.state.tiles.as_ptr()),"unchanged owned authoritative snapshot must not deep clone on HUD-only damage");
-        let captured=alloc::sync::Arc::clone(&textures.retained.ui.as_ref().ok_or("captured old key")?.state);let old_gold=captured.gold;state.gold=state.gold.saturating_add(1_i32);
+        assert_eq!(paints,2_u32,"UI/camera really repaint, not frozen to avoid deep copies");assert!(core::ptr::eq(first,conservative(textures.retained.ui.as_ref().ok_or("changed UI key")?)?.tiles.as_ptr()),"unchanged owned authoritative snapshot must not deep clone on HUD-only damage");
+        let captured=alloc::sync::Arc::clone(conservative(textures.retained.ui.as_ref().ok_or("captured old key")?)?);let old_gold=captured.gold;state.gold=state.gold.saturating_add(1_i32);
         ui(canvas,&mut textures,&state,&view,&moved,None.into(),|_,_|{paints=paints.saturating_add(1_u32);Ok(())}).map_err(|error|error.to_string())?;
-        assert_eq!(captured.gold,old_gold,"new receipt cannot mutate previously owned snapshot");assert_eq!(textures.retained.ui.as_ref().ok_or("new receipt key")?.state.gold,state.gold,"actual metadata invalidation captures new state");Ok(())
+        assert_eq!(captured.gold,old_gold,"new receipt cannot mutate previously owned snapshot");assert_eq!(conservative(textures.retained.ui.as_ref().ok_or("new receipt key")?)?.gold,state.gold,"actual metadata invalidation captures new state");Ok(())
     });assert!(result.is_ok(),"live authoritative snapshot reuse: {result:?}");
 }
 

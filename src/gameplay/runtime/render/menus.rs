@@ -118,6 +118,12 @@ enum Readout {
     UnavailableMeter,
 }
 
+/// Exact drawable balances shared by painting and scoped HUD invalidation.
+pub(super) fn balances(state:&GameState)->(Option<i32>,Option<i32>) {
+    let known=!state.authoritative||state.viewer.as_ref().is_some_and(|viewer|viewer.diplomacy.is_some());
+    (known.then_some(state.public_works),known.then_some(state.gold))
+}
+
 /// Mirrors `ctp2_MenuBar::AddChild`: counters and icons fill from the right.
 fn draw_resources(
     canvas: &mut Canvas<Window>,
@@ -126,12 +132,12 @@ fn draw_resources(
     font: Option<&Font<'_, '_>>,
 ) -> Result<(), GameplayError> {
     let mut right = display::signed().0;
-    let balances_known=!state.authoritative||state.viewer.as_ref().is_some_and(|viewer|viewer.diplomacy.is_some());
+    let (public_works,gold)=balances(state);
     for (icon, width, readout) in [
         ("upic36.rim", 36_u32, Readout::UnavailableMeter),
         ("upic35.rim", 36_u32, Readout::Meter(Color::RGB(255, 255, 0))),
-        ("upic33.rim", 82_u32, Readout::Balance(balances_known.then_some(state.public_works))),
-        ("upic34.rim", 82_u32, Readout::Balance(balances_known.then_some(state.gold))),
+        ("upic33.rim", 82_u32, Readout::Balance(public_works)),
+        ("upic34.rim", 82_u32, Readout::Balance(gold)),
     ] {
         right = right.saturating_sub(i32::try_from(width).map_or(0_i32, |v| v));
         tiled_ui(canvas,textures,"uptb02.rim",Rect::new(right,0_i32,width,24_u32))?;
