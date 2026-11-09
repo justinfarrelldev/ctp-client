@@ -31,6 +31,8 @@ mod layers;
 mod text_field;
 /// Patternless original cargo switches bevel their composed source surface.
 mod source_switch;
+/// Bounded loading-time preparation for receipt-opened Build source art.
+pub(super) mod prewarm;
 /// Source hypertext pane clipping at native and dense output (memory-only).
 #[cfg(test)]
 mod word_clip_tests;

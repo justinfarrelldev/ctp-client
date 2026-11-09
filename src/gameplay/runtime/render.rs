@@ -74,6 +74,10 @@ const DROPDOWN_ENABLED_TEXT_COLOR: Color = Color::RGB(50, 50, 50);
 /// Disabled dropdown row text over original pale chrome.
 const DROPDOWN_DISABLED_TEXT_COLOR: Color = Color::RGB(126, 118, 108);
 
+/// Prepare bounded static source art before interactive gameplay, without
+/// painting controls, creating a city, or changing authoritative UI state.
+pub(super) fn prepare_initial_ui_art(textures:&mut GameplayTextures<'_>,ui:&crate::gameplay::ui_model::management::ManagementUi,flags:u32){management::prewarm::prepare(textures,ui,flags);}
+
 /// Renders one frame without presenting, allowing lossless framebuffer capture.
 pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     canvas: &mut Canvas<Window>,

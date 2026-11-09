@@ -23,7 +23,7 @@ use super::management_input::editor_input::{NativeClipboard, flush_clipboard};
 use super::textures::GameplayTextures;
 use super::{
     Camera, FRAME_DELAY, MovementInputState,
-    configure_gameplay_canvas, frame, handle_event, load_gameplay_font, snapshot,
+    configure_gameplay_canvas, frame, handle_event, load_gameplay_font, render, snapshot,
 };
 use crate::gameplay::model::GameState;
 use crate::gameplay::server::ServerClient;
@@ -266,6 +266,7 @@ pub(super) fn run_sdl_game_on_canvas(
     let mut ui = interface(config, Some(&font), audio.as_deref())?;
     let management_fonts = load_management_fonts(Some(ttf_context), &mut ui)?;
     let fonts=RenderFonts {body:Some(&font),management:management_fonts.as_ref()};
+    render::prepare_initial_ui_art(&mut textures,&ui.management,canvas.info().flags);
     let mut movement = configured_movement(config);
     let mut camera = Camera::centered_on_selected(&state);
     let cursor_guard = SoftwareCursorGuard::new()?;

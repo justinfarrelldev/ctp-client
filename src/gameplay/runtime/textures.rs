@@ -46,6 +46,8 @@ mod units;
 mod terrain;
 /// Optional fixed native terrain slots with renderer-scoped fallback.
 mod terrain_pool;
+/// Bounded startup-only preparation of explicit source UI art.
+mod prewarm;
 /// Shared exact uploads for unit/city/resource SPR frames and original UI images.
 mod upload;
 use upload::{texture_from_frame,texture_from_pixels,texture_from_rgba};
@@ -528,19 +530,8 @@ impl<'texture> GameplayTextures<'texture> {
         &mut self,
         name: &str,
     ) -> Result<Option<&Texture<'texture>>, GameplayError> {
-        let Some(creator) = self.creator else {
-            return Ok(None);
-        };
-        if !self.dynamic_ui.contains_key(name) {
-            let image = match self.pictures.load(name) {
-                Ok(image) => image,
-                Err(error) if self.strict => return Err(error),
-                Err(_) => return Ok(None),
-            };
-            retained::patterns::note(self,retained::patterns::Source::Dynamic(name),&image);
-            let texture = texture_from_rgba(creator, &image)?;
-            self.dynamic_ui.insert(name.to_owned(), texture);
-        }
+        if self.creator.is_none(){return Ok(None);}
+        self.load_dynamic_ui_bounded(name,usize::MAX)?;
         Ok(self.dynamic_ui.get(name))
     }
 
