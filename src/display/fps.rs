@@ -37,23 +37,47 @@ struct Meter {
     start:Option<Duration>,
     /// Completed intervals since that presentation, not a target/render-loop count.
     frames:u32,
+    /// Last actual scene presentation, not an idle-caption repaint.
+    last:Option<Duration>,
+    /// One idle caption can be painted without keeping the renderer awake forever.
+    idle:bool,
     /// Cached label; startup/reenable/reset never fabricates a numerical FPS.
     label:String,
 }
 impl Default for Meter {
-    fn default()->Self {Self {enabled:false,start:None,frames:0_u32,label:"FPS: --".to_owned()}}
+    fn default()->Self {Self {enabled:false,start:None,frames:0_u32,last:None,idle:false,label:"FPS: --".to_owned()}}
 }
 impl Meter {
     /// Clears elapsed history without changing the user's selection.
-    fn reset(&mut self) {self.start=None;self.frames=0_u32;"FPS: --".clone_into(&mut self.label);}
+    fn reset(&mut self) {self.start=None;self.frames=0_u32;self.last=None;self.idle=false;"FPS: --".clone_into(&mut self.label);}
     /// Resets on either toggle edge, avoiding disabled/loading/handoff-time dilution.
     fn enable(&mut self,value:bool) {if self.enabled!=value {self.enabled=value;self.reset();}}
+    /* User-requested on-demand diagnostic policy, not a released-game control:
+     * graphicsscreen.cpp::checkPress/graphics.ldl::GRAPHICS_CHECKBOX still own
+     * the toggle. Repaint ONCE as FPS: IDLE after a quiet sample window, then
+     * stop waking for this badge. Do not report the badge's own repaint rate as
+     * game FPS or keep stale active FPS indefinitely; next real activity starts
+     * fresh completed-presentation intervals. Geometry/art/scale stay unchanged.
+     */
+    /// Remaining one-shot idle deadline; disabled/already-idle badges have none.
+    fn idle_delay(&self,now:Duration)->Option<Duration> {
+        if !self.enabled||self.idle {return None;}
+        self.last.map(|last|SAMPLE_WINDOW.saturating_sub(now.saturating_sub(last)))
+    }
+    /// Transition to a one-shot truthful idle caption without counting a frame.
+    fn idle_at(&mut self,now:Duration)->bool {
+        if !self.idle_delay(now).is_some_and(|remaining|remaining.is_zero()) {return false;}
+        self.idle=true;self.start=None;self.frames=0_u32;"FPS: IDLE".clone_into(&mut self.label);true
+    }
+    /// Actual scene activity, unlike an idle-caption repaint, resumes measurement.
+    fn resume(&mut self) {if self.idle {self.reset();}}
     /// Samples AFTER native presentation, so drawing, blocking present and pacing count.
     #[expect(clippy::float_arithmetic,reason="Measured FPS divides completed intervals by elapsed wall-clock seconds")]
     fn presented(&mut self,now:Duration) {
         if !self.enabled {return;}
+        self.resume();self.last=Some(now);
         let Some(start)=self.start else {self.start=Some(now);return;};
-        let Some(elapsed)=now.checked_sub(start) else {self.reset();self.start=Some(now);return;};
+        let Some(elapsed)=now.checked_sub(start) else {self.reset();self.start=Some(now);self.last=Some(now);return;};
         self.frames=self.frames.saturating_add(1_u32);
         if elapsed>=SAMPLE_WINDOW {
             let fps=f64::from(self.frames)/elapsed.as_secs_f64();
@@ -81,7 +105,13 @@ impl Overlay {
     /// Starts a fresh interval on return from another blocking native session.
     pub fn reset(&mut self) {self.meter.reset();}
     /// Counts a frame only after SDL actually submitted its presentation.
-    pub fn presented(&mut self) {if self.meter.enabled {self.meter.presented(self.origin.elapsed());}}
+    pub fn presented(&mut self) {if self.meter.enabled&&!self.meter.idle {self.meter.presented(self.origin.elapsed());}}
+    /// Independent service may request one idle-caption paint, never a frame loop.
+    pub fn service_idle(&mut self)->bool {self.meter.idle_at(self.origin.elapsed())}
+    /// Earliest remaining diagnostic wake, independent of game animation clocks.
+    pub fn idle_delay(&self)->Option<Duration> {self.meter.idle_delay(self.origin.elapsed())}
+    /// Resume before a real scene draw so it does not display the old idle caption.
+    pub fn resume(&mut self) {self.meter.resume();}
     /// Draws last window's measured FPS at the actual upper-right drawable corner.
     pub fn draw(&mut self,canvas:&mut Canvas<Window>,enabled:bool)->Result<(),String> {
         self.meter.enable(enabled);
@@ -123,6 +153,10 @@ const fn glyph(character:char)->[u8;7] {
         'F'=>[31_u8,16_u8,16_u8,30_u8,16_u8,16_u8,16_u8],
         'P'=>[30_u8,17_u8,17_u8,30_u8,16_u8,16_u8,16_u8],
         'S'=>[15_u8,16_u8,16_u8,14_u8,1_u8,1_u8,30_u8],
+        'I'=>[14_u8,4_u8,4_u8,4_u8,4_u8,4_u8,14_u8],
+        'D'=>[30_u8,17_u8,17_u8,17_u8,17_u8,17_u8,30_u8],
+        'L'=>[16_u8,16_u8,16_u8,16_u8,16_u8,16_u8,31_u8],
+        'E'=>[31_u8,16_u8,16_u8,30_u8,16_u8,16_u8,31_u8],
         '0'=>[14_u8,17_u8,19_u8,21_u8,25_u8,17_u8,14_u8],
         '1'=>[4_u8,12_u8,4_u8,4_u8,4_u8,4_u8,14_u8],
         '2'=>[14_u8,17_u8,1_u8,2_u8,4_u8,8_u8,31_u8],

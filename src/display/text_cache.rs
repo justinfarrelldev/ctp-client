@@ -14,6 +14,8 @@ const BYTE_LIMIT:usize=16_usize*1024_usize*1024_usize;
 thread_local! {
     /// One current renderer session on this thread, never a cross-thread GL cache.
     static CACHE:RefCell<Option<Cache>>=const {RefCell::new(None)};
+    /// SDL reset generation crosses same-window menu/game resource ownership.
+    static RESET:Cell<u64>=const {Cell::new(0_u64)};
 }
 
 /// Surface metadata affecting `SDL_CreateTextureFromSurface`, including alpha/color key.
@@ -207,6 +209,22 @@ pub fn copy(canvas:&mut Canvas<Window>,surface:&SurfaceRef,destination:Rect,line
     };
     texture.copy(canvas,destination,linear)
 }
+
+/// Discards native resources after SDL target/device reset, preserving live scopes.
+///
+/// # Errors
+/// Returns an error if reset is attempted reentrantly during a cache borrow.
+pub fn invalidate()->Result<(),String> {
+    RESET.with(|reset|reset.set(reset.get().saturating_add(1_u64)));
+    CACHE.try_with(|slot| {
+        let mut slot=slot.try_borrow_mut().map_err(|error|error.to_string())?;
+        if let Some(cache)=slot.as_mut() {cache.entries.clear();cache.bytes=0_usize;}
+        Ok(())
+    }).map_err(|error|error.to_string())?
+}
+
+/// Resource invalidation signal only; never a visual/authority state equality key.
+pub fn reset_epoch()->u64 {RESET.with(Cell::get)}
 
 /// Reports retained native uploads for fileless production text-routing regressions.
 #[cfg(test)]

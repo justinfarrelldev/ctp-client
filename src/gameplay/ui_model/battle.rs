@@ -166,6 +166,24 @@ impl View {
     /// Freezes diagnostics at their explicitly supplied action times, with no sleeps.
     #[must_use]
     pub const fn frozen(mut self)->Self {self.started=None;self}
+    /// Whether source action time may advance outside frozen diagnostics.
+    #[must_use]
+    pub(crate) const fn animating(&self)->bool {self.started.is_some()&&!self.closed}
+    /* Released ctp2_source/ctp2_code/gfx/spritesys/battleviewactor.cpp::
+     * Process/DrawDirect samples action time before
+     * painting a battle scene. Freeze one CURRENT clock sample for the complete
+     * modern SDL draw, instead of calling Instant independently inside cached HUD
+     * validation and actor painting. Source actor elapsed offsets and explicit
+     * death/event ownership remain unchanged; no LDL/style/geometry changes.
+     */
+    /// Immutable presentation sample; never changes this live view or combat state.
+    #[must_use]
+    pub(crate) fn sampled_at(&self,elapsed:u64)->Self {
+        let mut sampled=self.clone();
+        sampled.started=None;
+        for actor in &mut sampled.frame.actors {actor.elapsed_ms=actor.elapsed_ms.saturating_add(elapsed);}
+        sampled
+    }
     /// Monotonic animation time independent of how often SDL rendered a frame.
     #[must_use]
     pub fn elapsed_ms(&self)->u64 {self.elapsed_at(Instant::now())}

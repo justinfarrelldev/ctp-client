@@ -6,6 +6,22 @@ use crate::gameplay::runtime::movement::begin_or_activate_unit_drag;
 use crate::gameplay::runtime::{Camera, MovementInputState};
 use crate::gameplay::ui_model::InGameUiModel;
 
+/// Source scroll activation/ticks wake the service loop, not a continuous renderer.
+#[test]
+fn edge_scroll_deadline_preserves_original_delay_tick_and_cancellation() {
+    let _scope=crate::gameplay::display::Scope::new((800_u32,600_u32));
+    let state=GameState::new(64_u16,48_u16,1_u8,42_u64);
+    let mut camera=Camera::centered_on_selected(&state);let mut scroll=EdgeScroll::default();
+    scroll.update(&mut camera,Some((0_i32,200_i32)),None,false,false,0_u64);
+    assert_eq!(scroll.next_tick(0_u64),Some(300_u64),"original profileDB mouse-edge delay need not poll/render every millisecond");
+    scroll.update(&mut camera,Some((0_i32,200_i32)),None,false,false,299_u64);
+    assert_eq!(scroll.next_tick(299_u64),Some(1_u64),"exact source activation boundary");
+    scroll.update(&mut camera,Some((0_i32,200_i32)),None,false,false,300_u64);
+    assert_eq!(scroll.next_tick(300_u64),Some(16_u64),"active camera retains the original fixed scroll tick");
+    scroll.update(&mut camera,Some((0_i32,200_i32)),None,true,false,301_u64);
+    assert_eq!(scroll.next_tick(301_u64),None,"modal/focus cancellation cannot keep a hidden navigation timer");
+}
+
 #[test]
 fn original_screen_edges_and_vertical_corner_priority_are_exact() {
     let cases: [((i32, i32), Option<CursorKind>); 12] = [

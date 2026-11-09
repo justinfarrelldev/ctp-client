@@ -47,6 +47,8 @@ impl<'texture,'ttf> Information<'texture,'ttf> {
         let mut frame=creator.create_texture_target(PixelFormatEnum::RGBA32,800_u32,600_u32).map_err(|error|runtime_error(error.to_string()))?;frame.set_blend_mode(BlendMode::Blend);
         Ok(Self {textures,widgets,fonts,message,frame,close,pressed:false})
     }
+    /// Immutable displayed body used only for exact native frame-demand comparison.
+    pub(crate) fn message(&self)->&str {self.message.as_ref()}
     /// Benign acknowledgement owns all modal input; caller never passes it to menu buttons.
     pub(crate) fn dismiss(&mut self,event:&Event,logical:Option<(i32,i32)>)->bool {
         match *event {

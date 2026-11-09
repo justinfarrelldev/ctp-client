@@ -13,11 +13,16 @@ mod tests;
 /// Same-window shell-owned SDL_ttf lifetime and actual gameplay glyph regressions.
 #[cfg(test)]
 mod font_handoff_tests;
-use sdl2::render::Canvas;
-use sdl2::video::Window;
+/// Fake-clock actual-loop demand and event/service responsiveness checks.
+#[cfg(test)]
+mod demand_tests;
+use sdl2::render::{Canvas,Texture,TextureCreator};
+use sdl2::video::{Window,WindowContext};
 
 use super::authority::{RuntimeAuthority, state_from_authority_projection};
 use super::cursor::SoftwareCursorGuard;
+use super::demand::Inspection;
+use crate::display::demand::{Demand,LoopControl,NativeLoop};
 use super::fonts::{ManagementFonts, RenderFonts};
 use super::management_input::editor_input::{NativeClipboard, flush_clipboard};
 use super::textures::GameplayTextures;
@@ -230,23 +235,35 @@ pub(super) fn run_sdl_game_on_canvas(
     canvas: &mut Canvas<Window>,
     event_pump: &mut EventPump,
     frame_limit: Option<u32>,
-    mut audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
+    audio: Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
     display_mode: &mut crate::config::ctp2_options::Ctp2DisplayMode,
     ui_scale: &mut crate::config::ctp2_options::ui_scale::UiScale,
     camera_acceleration: &mut bool,
     shared_ttf: Option<&sdl2::ttf::Sdl2TtfContext>,
 ) -> Result<GameplayOutcome, GameplayError> {
+    let mut control=NativeLoop::default();
+    run_controlled(config,canvas,event_pump,frame_limit,audio,display_mode,ui_scale,camera_acceleration,shared_ttf,&mut control)
+}
+
+/// Actual production lifecycle with only clock/wait replaced in fileless tests.
+#[expect(clippy::too_many_arguments, reason = "Independent same-window owners plus the narrow injectable event clock")]
+fn run_controlled(
+    config:&SinglePlayerLaunchConfig,
+    canvas:&mut Canvas<Window>,
+    event_pump:&mut EventPump,
+    frame_limit:Option<u32>,
+    mut audio:Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,
+    display_mode:&mut crate::config::ctp2_options::Ctp2DisplayMode,
+    ui_scale:&mut crate::config::ctp2_options::ui_scale::UiScale,
+    camera_acceleration:&mut bool,
+    shared_ttf:Option<&sdl2::ttf::Sdl2TtfContext>,
+    control:&mut impl LoopControl,
+)->Result<GameplayOutcome,GameplayError> {
     configure_gameplay_canvas(canvas)?;
     let mut screen = crate::gameplay::display::Scope::new(super::viewport::logical_size(canvas)?);
     let texture_creator = canvas.texture_creator();
     let _gpu_text_cache=crate::display::text_cache::Scope::new(canvas);
-    let mut textures = GameplayTextures::load(
-        &config.installation_root,
-        &texture_creator,
-        config.server.required,
-    )?;
-    textures.prepare_terrain_pool(canvas.info().flags);
-    let mut frame_texture = frame::new_target(&texture_creator,canvas)?;
+    let (mut textures,mut frame_texture)=load_targets(config,canvas,&texture_creator)?;
     /* Released ui/aui_common/aui_textbase.cpp::TextReloadFont/DrawThisText
      * obtains source fonts through the shared g_ui resource owner; installed
      * English ctp_template.ldl::CTP2_STANDARD_FONT and controlpanel.ldl::MainMenu
@@ -272,7 +289,10 @@ pub(super) fn run_sdl_game_on_canvas(
     let cursor_guard = SoftwareCursorGuard::new()?;
     let _text_input = TextInputScope::new(canvas.window().subsystem());
     let mut clipboard = NativeClipboard::new(canvas.window().subsystem());
-    let clock = Instant::now();
+    let wake=subscribe(authority.as_ref(),canvas.window());
+    control.start(canvas.window().id());
+    let mut demand=Demand::new();
+    let mut waiting_event=None;
     let mut fps=crate::display::fps::Overlay::new(ui.management.show_fps);
     let mut outcome = None;
     let mut rendered_frames = 0_u32;
@@ -280,10 +300,23 @@ pub(super) fn run_sdl_game_on_canvas(
         let frame_started = Instant::now();
         let mut capture_requested = false;
         super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
-        for window_event in event_pump.poll_iter() {
-            /* Released aui_common/aui_ui.cpp::HandleWindowsMessage/AltTabIn
-             * handles native activation outside controlpanel/messagebox.ldl
-             * consumers. The shared WM-offer adapter runs before transforms or
+        for window_event in waiting_event.take().into_iter().chain(event_pump.poll_iter()) {
+            // A foreign SDL window cannot cancel this owner's focus/drag/UI state.
+            if matches!(window_event,Event::Window {window_id,..} if window_id!=canvas.window().id()) {continue;}
+            let was_visible=demand.visible();
+            demand.event(&window_event,canvas.window().id());
+            if was_visible&&!demand.visible() {fps.reset();}
+            if wake.as_ref().is_some_and(|wake|wake.consume(&window_event)) {continue;}
+            if matches!(window_event,Event::RenderTargetsReset {..}|Event::RenderDeviceReset {..}) {
+                reset_targets(config,canvas,&texture_creator,&ui,&mut textures,&mut frame_texture)?;
+                continue;
+            }
+            /* Released ctp2_source/ctp2_code/ui/aui_common/aui_ui.cpp::aui_UI::
+             * HandleWindowsMessage/AltTabIn handles native activation outside
+             * controlpanel.ldl/messagebox.ldl consumers. Modern SDL events must
+             * first match this actual window: an old/foreign Hidden event formerly
+             * cancelled this owner's pointer/drag and dirtied its output. This
+             * ownership guard fixes the client adapter, not a retail UI change. The shared WM-offer adapter runs before transforms or
              * game modals; it changes no camera, input-held state or game facts.
              */
             crate::display::focus::handle(canvas.window(), &window_event);
@@ -308,49 +341,104 @@ pub(super) fn run_sdl_game_on_canvas(
                 authority.as_mut(),
             ) {
                 outcome = Some(next);
+                break;
             }
             service_display(canvas, &ui, display_mode, ui_scale, camera_acceleration)?;
             flush_clipboard(&mut ui, &mut clipboard);
             super::operation_input::flush(&mut ui, &mut clipboard);
         }
-        super::sync::frame(authority.as_mut(), &mut state, &mut ui, &mut camera, &mut movement);
-        service_audio(&mut audio, &mut ui);
-        super::management_input::open_pending_build(&mut state, &mut ui);
-        super::saved_queues::service(&mut ui);
-        super::saved_queues::service_effects(&mut ui);
-        movement.actors.begin_frame(u64::try_from(clock.elapsed().as_millis()).unwrap_or(u64::MAX));
-        /* Released RadarMap::MouseLGrabInside retains radar-drag ownership;
-         * civ3_main.cpp::ui_CheckForScroll supplies arrow/edge camera timing.
-         * Shared controller keeps modal/focus cancellation and the user's
-         * explicit acceleration choice identical in native and fake-clock input.
+        /* Modern owner-lifecycle correction: native Exit/NewGame is terminal.
+         * Do not run more pointer actions, queued command delivery or independent
+         * services after it. This changes no retail control/LDL geometry; source
+         * ctp2_source/ctp2_code/ctp/civapp.cpp::CivApp::Process owns that lifecycle.
          */
-        super::camera_input::frame(&state, &mut ui, &mut camera, &mut movement);
+        if outcome.is_some() {break;}
+        let received=service_frame(authority.as_mut(),&mut state,&mut ui,&mut camera,&mut movement,&mut audio,control);
         super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
-        frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
         measure_operation(&mut ui, fonts);
-        frame::draw_scaled_frame(
-            canvas,
-            &mut frame_texture,
-            &mut textures,
-            &state,
-            &ui,
-            &camera,
-            &movement,
-            fonts,
-        )?;
-        draw_diagnostic_and_capture(canvas,&mut fps,ui.management.show_fps,capture_requested)?;
-        cursor_guard.refresh();
-        present_frame(canvas, &mut textures, &state, &camera, &mut movement)?;
-        fps.presented();
-        rendered_frames = rendered_frames.saturating_add(1);
-        if frame_limit.is_some_and(|limit| rendered_frames >= limit) {
-            outcome = Some(GameplayOutcome::Closed);
+        /* Released ctp2_source/ctp2_code/ctp/civapp.cpp::CivApp::Process/
+         * ProcessNet/ProcessUI and sound/soundmanager.cpp::SoundManager::Process
+         * service input/network/audio independently from gfx/tilesys/tiledmap.cpp::
+         * TiledMap::RepaintTiles/UpdateMixFromMap and gfx/spritesys/UnitActor.cpp::
+         * Process/Draw.
+         * Inspect exact current source image/delta/alpha/interpolated pixels;
+         * clock bookkeeping alone does not require repaint or SDL Present.
+         * Native exposure/resize/device reset restores complete output. Every
+         * accepted changed frame still paints original layers and publishes its
+         * matching picking descriptors; callbacks/authority never depend on FPS.
+         * Bounded frame-limit diagnostics intentionally force frames, preserving
+         * benchmark/test semantics rather than silently certifying idle500FPS.
+         * Existing source fonts, LDL placement, density and UI scale stay intact.
+         */
+        let diagnostic=frame_limit.is_some();
+        let inspection=(demand.visible()||diagnostic).then(||Inspection::capture(&demand,&mut textures,&state,&ui,&camera,&movement,canvas.output_size().map_err(runtime_error)?)).transpose()?;
+        let deadline=inspection.as_ref().and_then(Inspection::deadline);
+        let changed=inspection.as_ref().is_some_and(|inspection|inspection.needs(&demand));
+        let idle_update=demand.visible()&&fps.service_idle();
+        let mut resample=false;
+        if let Some(inspection)=inspection.filter(|_|changed||idle_update||capture_requested||diagnostic) {
+            if changed||capture_requested||diagnostic {fps.resume();}
+            frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
+            let draw_ui=inspection.draw_ui(&ui);
+            frame::draw_scaled_frame(canvas,&mut frame_texture,&mut textures,&state,&draw_ui,&camera,&movement,fonts)?;
+            draw_diagnostic_and_capture(canvas,&mut fps,ui.management.show_fps,capture_requested)?;
+            present_frame(canvas,&mut textures,&state,&camera,&mut movement)?;
+            control.presented();
+            if changed||capture_requested||diagnostic {fps.presented();}
+            resample=inspection.cursor_changed(&state,&ui,&movement);
+            inspection.presented(&mut demand);
+            rendered_frames=rendered_frames.saturating_add(1_u32);
         }
-        pace_frame(frame_started.elapsed(), thread::sleep);
+        cursor_guard.refresh();
+        if frame_limit.is_some_and(|limit|rendered_frames>=limit) {outcome=Some(GameplayOutcome::Closed);}
+        pace_frame(frame_started.elapsed(),thread::sleep);
+        if outcome.is_none()&&!diagnostic&&!received&&!resample {
+            waiting_event=crate::display::demand::wait(control,event_pump,movement.actors.now_ms,deadline,fps.idle_delay(),demand.visible(),audio.is_some()&&ui.management.audio.music.music_enabled);
+        }
     }
     *ui_scale=ui.management.ui_scale;
     *camera_acceleration=ui.management.camera_acceleration.enabled();
     Ok(outcome.unwrap_or(GameplayOutcome::Closed))
+}
+
+/// Recreate renderer-owned resources together; original source pixels stay unchanged.
+fn load_targets<'texture>(config:&SinglePlayerLaunchConfig,canvas:&Canvas<Window>,creator:&'texture TextureCreator<WindowContext>)->Result<(GameplayTextures<'texture>,Texture<'texture>),GameplayError> {
+    let mut textures=GameplayTextures::load(&config.installation_root,creator,config.server.required)?;
+    textures.prepare_terrain_pool(canvas.info().flags);
+    Ok((textures,frame::new_target(creator,canvas)?))
+}
+/// A native reset publishes only freshly recreated renderer-owned targets/art.
+fn reset_targets<'texture>(config:&SinglePlayerLaunchConfig,canvas:&Canvas<Window>,creator:&'texture TextureCreator<WindowContext>,ui:&InGameUiModel,textures:&mut GameplayTextures<'texture>,frame_texture:&mut Texture<'texture>)->Result<(),GameplayError> {
+    crate::display::text_cache::invalidate().map_err(runtime_error)?;
+    let fresh=load_targets(config,canvas,creator)?;
+    *textures=fresh.0;
+    *frame_texture=fresh.1;
+    render::prepare_initial_ui_art(textures,&ui.management,canvas.info().flags);
+    Ok(())
+}
+/// Register optional availability delivery; bounded service polling is the safe fallback.
+fn subscribe(authority:Option<&RuntimeAuthority>,window:&Window)->Option<crate::display::wake::Subscription> {
+    let io=authority?.io.as_ref()?;
+    match window.subsystem().sdl().event().and_then(|events|crate::display::wake::Subscription::new(events,window.id())) {
+        Ok(subscription)=>{io.subscribe(subscription.sender());Some(subscription)},
+        Err(error)=>{log::warn!("Native gameplay availability wake unavailable: {error}");None}
+    }
+}
+/// Independent services run even when a complete current scene does not need drawing.
+fn service_frame(authority:Option<&mut RuntimeAuthority>,state:&mut GameState,ui:&mut InGameUiModel,camera:&mut Camera,movement:&mut MovementInputState,audio:&mut Option<&mut dyn crate::gameplay::audio::options::AudioRuntime>,control:&impl LoopControl)->bool {
+    let received=super::sync::frame(authority,state,ui,camera,movement);
+    service_audio(audio,ui);
+    super::management_input::open_pending_build(state,ui);
+    super::saved_queues::service(ui);
+    super::saved_queues::service_effects(ui);
+    movement.actors.begin_frame(control.now_ms());
+    /* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::RadarMap::
+     * MouseLGrabInside retains radar-drag ownership; ctp/civ3_main.cpp::
+     * ui_CheckForScroll supplies arrow/edge timing. Keep modal/focus cancellation
+     * and the user's explicit acceleration choice independent of rendering.
+     */
+    super::camera_input::frame(state,ui,camera,movement);
+    received
 }
 
 /// Paints diagnostics into user-requested captures without changing presentation timing.

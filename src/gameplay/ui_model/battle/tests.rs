@@ -32,6 +32,19 @@ fn battle_view_clock_is_monotonic_injected_and_can_freeze_reference_captures() {
     let later=start.checked_add(std::time::Duration::from_millis(500_u64)).expect("bounded clock");assert_eq!(view.elapsed_at(later),500_u64,"elapsed time, not number of rendered frames");assert_eq!(view.elapsed_at(start),0_u64,"clock cannot wrap backwards");assert_eq!(view.frozen().elapsed_at(later),0_u64,"reference frame uses only explicit actor elapsed values");
 }
 #[test]
+fn battle_view_clock_sample_is_immutable_and_freezes_one_complete_draw() {
+    let book=LayoutBook::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2")).expect("read-only original layouts");
+    let layout=Layout::new(&book,|_name|Some((22_u32,20_u32))).expect("source battle layout");
+    let view=super::View::new(layout,frame()).expect("explicit fixture frame");
+    assert!(view.animating(),"live supplied view has a running source clock");
+    let sampled=view.sampled_at(500_u64);
+    assert!(!sampled.animating(),"one complete native draw must not resample Instant inside its HUD cache");
+    assert_eq!(sampled.elapsed_ms(),0_u64,"sampled participants already own the one captured elapsed offset");
+    assert!(sampled.frame().actors.iter().all(|actor|actor.elapsed_ms==500_u64),"every explicit actor shares the exact same captured clock");
+    assert!(view.frame().actors.iter().all(|actor|actor.elapsed_ms==0_u64),"sampling never changes the live supplied events or world state");
+}
+
+#[test]
 fn battle_view_rejects_ambiguous_or_unbounded_participant_data() {
     for mode in 0_u8..5_u8 {let mut sample=frame();match mode {0_u8=>sample.actors[0_usize].column=4_u8,1_u8=>sample.actors[0_usize].row=7_u8,2_u8=>sample.actors[0_usize].health=Some(1001_u16),3_u8=>sample.actors[1_usize].token="attacker".to_owned(),_=>sample.terrain=26_u8}assert!(sample.validate().is_err(),"malformed presentation input rejected case{mode}");}
     assert!(frame().validate().is_ok(),"valid supplied appearances/slots accepted without running combat");

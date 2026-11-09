@@ -1,5 +1,7 @@
 //! Independent command/background IO and bounded complete-model delivery.
 use super::{Outcome, Transport, complete, execute, recovery::RefreshRequests};
+use crate::display::wake::Wake;
+use alloc::sync::Arc;
 use crate::gameplay::server::{ServerProjection, envelope::PreparedCommand};
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::{sync::{Mutex, MutexGuard, TryLockError, mpsc::{self, Receiver, SyncSender}}, time::Duration};
@@ -27,15 +29,26 @@ pub(super) struct Delivery {
     state: Mutex<Delivered>,
     /// Optional derived work never controls protocol progress or receipt retention.
     preparer: Option<alloc::sync::Arc<crate::gameplay::runtime::prepared_display::Preparer>>,
+    /// Optional payload-free SDL availability notifier, never a renderer/model owner.
+    wake:Mutex<Option<Arc<Wake>>>,
 }
 impl Delivery {
     /// One bounded result channel and mailbox per gameplay lifetime.
     pub(super) const fn new(known: i64, results: SyncSender<Outcome>) -> Self {
-        Self { results, state:Mutex::new(Delivered { known, generation:0_u64, recovering:false, latest:None }), preparer:None }
+        Self { results, state:Mutex::new(Delivered { known, generation:0_u64, recovering:false, latest:None }), preparer:None, wake:Mutex::new(None) }
     }
     /// Adds only a coalesced derived lane; all original response ordering stays here.
     pub(super) fn with_preparer(known: i64, results: SyncSender<Outcome>, preparer: Option<alloc::sync::Arc<crate::gameplay::runtime::prepared_display::Preparer>>) -> Self {
         Self { preparer, ..Self::new(known, results) }
+    }
+    /// Install only native availability delivery; canonical transport channels stay intact.
+    pub(super) fn subscribe(&self,wake:Arc<Wake>) {
+        match self.wake.lock() {Ok(mut current)=>*current=Some(wake),Err(poisoned)=>*poisoned.into_inner()=Some(wake)}
+    }
+    /// Release the tiny installation mutex before pushing a native event.
+    fn notify(&self) {
+        let wake=match self.wake.lock() {Ok(current)=>current.clone(),Err(poisoned)=>poisoned.into_inner().clone()};
+        if let Some(wake)=wake {wake.notify();}
     }
     /// Shutdown wakes optional idle work without taking the delivery ledger or waiting.
     pub(super) fn cancel_preparation(&self) {
@@ -70,7 +83,7 @@ impl Delivery {
         // Rejection/Recovering already trigger one inline command recovery read;
         // only its failure starts background retries, avoiding duplicate reads.
         state.recovering = matches!(outcome, Outcome::Failure(_));
-        let _delivery = self.results.send(outcome);
+        if self.results.send(outcome).is_ok() {self.notify();}
     }
     /// Deliver command results without allowing a stream to acknowledge them.
     pub(super) fn emit(&self, outcome: Outcome) { self.publish(&mut self.ledger(), outcome); }
@@ -101,6 +114,8 @@ impl Delivery {
         state.generation = state.generation.saturating_add(1_u64);
         state.latest = Some(self.prepare(Outcome::Snapshot(snapshot)));
         state.recovering = false;
+        drop(state);
+        self.notify();
     }
     /// SDL checks ordered outcomes first, retaining explicit recovery frames.
     /// Never block here: the outcome queue can fill AFTER SDL sampled it empty,

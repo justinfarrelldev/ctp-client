@@ -163,6 +163,39 @@ pub(super) fn frame_sample(
     (frame, delta, u8::try_from(opacity).unwrap_or(255))
 }
 
+/* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::AddIdle/Process
+ * and Anim.cpp::GetNextPosition/GetFrame hold source frames across their delay rather than
+ * requiring a new displayed image for every poll. Preserve this client's exact
+ * existing frame_sample cadence, delta and15-step opacity semantics; no original
+ * SPR/LDL/style/geometry change or inferred gameplay motion. Deadline arithmetic
+ * wakes only for a DIFFERENT sampled tuple, not duplicate table slots or a
+ * source idle delay. The renderer still owns source image identity and pixels.
+ */
+/// Positive milliseconds until a different sample, or no remaining visual change.
+pub(super) fn next_frame_change(animation: &SpriteAnimation, elapsed: u64, duration: u64, looping: bool) -> Option<u64> {
+    let duration = duration.max(1_u64);
+    let count = u64::try_from(animation.frames.len()).ok()?;
+    if count <= 1_u64 || (!looping && elapsed >= duration) { return None; }
+    let cycle = duration.saturating_add(u64::from(animation.delay)).max(1_u64);
+    let phase = if looping { elapsed.rem_euclid(cycle) } else { elapsed };
+    let current = frame_sample(animation, elapsed, duration, looping);
+    [0_u64, duration].into_iter().chain((1_u64..count).filter_map(|slot| {
+        u64::try_from(u128::from(slot).saturating_mul(u128::from(duration)).div_ceil(u128::from(count))).ok()
+    })).filter_map(|boundary| {
+        if !looping && boundary >= duration { return None; }
+        let delta = if looping {
+            if boundary > phase { boundary.saturating_sub(phase) }
+            else { cycle.saturating_sub(phase).saturating_add(boundary) }
+        } else { boundary.checked_sub(elapsed)? };
+        let future = elapsed.checked_add(delta)?;
+        (delta > 0_u64 && frame_sample(animation, future, duration, looping) != current).then_some(delta)
+    }).min()
+}
+
+/// Fake-clock exact sprite deadline and saturation regressions.
+#[cfg(test)]
+mod deadline_tests;
+
 /// A server-confirmed path prefix, including its origin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ConfirmedMotion {
@@ -374,6 +407,22 @@ impl ActorAnimations {
         self.motions.insert(id, ConfirmedMotion { points, started:self.now_ms, pending_start:true, sampled_duration:Cell::new(0_u64) });
     }
 
+    /// Positive delay to the next actual interpolated pixel or leg completion.
+    pub(super) fn next_motion_change(&self,unit:&Unit,camera:&Camera,duration:u64)->Option<u64> {
+        if !self.enabled {return None;}
+        let motion=self.motions.get(&unit.id).filter(|motion|motion.points.last()==Some(&unit.position)||self.provisional.contains(&unit.id))?;
+        let duration=duration.max(1_u64);
+        let elapsed=self.now_ms.saturating_sub(motion.started);
+        let legs=motion.points.len().saturating_sub(1_usize);
+        if elapsed>=u64::try_from(legs).ok()?.saturating_mul(duration) {return None;}
+        let leg=usize::try_from(elapsed.div_euclid(duration)).ok()?;
+        let (from,to)=(motion.points.get(leg)?,motion.points.get(leg.saturating_add(1_usize))?);
+        let end=camera.tile_to_screen(*to);
+        let delta=camera.leg_delta(*from,*to);
+        let start=(end.0.saturating_sub(delta.0),end.1.saturating_sub(delta.1));
+        next_position_change((i64::from(end.0).saturating_sub(i64::from(start.0)),i64::from(end.1).saturating_sub(i64::from(start.1))),elapsed.rem_euclid(duration),duration)
+    }
+
     /// Computes position and animation phase together; never mutates a unit.
     pub(super) fn pose(&self, unit: &Unit, camera: &Camera, duration: u64) -> ActorPose {
         let stationary = ActorPose {
@@ -436,6 +485,25 @@ impl ActorAnimations {
             elapsed: phase,
         }
     }
+}
+
+/* Released ctp2_source/ctp2_code/gfx/spritesys/action.cpp::Action::GetPosition and
+ * UnitActor.cpp::PositionActor interpolate the same source neighbor leg as pose.
+ * Integer pixels change only at ceil((pixel+1)*duration/distance), including
+ * negative motion (division truncates toward zero). Leg completion also changes
+ * stacking/picking semantics even if a zero-size displacement has no new pixel.
+ * This schedules presentation only; it never advances canonical unit movement.
+ */
+/// Exact next interpolated pixel/leg boundary, not a fixed animation FPS budget.
+fn next_position_change(delta:(i64,i64),phase:u64,duration:u64)->Option<u64> {
+    let duration=duration.max(1_u64);
+    if phase>=duration {return None;}
+    let next=[delta.0.unsigned_abs(),delta.1.unsigned_abs()].into_iter().filter(|distance|*distance>0_u64).filter_map(|distance| {
+        let pixel=u128::from(distance).saturating_mul(u128::from(phase)).div_euclid(u128::from(duration));
+        let boundary=pixel.saturating_add(1_u128).saturating_mul(u128::from(duration)).div_ceil(u128::from(distance));
+        u64::try_from(boundary).ok()?.checked_sub(phase)
+    }).min();
+    Some(next.unwrap_or_else(||duration.saturating_sub(phase)).min(duration.saturating_sub(phase)).max(1_u64))
 }
 
 /// Signed, overflow-safe linear interpolation. The original float-to-unsigned

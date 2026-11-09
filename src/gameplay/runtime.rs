@@ -88,6 +88,8 @@ mod transport_delivery;
 mod render;
 /// Original source information modal without constructing a game world.
 pub(crate) mod information;
+/// Actual visual samples and source-clock deadlines, independent of presentation.
+mod demand;
 /// Bootstrap and the live SDL presentation loop.
 mod session;
 /// Explicit read-only original saved-queue requests with an injected byte boundary.

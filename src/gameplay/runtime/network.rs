@@ -10,6 +10,9 @@ use std::thread;
 use workers::Delivery;
 /// Command and background transports have independent receiving loops.
 mod workers;
+/// Payload-free worker availability wakes use only injected inert senders.
+#[cfg(test)]
+mod wake_tests;
 /// Rapid production appends use only inert worker channels and injected receipts.
 #[cfg(test)]
 #[path = "production_input/tests.rs"]
@@ -180,6 +183,8 @@ pub(super) struct Network {
     delivery: Arc<Delivery>,
 }
 impl Network {
+    /// Worker completion wakes the event loop without moving SDL/model ownership.
+    pub(super) fn subscribe(&self,wake:Arc<crate::display::wake::Wake>) {self.delivery.subscribe(wake);}
     /// Starts independent command/current-read and invalidation workers.
     ///
     /// # Errors

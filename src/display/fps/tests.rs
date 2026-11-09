@@ -11,6 +11,22 @@ fn already_native_badge_coordinates_require_no_renderer_state_reset_or_flush() {
     assert!(!super::native_ready((800_u32,600_u32),(1.0_f32,1.0_f32),viewport,None,output),"logical projection still requires scoped normalization");assert!(!super::native_ready((0_u32,0_u32),(1.75_f32,1.0_f32),viewport,None,output),"fractional scale is not physical identity");assert!(!super::native_ready((0_u32,0_u32),(1.0_f32,1.0_f32),viewport,Some(viewport),output),"clip must preserve old scoped path");assert!(!super::native_ready((0_u32,0_u32),(1.0_f32,1.0_f32),Rect::new(3_i32,5_i32,output.0,output.1),None,output),"shifted viewport is not physical identity");
 }
 
+/// The diagnostic may repaint once for idle, never sustain its own frame loop.
+#[test]
+fn fps_idle_caption_changes_once_and_next_real_activity_restarts_measurement() {
+    let mut meter=Meter::default();meter.enable(true);meter.presented(Duration::ZERO);
+    assert!(!meter.idle_at(Duration::from_millis(499_u64)),"active sample window has not expired");
+    assert!(meter.idle_at(Duration::from_millis(500_u64)),"one idle caption update replaces an indefinitely stale FPS number");
+    assert_eq!(meter.label,"FPS: IDLE","idle is not a fabricated target rate or self-refresh FPS");
+    assert!(!meter.idle_at(Duration::from_secs(60_u64)),"idle caption never requests another redraw");
+    meter.presented(Duration::from_secs(61_u64));
+    assert_eq!(meter.label,"FPS: --","real activity starts a fresh interval, excluding idle time");
+    assert!(!meter.idle_at(Duration::from_millis(61_499_u64)),"fresh presentation owns a new idle deadline");
+    assert!(meter.idle_at(Duration::from_millis(61_500_u64)),"one-shot idle can recur after actual activity");
+    meter.enable(false);
+    assert!(!meter.idle_at(Duration::MAX),"disabled badge cannot force idle rendering");
+}
+
 #[test]
 fn fps_counts_completed_intervals_including_presentation_and_frame_wait() {
     let mut meter=Meter::default();

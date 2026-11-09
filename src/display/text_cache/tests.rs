@@ -11,6 +11,30 @@ fn raster(color:Color)->Result<Surface<'static>,String> {
     Ok(surface)
 }
 
+/// SDL reset invalidates native uploads across nested menu/game scopes, not fonts.
+#[test]
+fn native_reset_discards_text_uploads_and_preserves_live_scope_ownership() {
+    let result=with_canvas((80_u32,60_u32),|canvas| {
+        let _menu=Scope::begin(canvas);let _game=Scope::begin(canvas);
+        let pixels=raster(Color::GREEN)?;
+        let previous=texture(canvas,&pixels)?.ok_or("initial cached owner")?;
+        let epoch=super::reset_epoch();
+        super::invalidate()?;
+        assert_eq!(super::entries_for_test(),0_usize,"device/target reset cannot retain stale native text uploads");
+        assert!(super::reset_epoch()>epoch||epoch==u64::MAX,"same-window resource owners can observe native invalidation");
+        let fresh=texture(canvas,&pixels)?.ok_or("recreated cached owner")?;
+        assert!(!Rc::ptr_eq(&previous,&fresh),"unchanged source pixels still need a fresh upload after reset");
+        CACHE.with(|slot| {
+            let held=slot.borrow();
+            assert!(super::invalidate().is_err(),"reentrant reset must report the borrow failure rather than panic");
+            assert_eq!(held.as_ref().map_or(0_usize,|cache|cache.entries.len()),1_usize,"failed reentrant clearing does not destroy in-use entries");
+        });
+        assert!(Rc::ptr_eq(&fresh,&texture(canvas,&pixels)?.ok_or("retained fresh owner")?),"remaining live scopes still share valid new pixels");
+        Ok(())
+    });
+    assert!(result.is_ok(),"native reset ownership and retry boundary: {result:?}");
+}
+
 #[test]
 fn gpu_text_cache_reuses_exact_pixels_across_frames_without_font_pointer_keys() {
     let result=with_canvas((80_u32,60_u32),|canvas| {

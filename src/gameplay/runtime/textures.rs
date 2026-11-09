@@ -41,7 +41,7 @@ pub(super) mod actor_atlas;
 #[cfg(test)]
 mod tests;
 /// Directional action/frame uploads and sequence sampling.
-mod units;
+pub(super) mod units;
 /// Exact composed terrain with bounded incremental native texture retention.
 mod terrain;
 /// Optional fixed native terrain slots with renderer-scoped fallback.
@@ -408,6 +408,11 @@ impl<'texture> GameplayTextures<'texture> {
             .sample(creator, sprite_id, pose, duration, enabled)
     }
 
+    /// Samples immutable sprite metadata without allocating or updating textures.
+    pub(super) fn unit_probe(&self,sprite_id:u16,pose:super::animation::ActorPose,duration:u64,enabled:bool)->Result<Option<units::probe::Probe>,GameplayError> {
+        self.units.probe(sprite_id,pose,duration,enabled)
+    }
+
     /// Resolves exact canonical artwork; unknown unit types never become Warriors.
     pub(super) fn unit_art(
         &mut self,
@@ -518,6 +523,13 @@ impl<'texture> GameplayTextures<'texture> {
     /// Samples an explicit Battle View source action without changing world pose clocks.
     pub(super) fn battle_unit_texture(&mut self,id:u16,pose:super::animation::ActorPose,action:usize)->Result<Option<units::UnitDraw<'_, 'texture>>,GameplayError> {
         let Some(creator)=self.creator else{return Ok(None);};self.units.ensure(&self.root,id)?;self.units.battle_sample(creator,id,pose,action)
+    }
+
+    /// Pure explicit battle visual/deadline probe; source decoding remains once-owned.
+    pub(super) fn battle_probe(&mut self,id:u16,pose:super::animation::ActorPose,action:crate::gameplay::ui_model::battle::Action)->Result<Option<units::probe::Probe>,GameplayError> {
+        if self.creator.is_none(){return Ok(None);}
+        self.units.ensure(&self.root,id)?;
+        self.units.battle_probe(id,pose,action)
     }
 
     /// Samples only an explicitly supplied source death; never infers casualties.

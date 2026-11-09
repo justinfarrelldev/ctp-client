@@ -226,6 +226,13 @@ pub(super) struct EdgeScroll {
 }
 
 impl EdgeScroll {
+    /// Exact next source activation/scroll tick; service wakes need not render.
+    pub(super) fn next_tick(&self,now:u64)->Option<u64> {
+        let (_,keyboard,entered)=self.active?;
+        let next=if self.first_tick {entered.saturating_add(if keyboard {0_u64}else{SCROLL_DELAY_MS})}
+            else {self.last_tick.saturating_add(SCROLL_TICK_MS)};
+        Some(next.saturating_sub(now))
+    }
     /* Released ctp2_source/ctp2_code/ctp/civ3_main.cpp::ui_CheckForScroll
      * gives keyboard arrows immediate ScrollMap and mouse edges profileDB's
      * ScrollDelay*100ms. g_smoothScroll defaults FALSE: ScrollMap uses a full

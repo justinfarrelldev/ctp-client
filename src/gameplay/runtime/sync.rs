@@ -51,13 +51,14 @@ pub(super) fn frame(
     ui: &mut InGameUiModel,
     camera: &mut super::Camera,
     movement: &mut MovementInputState,
-) {
+) -> bool {
     let previous_turn = state.turn;
-    poll(authority.as_deref_mut(), state, ui, movement);
+    let received = poll(authority.as_deref_mut(), state, ui, movement);
     super::production_input::service(authority.as_deref_mut(), state, ui);
     super::transport_delivery::service(authority,state,ui);
     super::selection::turn_started(state, ui, camera, movement, previous_turn);
     super::message_input::refresh(state, ui, movement);
+    received
 }
 
 /// Applies at most one complete outcome each frame, retaining explicit recovery.
@@ -66,17 +67,14 @@ fn poll(
     state: &mut GameState,
     ui: &mut InGameUiModel,
     movement: &mut MovementInputState,
-) {
+) -> bool {
     let Some(authority) = authority else {
-        return;
+        return false;
     };
-    if let Some(outcome) = authority
-        .io
-        .as_ref()
-        .and_then(super::network::Network::poll)
-    {
-        apply(authority, state, ui, movement, outcome);
-    }
+    authority.io.as_ref().and_then(super::network::Network::poll).is_some_and(|outcome| {
+        apply(authority,state,ui,movement,outcome);
+        true
+    })
 }
 
 /// Pure UI-thread boundary, shared by production polling and injected outcomes.

@@ -26,8 +26,8 @@ impl Key {
     /// Explicit foreign fonts cannot safely retain pixels without a lifetime owner.
     pub(super) fn capture(canvas:&Canvas<Window>,model:&MainMenuModel,shell:&ShellRuntimeState,point:(i32,i32),fonts:MenuFonts<'_, '_, '_>)->Option<Self> {
         if !fonts.can_retain() {return None;}
-        let viewport=canvas.viewport();
-        Some(Self {model:model.clone(),shell:shell.render_model().clone(),hover:shell.render_hover(model,point),extent:(viewport.width(),viewport.height()),clip:canvas.clip_rect(),blend:canvas.blend_mode(),epoch:fonts.cache_epoch()})
+        let extent=canvas.output_size().ok()?;
+        Some(Self {model:model.clone(),shell:shell.render_model().clone(),hover:shell.render_hover(model,point),extent,clip:canvas.clip_rect(),blend:canvas.blend_mode(),epoch:fonts.cache_epoch()})
     }
     /// Compare all values and a non-ABA immutable font allocation.
     fn same(&self,other:&Self)->bool {
@@ -35,6 +35,11 @@ impl Key {
         fonts && self.model==other.model && self.shell==other.shell && self.hover==other.hover && self.extent==other.extent && self.clip==other.clip && self.blend==other.blend
     }
 }
+impl PartialEq for Key {
+    fn eq(&self,other:&Self)->bool {self.same(other)}
+}
+impl Eq for Key {}
+
 /// Two renderer-bound surfaces, retained across screens, input and gameplay handoffs.
 #[derive(Default)]
 pub(super) struct Cache<'texture> {

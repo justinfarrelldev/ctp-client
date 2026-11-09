@@ -3,6 +3,10 @@
 /// Window-manager-authorized focus offers shared by menu and gameplay.
 pub mod focus;
 
+/// Exact-input render demand and bounded service/event wait policy.
+pub mod demand;
+/// Payload-free coalesced native wakeups for independent worker delivery.
+pub mod wake;
 /// Default-off presentation-rate badge and shared native preference handoff.
 pub mod fps;
 

@@ -44,6 +44,8 @@ impl Default for CameraControl {
     }
 }
 impl CameraControl {
+    /// Next already-owned navigation deadline, independent of actual rendering.
+    pub(super) fn next_tick(&self,now:u64)->Option<u64> {self.scroll.next_tick(now)}
     /// Clear both identities and timing so regain/close cannot resume stale work.
     fn stop(&mut self) {
         self.held = 0_u8;

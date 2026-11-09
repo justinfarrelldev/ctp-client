@@ -11,11 +11,16 @@ use sdl2::video::WindowContext;
 use super::{UnitTexture,texture_from_frame};
 use crate::gameplay::assets::load_unit_sprite;
 use crate::gameplay::assets::sprite::{SpriteActionAsset, SpriteGroupAsset};
-use crate::gameplay::runtime::animation::{ActorPose, frame_sample, move_duration};
-use crate::gameplay::{GameplayError, asset_error};
+use crate::gameplay::runtime::animation::{ActorPose, move_duration};
+use crate::gameplay::GameplayError;
+/// Metadata-only sample identity and deadlines shared with ordinary drawing.
+pub(in crate::gameplay::runtime) mod probe;
 
 #[cfg(test)]
 mod battle_tests;
+/// Metadata-only demand probes must agree with native drawing and never upload.
+#[cfg(test)]
+mod demand_tests;
 
 /// A sampled source frame and its sequence-specific drawing metadata.
 pub(in crate::gameplay::runtime) struct UnitDraw<'frame, 'texture> {
@@ -127,43 +132,55 @@ impl<'texture> UnitTextures<'texture> {
         self.sample_inner(creator,sprite_id,pose,0_u64,true,Some(request))
     }
 
+    /// Metadata inspection never uploads or mutates a cached source texture.
+    pub(super) fn probe(&self, sprite_id:u16, pose:ActorPose, duration:u64, enabled:bool)->Result<Option<probe::Probe>,GameplayError> {
+        let Some(group)=self.assets.get(&sprite_id) else{return Ok(None);};
+        probe::sample(group,sprite_id,pose,duration,enabled,None).map(|sample|sample.map(|sample|sample.probe()))
+    }
+
+    /// Inspect explicit battle image/death boundaries without native uploads.
+    pub(super) fn battle_probe(&self,sprite_id:u16,mut pose:ActorPose,action:crate::gameplay::ui_model::battle::Action)->Result<Option<probe::Probe>,GameplayError> {
+        use crate::gameplay::ui_model::battle::Action;
+        let Some(group)=self.assets.get(&sprite_id) else{return Ok(None);};
+        let mut boundary=None;
+        let request=match action {
+            Action::Death=>{
+                let (source,duration)=death_spec(group);
+                if pose.elapsed>=duration {return Ok(None);}
+                boundary=Some(duration.saturating_sub(pose.elapsed));
+                source.map_or_else(|| {
+                    let step=pose.elapsed.saturating_mul(15_u64).div_euclid(1500_u64);
+                    boundary=Some(100_u64.saturating_sub(pose.elapsed.rem_euclid(100_u64)).min(duration.saturating_sub(pose.elapsed)));
+                    pose.elapsed=0_u64;
+                    BattleSample {action:2_usize,opacity:Some(u8::try_from(15_u64.saturating_sub(step).saturating_mul(17_u64)).unwrap_or(0_u8))}
+                },|death_action|BattleSample {action:death_action,opacity:None})
+            }
+            Action::Idle=>BattleSample {action:2_usize,opacity:None},
+            Action::Attack=>{
+                let source=group.actions.iter().find(|candidate|candidate.action_index==1_usize);
+                let requested=source.map_or(2_usize,|source| {
+                    let duration=u64::from(source.animation.playback_time).max(1_u64);
+                    if pose.elapsed>=duration {pose.elapsed=pose.elapsed.saturating_sub(duration);2_usize}
+                    else {boundary=Some(duration.saturating_sub(pose.elapsed));1_usize}
+                });
+                BattleSample {action:requested,opacity:None}
+            }
+        };
+        let Some(sample)=probe::sample(group,sprite_id,pose,0_u64,true,Some(request))? else{return Ok(None);};
+        let mut probe=sample.probe();
+        probe.next=probe.next.into_iter().chain(boundary).min();
+        Ok(Some(probe))
+    }
+
     /// Shared upload/cache path; world sampling semantics remain unchanged.
     fn sample_inner(&mut self,creator:&'texture TextureCreator<WindowContext>,sprite_id:u16,pose:ActorPose,duration:u64,enabled:bool,requested:Option<BattleSample>)->Result<Option<UnitDraw<'_, 'texture>>,GameplayError> {
         let Some(group) = self.assets.get(&sprite_id) else {
             return Ok(None);
         };
-        let requested_action=requested.map(|request|request.action);
-        let Some(action) = requested_action.map_or_else(||action_for_pose(group,pose.moving),|index|group.actions.iter().find(|action|action.action_index==index).or_else(||(index==2_usize).then(||action_for_pose(group,false)).flatten())) else {
-            return Ok(None);
-        };
-        let elapsed = if enabled { pose.elapsed } else { 0 };
-        let cycle = if requested.is_some() {u64::from(action.animation.playback_time).max(1_u64)}else if pose.moving {
-            duration
-        } else {
-            move_duration(action.animation.playback_time, 5, true)
-        };
-        let (sampled_frame, source_delta, source_alpha) = frame_sample(
-            &action.animation,
-            elapsed,
-            cycle,
-            requested_action.map_or(!pose.moving,|index|index==2_usize) && action.animation.animation_type == 1,
-        );
-        let opacity=requested.and_then(|request|request.opacity);
-        let alpha=opacity.unwrap_or(source_alpha);let delta=if opacity.is_some() {(0_i32,0_i32)}else{source_delta};let frame_number=if opacity.is_some() {0_u16}else{sampled_frame};
-        let frame = action
-            .frame_for_facing(pose.facing.stored(), frame_number)
-            .ok_or_else(|| {
-                asset_error(format!(
-                    "sprite {} action {} lacks frame {frame_number}",
-                    sprite_id, action.action_index
-                ))
-            })?;
-        let key = (
-            sprite_id,
-            action.action_index,
-            frame.facing,
-            frame.frame_index,
-        );
+        let Some(sample)=probe::sample(group,sprite_id,pose,duration,enabled,requested)? else{return Ok(None);};
+        let frame=sample.frame;
+        let visual=sample.visual;
+        let key=visual.key;
         if let Entry::Vacant(entry) = self.frames.entry(key) {
             entry.insert(UnitTexture {
                 sprite: texture_from_frame(creator, frame)?,
@@ -176,28 +193,21 @@ impl<'texture> UnitTextures<'texture> {
                 ),
                 shield: group
                     .shield_points
-                    .get(action.action_index)
+                    .get(sample.action.action_index)
                     .map_or((70_i32, 10_i32), |points| points[0]),
             });
         }
         let Some(texture) = self.frames.get_mut(&key) else {
             return Ok(None);
         };
-        texture.sprite.texture.set_alpha_mod(alpha);
+        texture.sprite.texture.set_alpha_mod(visual.alpha);
         Ok(Some(UnitDraw {
             frame: texture,
             key,
             rgba:&frame.rgba,
-            alpha,
-            flipped: pose.facing.flipped(),
-            delta: (
-                if pose.facing.flipped() {
-                    delta.0.saturating_neg()
-                } else {
-                    delta.0
-                },
-                delta.1,
-            ),
+            alpha:visual.alpha,
+            flipped:visual.flipped,
+            delta:visual.delta,
         }))
     }
 }
