@@ -225,6 +225,41 @@ pub(super) fn visible_lines(
     .max(1_usize)
 }
 
+/* Released ctp2_source/ctp2_code/ui/interface/EditQueue.cpp::ShowSelectedInfo,
+ * greatlibrary.cpp::GreatLibrary::{GreatLibrary,Initialize,SetLibrary},
+ * greatlibrarywindow.cpp::GreatLibraryWindow::{LoadText,LoadGameplayText,
+ * LoadHistoricalText,LoadRequirementsText,LoadVariablesText},
+ * ScienceManagementDialog.cpp::ScienceManagementDialog::{ScienceManagementDialog,
+ * UpdateScience,HyperlinkActionCallback} and sci_advancescreen.cpp::
+ * sci_advancescreen_updateData/sci_advancescreen_setStatsInfo bind source
+ * hypertext panes. Installed english/uidata/layouts/editqueue.ldl::
+ * BuildEditorWindow.ItemDescription, greatlibrary.ldl::GreatLibrary's
+ * RequirementsText/VariablesText/Tabs.{Gameplay,Historical}.TabPanel,
+ * science.ldl::{ScienceManagementDialog.CurrentResearch.Description,
+ * SciAdvanceScreen.Background.{Message,GlStats}} supply inherited styles.
+ * This shared consumer registry gates actual document dispatch AND metrics:
+ * do not measure every installed article in unrelated button/map/header fonts.
+ * Keep original word kerning, non-ASCII glyphs, style/line height, links,
+ * scroll/hit geometry, exact native faces and current source node ownership.
+ */
+/// Only actual rich-document destinations; other controls use ordinary text.
+const fn paths(kind:ManagerKind)->&'static [&'static str] {
+    match kind {
+        ManagerKind::Build=>&["ItemDescription"],
+        ManagerKind::Science=>&["CurrentResearch.Description"],
+        ManagerKind::Research=>&["Background.Message","Background.GlStats"],
+        ManagerKind::Library=>&["RequirementsText","VariablesText","Tabs.Gameplay.TabPanel.GameplayText","Tabs.Historical.TabPanel.HistoricalText"],
+        ManagerKind::Empire|ManagerKind::National|ManagerKind::City|ManagerKind::Unit|ManagerKind::Army|ManagerKind::Trade|ManagerKind::Diplomacy|ManagerKind::DiplomacyDetails|ManagerKind::DiplomacyReview|ManagerKind::Statistics|ManagerKind::Graphics|ManagerKind::Sound|ManagerKind::Music|ManagerKind::MusicTrack=>&[],
+    }
+}
+/// Resolve CURRENT actual document styles, never a cached source-pointer guess.
+pub(super) fn fonts(ui:&ManagementUi)->alloc::collections::BTreeSet<super::typography::SourceFont> {
+    let mut fonts=alloc::collections::BTreeSet::new();
+    for (&kind,root) in ui.layouts.iter() {
+        for path in paths(kind) {if let Some(node)=path.split('.').try_fold(root,|node,part|node.child(part)){fonts.insert(super::typography::SourceFont::from_node(node));}}
+    }
+    fonts
+}
 /// Source article identity and section for each actual C++ hypertext callback.
 fn document<'catalog>(
     ui: &'catalog ManagementUi,
@@ -232,6 +267,7 @@ fn document<'catalog>(
     view: &ManagerView,
     path: &str,
 ) -> Option<(Cow<'catalog, LibraryDocument>, String)> {
+    if !paths(view.kind).contains(&path) {return None;}
     if view.kind == ManagerKind::Research {
         return Some((Cow::Owned(super::research_content::document(ui,state,view,path)?), String::new()));
     }

@@ -170,7 +170,15 @@ pub(super) fn measure(
     measure: impl Fn(&SourceFont, &str) -> u32,
     line_height: impl Fn(&SourceFont) -> u32,
 ) {
-    let mut texts: BTreeSet<String> = (' '..='~').map(|character| character.to_string()).collect();
+    /* The actual article dispatch/LDL provenance lives beside articles::paths.
+     * All source styles retain exact ASCII advances/line height; only current
+     * document styles need the catalog's whole-word/non-ASCII geometry. This
+     * removes an unused all-words x all-control-styles startup cross product,
+     * never substitutes summed glyphs for an actual document's native kerning.
+     */
+    let glyphs: BTreeSet<String> = (' '..='~').map(|character| character.to_string()).collect();
+    let mut texts=glyphs.clone();
+    let consumers=super::articles::fonts(ui);
     for span in ui
         .library
         .catalog
@@ -192,7 +200,7 @@ pub(super) fn measure(
         .into_iter()
         .map(|font| {
             let metrics = FontMetrics {
-                words: texts
+                words: if consumers.contains(&font) {&texts}else{&glyphs}
                     .iter()
                     .map(|text| (text.clone(), measure(&font, text)))
                     .collect(),
