@@ -1,32 +1,51 @@
 //! Renderer-owned retained terrain, independent of radar marker motion.
+use crate::gameplay::{
+    GameplayError,
+    model::{FogState, GameState, MapPoint},
+    runtime::radar::Projection,
+    runtime_error,
+};
 use alloc::collections::BTreeMap;
-use crate::gameplay::{GameplayError, runtime_error, model::{FogState, GameState, MapPoint}, runtime::radar::Projection};
-use sdl2::{pixels::PixelFormatEnum, render::{Texture,TextureCreator}, surface::Surface, video::WindowContext};
+use sdl2::{
+    pixels::PixelFormatEnum,
+    render::{Texture, TextureCreator},
+    surface::Surface,
+    video::WindowContext,
+};
+
+/// Safe native reuse/publication and partial-upload invalidation.
+mod upload;
 
 /// Exact RGB output dependency for a sampled cell; hidden facts never enter it.
-type Rgb = [u8;3];
+type Rgb = [u8; 3];
 
 /// One bounded chart texture and its distinct sampled-cell dependencies.
 #[derive(Default)]
 pub(super) struct TerrainCache<'texture> {
     /// Geometry includes public origin/extents and current logical radar placement.
-    projection:Option<Projection>,
+    projection: Option<Projection>,
     /// Only distinct inverse-sampled cells, never the complete world or markers.
-    samples:Vec<(MapPoint,Rgb)>,
+    samples: Vec<(MapPoint, Rgb)>,
     /// Opaque exact-size terrain, owned by the same creator as gameplay art.
-    texture:Option<Texture<'texture>>,
+    texture: Option<Texture<'texture>>,
 }
 
 /// Preserve the existing radar's visible/remembered color and hidden/missing black.
-fn color(state:&GameState,point:MapPoint)->Rgb {
-    state.tile(point).filter(|tile|tile.fog!=FogState::Hidden).map_or([0_u8;3],|tile| {
-        tile.terrain.fallback_color().into()
-    })
+fn color(state: &GameState, point: MapPoint) -> Rgb {
+    state
+        .tile(point)
+        .filter(|tile| tile.fog != FogState::Hidden)
+        .map_or([0_u8; 3], |tile| tile.terrain.fallback_color().into())
 }
 
 impl<'texture> TerrainCache<'texture> {
     /// Returns whether actual inverse sampling and upload were necessary.
-    pub(super) fn prepare(&mut self,creator:&'texture TextureCreator<WindowContext>,state:&GameState,projection:Projection)->Result<bool,GameplayError> {
+    pub(super) fn prepare(
+        &mut self,
+        creator: &'texture TextureCreator<WindowContext>,
+        state: &GameState,
+        projection: Projection,
+    ) -> Result<bool, GameplayError> {
         /* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::RadarMap::
          * RenderMap retains m_mapSurface; DrawThis -> UpdateMap copies it then
          * overlays RenderViewRect.
@@ -46,32 +65,78 @@ impl<'texture> TerrainCache<'texture> {
          * A warm frame checks distinct cells only, with no inverse pixel loop,
          * allocation, raster or upload. Hidden terrain changes remain invisible.
          */
-        if self.texture.is_some() && self.projection==Some(projection) && self.samples.iter().all(|&(point,previous)|color(state,point)==previous) {return Ok(false);}
-        let rect=projection.plot();
-        let mut surface=Surface::new(rect.width(),rect.height(),PixelFormatEnum::RGBA32).map_err(runtime_error)?;
-        let pitch=usize::try_from(surface.pitch()).map_err(|error|runtime_error(error.to_string()))?;
-        let mut samples=BTreeMap::new();
+        if self.texture.is_some()
+            && self.projection == Some(projection)
+            && self
+                .samples
+                .iter()
+                .all(|&(point, previous)| color(state, point) == previous)
+        {
+            return Ok(false);
+        }
+        let rect = projection.plot();
+        let mut surface = Surface::new(rect.width(), rect.height(), PixelFormatEnum::RGBA32)
+            .map_err(runtime_error)?;
+        let pitch =
+            usize::try_from(surface.pitch()).map_err(|error| runtime_error(error.to_string()))?;
+        let mut samples = BTreeMap::new();
         surface.with_lock_mut(|pixels| {
-            for (y,row) in (rect.y()..rect.bottom()).zip(pixels.chunks_exact_mut(pitch)) {
-                for (x,pixel) in (rect.x()..rect.right()).zip(row.chunks_exact_mut(4_usize)) {
-                    let rgb=projection.tile_at(x,y).map_or([0_u8;3],|point|*samples.entry(point).or_insert_with(||color(state,point)));
-                    pixel.copy_from_slice(&[rgb[0_usize],rgb[1_usize],rgb[2_usize],255_u8]);
+            for (y, row) in (rect.y()..rect.bottom()).zip(pixels.chunks_exact_mut(pitch)) {
+                for (x, pixel) in (rect.x()..rect.right()).zip(row.chunks_exact_mut(4_usize)) {
+                    let rgb = projection.tile_at(x, y).map_or([0_u8; 3], |point| {
+                        *samples.entry(point).or_insert_with(|| color(state, point))
+                    });
+                    pixel.copy_from_slice(&[rgb[0_usize], rgb[1_usize], rgb[2_usize], 255_u8]);
                 }
             }
         });
-        let texture=creator.create_texture_from_surface(&surface).map_err(|error|runtime_error(error.to_string()))?;
-        super::super::frame::texture_sampling(&texture,false)?;
-        self.texture=Some(texture);
-        self.samples=samples.into_iter().collect();
-        self.projection=Some(projection);
+        /* Released ui/aui_ctp2/radarmap.cpp::RadarMap::{RenderMap,UpdateMap,
+         * DrawThis} retains m_mapSurface; controlpanel.ldl::RadarWindow.RadarMap
+         * establishes the unchanged174x174 chart. Our received color change
+         * recreated/deleted an SDL texture, measured3.552ms of a5.514ms radar
+         * update. Reuse compatible native storage, NOT old colors/samples or
+         * marker authority. This surface is explicitly opaque RGBA32; upload
+         * all current bytes with their actual pitch and original blend/nearest
+         * sampling. Other dimensions get a fully uploaded new candidate before
+         * publication; a failed in-place update invalidates possibly partial
+         * pixels so retry cannot mistake them for a warm chart. No geometry,
+         * source inverse sampling, scaling, hidden facts or driver changes.
+         */
+        upload::publish(
+            &mut self.texture,
+            |texture| {
+                let info = texture.query();
+                info.width == rect.width()
+                    && info.height == rect.height()
+                    && info.format == PixelFormatEnum::RGBA32
+            },
+            || {
+                creator
+                    .create_texture_static(PixelFormatEnum::RGBA32, rect.width(), rect.height())
+                    .map_err(|error| runtime_error(error.to_string()))
+            },
+            |texture| {
+                texture.set_blend_mode(surface.blend_mode());
+                surface
+                    .with_lock(|pixels| texture.update(None, pixels, pitch))
+                    .map_err(|error| runtime_error(error.to_string()))?;
+                super::super::frame::texture_sampling(texture, false)
+            },
+        )?;
+        self.samples = samples.into_iter().collect();
+        self.projection = Some(projection);
         Ok(true)
     }
 
     /// A radar-only damage update must follow a real painter with matching chart geometry.
-    pub(super) fn is_prepared(&self,projection:Projection)->bool {self.texture.is_some()&&self.projection==Some(projection)}
+    pub(super) fn is_prepared(&self, projection: Projection) -> bool {
+        self.texture.is_some() && self.projection == Some(projection)
+    }
 
     /// Borrows the last successfully prepared opaque raster.
-    pub(super) const fn texture(&self)->Option<&Texture<'texture>> {self.texture.as_ref()}
+    pub(super) const fn texture(&self) -> Option<&Texture<'texture>> {
+        self.texture.as_ref()
+    }
 }
 
 #[cfg(test)]
