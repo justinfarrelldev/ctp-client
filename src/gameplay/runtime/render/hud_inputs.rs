@@ -31,6 +31,8 @@ pub(in crate::gameplay::runtime) struct Plain {
     buttons:Vec<(&'static str,i32,u32)>,
     /// Exact available own PW/gold labels, including unknown versus known zero.
     balances:(Option<i32>,Option<i32>),
+    /// Admitted pollution pixels/availability, not unrelated observation metadata.
+    pollution:menus::PollutionMeter,
     /// Actual calendar string, not unrelated turn/receipt bookkeeping.
     date:String,
     /// Source optional progress-bar draw and actual current palette RGB.
@@ -136,7 +138,7 @@ impl Plain {
             });
             Ok(Unit {title:panel::unit_title(art,source,selected.kind,ui),single})
         }).transpose()?;
-        Ok(Some(Self {buttons:ui.menu_buttons.iter().map(|button|(button.label,button.x,button.width)).collect(),balances:menus::balances(state),date:crate::gameplay::ui_model::observed::date(state),progress:panel::progress_color(textures,state),unread:ui.messages.unread()>0_usize,panel:Arc::clone(&ui.management.panel),unit,cargo,transport:crate::gameplay::ui_model::transport::widgets(state,ui).into_iter().map(Widget::from).collect(),orders:panel::order_icons(state),radar:state.filters.radar,network:state.network,footer:ui.footer_status(state).into_owned()}))
+        Ok(Some(Self {buttons:ui.menu_buttons.iter().map(|button|(button.label,button.x,button.width)).collect(),balances:menus::balances(state),pollution:menus::pollution(state),date:crate::gameplay::ui_model::observed::date(state),progress:panel::progress_color(textures,state),unread:ui.messages.unread()>0_usize,panel:Arc::clone(&ui.management.panel),unit,cargo,transport:crate::gameplay::ui_model::transport::widgets(state,ui).into_iter().map(Widget::from).collect(),orders:panel::order_icons(state),radar:state.filters.radar,network:state.network,footer:ui.footer_status(state).into_owned()}))
     }
 }
 /// Input/body/reason normalization remains independent of current semantic authority.

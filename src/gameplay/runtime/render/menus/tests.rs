@@ -165,7 +165,50 @@ fn retained_gold_and_public_works_follow_receipts_and_missing_nation_is_unavaila
     );
 }
 
-/// Current visibility schema has no global pollution level/next-trigger pair.
+/// Actual public aggregate drives original inset pixels, never hidden tile sums.
+#[test]
+fn public_pollution_meter_uses_scoped_signed_level_and_explicit_status() {
+    let result = with_canvas((800_u32,600_u32), |canvas| {
+        let _scope = crate::gameplay::display::Scope::new((800_u32,600_u32));
+        let creator = canvas.texture_creator();
+        let textures = GameplayTextures::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2"), &creator, true).map_err(|error|error.to_string())?;
+        for mode in 0_u8..14_u8 {
+            let mut observation = serde_json::json!({"version":"ctp2-public-global-pollution-v1","revision":17_i64,"turn":4_u32,"rules_hash":"pin","status":"available","level":50_i64,"next_trigger":100_i64});
+            match mode {
+                1 => observation["level"] = serde_json::json!(0_i64),
+                2 => observation["level"] = serde_json::json!(-50_i64),
+                3 => observation["level"] = serde_json::json!(200_i64),
+                4 => observation["next_trigger"] = serde_json::json!(0_i64),
+                5 => observation["level"] = serde_json::json!(null),
+                6 => observation["revision"] = serde_json::json!(16_i64),
+                7 => observation["turn"] = serde_json::json!(3_u32),
+                8 => observation["rules_hash"] = serde_json::json!("other"),
+                9 => observation["version"] = serde_json::json!("future"),
+                10 => observation["status"] = serde_json::json!("disabled"),
+                11 => observation["status"] = serde_json::json!("unavailable"),
+                12 => observation["status"] = serde_json::json!("future"),
+                13 => { observation["level"] = serde_json::json!(i64::MAX); observation["next_trigger"] = serde_json::json!(1_i64); }
+                _ => {}
+            }
+            let received:ServerProjection=serde_json::from_value(serde_json::json!({"revision":17_i64,"turn":4_u32,"rules":{"content_hash":"pin"},"global_pollution":observation})).map_err(|error|error.to_string())?;
+            let state=GameState::from_server_projection(&received,1_u8,1_u64);
+            super::draw_resources(canvas,&textures,&state,None).map_err(|error|error.to_string())?;
+            let rect=Rect::new(768_i32,5_i32,26_u32,14_u32);
+            let actual=canvas.read_pixels(Some(rect),PixelFormatEnum::RGBA32)?;
+            canvas.set_draw_color(Color::BLACK); canvas.fill_rect(rect)?;
+            let red=match mode { 0=>13_u32,3|13=>26_u32,_=>0_u32 };
+            if red>0_u32 { canvas.set_draw_color(Color::RGB(255_u8,0_u8,0_u8)); canvas.fill_rect(Rect::new(768_i32,5_i32,red,14_u32))?; }
+            let marker=match mode { 0..=3|13=>None,10=>Some("OFF"),_=>Some("---") };
+            if let Some(marker)=marker { super::draw_centered_text(canvas,None,marker,Rect::new(764_i32,0_i32,36_u32,24_u32),Color::WHITE,false).map_err(|error|error.to_string())?; }
+            let expected=canvas.read_pixels(Some(rect),PixelFormatEnum::RGBA32)?;
+            if actual!=expected {return Err(format!("pollution source meter mode {mode} mismatches"));}
+        }
+        Ok(())
+    });
+    assert!(result.is_ok(),"public meter pixels: {result:?}");
+}
+
+/// Legacy visibility schema has no global pollution level/next-trigger pair.
 /// Observed tile pollution or static rules cannot become a false zero meter.
 #[test]
 fn pollution_without_global_authority_is_visibly_unavailable_not_a_zero_bar() {
@@ -179,7 +222,7 @@ fn pollution_without_global_authority_is_visibly_unavailable_not_a_zero_bar() {
         let state = GameState::from_server_projection(&received, 1_u8, 1_u64);
         super::draw_resources(canvas, &textures, &state, None)
             .map_err(|error| error.to_string())?;
-        let rect = Rect::new(767_i32, 7_i32, 28_u32, 14_u32);
+        let rect = Rect::new(768_i32, 5_i32, 26_u32, 14_u32);
         let actual = canvas.read_pixels(Some(rect), PixelFormatEnum::RGBA32)?;
         canvas.set_draw_color(Color::BLACK);
         canvas.fill_rect(rect)?;

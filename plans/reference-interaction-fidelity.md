@@ -1,5 +1,11 @@
 # CTP2 reference interaction fidelity
 
+## November 9 public global pollution alignment
+
+- [x] Server `docs/global-pollution-observation.md`/`engine/global_pollution_observation.go::Inspector.GlobalPollution` and released `DomesticControlPanel.cpp::domesticcontrolpanel_PollutionDrawCallback` audited. Same-snapshot version/revision/turn/rules binding; signed level/next-trigger admitted only for available status. Disabled is OFF, unavailable/unsupported/stale/incomplete is ---, never hidden-tile sums or fake0. Preserve36px source control/current UI scale; original inset4/6/5/5, black/red ratio. Fix original divide-by-zero and red overpainting frame rather than port them.
+- [x] Actual native14-case pixel RED→GREEN covers positive/zero/negative/over-trigger/extreme signed input, missing/zero trigger, stale revision/turn/pin/version and statuses. Retained HUD regression covers received ratio changes, identical truncated pixels, disabled and unavailable; actual paint counts1→2→2→3→4. No tests write files/use services; no server/assets/protected changes.
+- [x] Three native meter/balance tests plus50 retained-layer LLVM tests GREEN; freshly recollected changed mappings with matching all-feature library/toolchain, unchanged preceding1406-case profiles retained,89.19% lines/no mapping warnings. Required lint-fix/strict lint pass. Normal unchanged hooks enforce full tests and dedicated build. This supersedes the global-observation absence handoff below, not legacy/native server activation or unrelated transport/economy acceptance.
+
 ## Gameplay output resolution
 
 Acceptance boundary: source-size metrics and existing UI scale/input remain unchanged; raster density follows drawable pixels and overlay magnification. Main menu is untouched. Original `ui/aui_common/aui_ui.cpp::aui_UI/CreateScreen`, `aui_textbase.cpp::TextReloadFont`, `aui_bitmapfont.cpp::DrawString`, `gfx/tilesys/tiledmap.cpp::TiledMap` and installed English `ctp_template.ldl::CTP2_STANDARD_FONT`, `civ3.ldl::TiledMapFontStringTable`, `controlpanel.ldl::MainMenu/ControlPanelWindow.ControlPanel.ControlTabPanel.UnitTab.TabPanel` establish screen/font contracts. HiDPI/vector-density selection is a modern client correction, not an original scaling rule.

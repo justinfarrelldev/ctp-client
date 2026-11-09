@@ -100,13 +100,14 @@ pub(super) fn draw_top_menu(
  * invalidation; unknown uses source-style ASCII--- as a modern protocol fallback.
  *
  * domesticcontrolpanel_PollutionDrawCallback uses GLOBAL current pollution /
- * GetNextTrigger, not local visible tile pollution or own city output. Current
- * server333ca878 visibility.Projection exposes neither global getter. Explicitly
- * show an unavailable marker rather than the old hard-coded black/known-zero
- * meter; never reconstruct the world/trigger from hidden tiles or static rules.
- * Its white--- over original black meter is an intentional availability signal,
- * not a claimed retail metric/value or added server contract. The required
- * versioned global getter handoff remains in the linked interaction checklist.
+ * GetNextTrigger, not local visible tile pollution or own city output. Server
+ * engine/global_pollution_observation.go::Inspector.GlobalPollution now supplies
+ * the retained public aggregate. Bind its version/revision/turn/pin to the SAME
+ * snapshot. Callback inset is left+4/right-6/top+5/bottom-5, black then red.
+ * Clamp red to that interior (original could overpaint its frame), handle zero
+ * threshold without original division-by-zero, and use integer wide arithmetic.
+ * White--- (unavailable) and OFF (disabled) are explicit protocol additions,
+ * never a claimed retail value; signed negative known levels paint empty.
  */
 /// Explicit kind prevents absent monetary data being confused with a zero meter.
 enum Readout {
@@ -114,14 +115,62 @@ enum Readout {
     Balance(Option<i32>),
     /// Existing source-color meter, independent of numeric monetary labels.
     Meter(Color),
-    /// Global pollution authority is absent in the current server contract.
-    UnavailableMeter,
+    /// Public pollution uses original insets and an explicit availability state.
+    Pollution(PollutionMeter),
+}
+
+/// Exact drawable pollution state, also included in retained HUD dependencies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::gameplay::runtime) enum PollutionMeter {
+    /// Admitted ratio converted to the original26px interior.
+    Available(u32),
+    /// Explicitly disabled by the pinned game rules.
+    Disabled,
+    /// Missing, unsupported, stale or incomplete observation.
+    Unavailable,
+}
+
+/// Admit only this snapshot's public aggregate, never tile/city approximations.
+pub(in crate::gameplay::runtime) fn pollution(state: &GameState) -> PollutionMeter {
+    let Some(viewer) = state.viewer.as_ref() else { return PollutionMeter::Unavailable; };
+    let Some(observation) = viewer.interface.global_pollution.as_ref() else { return PollutionMeter::Unavailable; };
+    if observation.version != "ctp2-public-global-pollution-v1"
+        || observation.revision != viewer.revision || observation.turn != viewer.turn
+        || observation.rules_hash.is_empty()
+        || viewer.interface.rules.as_ref().and_then(|rules| rules["content_hash"].as_str()) != Some(observation.rules_hash.as_str())
+    { return PollutionMeter::Unavailable; }
+    match observation.status.as_str() {
+        "disabled" => PollutionMeter::Disabled,
+        "available" => {
+            let (Some(level), Some(trigger)) = (observation.level, observation.next_trigger) else { return PollutionMeter::Unavailable; };
+            if trigger <= 0_i64 { return PollutionMeter::Unavailable; }
+            let width = i128::from(level.max(0_i64)).saturating_mul(26_i128).checked_div(i128::from(trigger)).unwrap_or(0_i128).clamp(0_i128,26_i128);
+            PollutionMeter::Available(u32::try_from(width).unwrap_or(0_u32))
+        }
+        _ => PollutionMeter::Unavailable,
+    }
 }
 
 /// Exact drawable balances shared by painting and scoped HUD invalidation.
 pub(super) fn balances(state:&GameState)->(Option<i32>,Option<i32>) {
     let known=!state.authoritative||state.viewer.as_ref().is_some_and(|viewer|viewer.diplomacy.is_some());
     (known.then_some(state.public_works),known.then_some(state.gold))
+}
+
+/// Paint original pollution interior; availability markers are protocol additions.
+fn draw_pollution(canvas: &mut Canvas<Window>, font: Option<&Font<'_, '_>>, right: i32, value: PollutionMeter) -> Result<(),GameplayError> {
+    canvas.set_draw_color(Color::BLACK);
+    canvas.fill_rect(Rect::new(right.saturating_add(4_i32),5_i32,26_u32,14_u32)).map_err(runtime_error)?;
+    match value {
+        PollutionMeter::Available(width) => {
+            if width > 0_u32 {
+                canvas.set_draw_color(Color::RGB(255_u8,0_u8,0_u8));
+                canvas.fill_rect(Rect::new(right.saturating_add(4_i32),5_i32,width,14_u32)).map_err(runtime_error)?;
+            }
+        }
+        PollutionMeter::Disabled | PollutionMeter::Unavailable => draw_centered_text(canvas,font,if value == PollutionMeter::Disabled {"OFF"} else {"---"},Rect::new(right,0_i32,36_u32,24_u32),Color::WHITE,false)?,
+    }
+    Ok(())
 }
 
 /// Mirrors `ctp2_MenuBar::AddChild`: counters and icons fill from the right.
@@ -134,7 +183,7 @@ fn draw_resources(
     let mut right = display::signed().0;
     let (public_works,gold)=balances(state);
     for (icon, width, readout) in [
-        ("upic36.rim", 36_u32, Readout::UnavailableMeter),
+        ("upic36.rim", 36_u32, Readout::Pollution(pollution(state))),
         ("upic35.rim", 36_u32, Readout::Meter(Color::RGB(255, 255, 0))),
         ("upic33.rim", 82_u32, Readout::Balance(public_works)),
         ("upic34.rim", 82_u32, Readout::Balance(gold)),
@@ -148,7 +197,7 @@ fn draw_resources(
             );
             draw_art(canvas, textures, "uptb03.rim", cap_x, 0)?;
         }
-        let meter=match readout {Readout::Meter(color)=>Some(color),Readout::UnavailableMeter=>Some(Color::BLACK),Readout::Balance(_)=>None};
+        let meter=match readout {Readout::Meter(color)=>Some(color),Readout::Pollution(_) | Readout::Balance(_)=>None};
         if let Some(color) = meter {
             canvas.set_draw_color(color);
             canvas
@@ -162,7 +211,7 @@ fn draw_resources(
         }
         match readout {
             Readout::Balance(value)=>draw_centered_text(canvas,font,&value.map_or_else(||"---".to_owned(),|amount|amount.to_string()),Rect::new(right,0_i32,width,24_u32),Color::RGB(50_u8,50_u8,50_u8),false)?,
-            Readout::UnavailableMeter=>draw_centered_text(canvas,font,"---",Rect::new(right,0_i32,width,24_u32),Color::WHITE,false)?,
+            Readout::Pollution(value)=>draw_pollution(canvas,font,right,value)?,
             Readout::Meter(_)=>{},
         }
         if let Some(texture) = textures.ui_texture(icon) {

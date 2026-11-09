@@ -31,6 +31,23 @@ fn change(case:u8,state:&mut GameState,view:&mut InGameUiModel) {
     }
 }
 
+/// Received global pollution changes invalidate only when actual meter pixels differ.
+#[test]
+fn plain_hud_admits_public_pollution_changes_and_availability() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _screen=display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();
+        let mut textures=GameplayTextures::with_creator_for_test(&creator);let mut state=selected();let view=InGameUiModel::default();let camera=Camera::centered_on_selected(&state);let mut paints=0_usize;
+        for (level,status,expected) in [(0_i64,"available",1_usize),(50_i64,"available",2_usize),(51_i64,"available",2_usize),(51_i64,"disabled",3_usize),(51_i64,"unavailable",4_usize)] {
+            let viewer=state.viewer.as_mut().expect("viewer");
+            viewer.interface.rules=Some(serde_json::json!({"content_hash":"pin"}).into());
+            viewer.interface.global_pollution=Some(serde_json::from_value(serde_json::json!({"version":"ctp2-public-global-pollution-v1","revision":7_i64,"turn":1_u32,"rules_hash":"pin","status":status,"level":level,"next_trigger":100_i64})).expect("received public aggregate"));
+            ui(canvas,&mut textures,&state,&view,&camera,None.into(),|target,textures| {paints=paints.saturating_add(1_usize);render::radar::draw_radar(target,textures,&state,&camera)}).map_err(|error|error.to_string())?;
+            assert_eq!(paints,expected,"actual retained pollution admission {level}/{status}");
+        }
+        Ok(())
+    });assert!(result.is_ok(),"pollution HUD repaint: {result:?}");
+}
+
 /// Neither hidden map detail nor closed-manager/command/audio bookkeeping is HUD paint.
 #[test]
 fn plain_hud_reuses_pixels_after_unrelated_same_revision_model_and_ui_updates() {

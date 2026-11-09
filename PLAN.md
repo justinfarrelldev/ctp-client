@@ -7,7 +7,8 @@
 Acceptance scope: [requested alignment](server-alignment-nov-9-2026.md). Preserve prior priorities below; integrate read-only server contracts without rewriting immutable pins or fabricating unavailable values.
 
 - [x] Candidate research estimates: own offered candidate, exact snapshot revision/turn/player/rules binding, stale/unknown/stalled cases and selection without commands. Focused RED→GREEN twelve-scope regression; nine chooser cases, fresh1406-test all-feature LLVM89.18% lines, lint-fix/strict lint pass; normal hooks/build enforce commit. Dependency: server candidate forecast projection. Detail: [Science checklist](plans/science-manager-reference-parity.md).
-- [ ] Global pollution and economy/rush timing: authoritative public observation and received city prices/yields/balances, explicit disabled/unavailable states.
+- [x] Public global pollution: scoped authoritative signed level/next-trigger meter, explicit OFF/---, original inset/black-red ratio, safe zero/overflow/overpaint handling and retained HUD invalidation. Native14-mode RED→GREEN,3 meter+50 retained tests/current mapped89.19% LLVM lines, lint-fix/strict lint pass; normal hooks/build enforce commit. [Evidence](plans/reference-interaction-fidelity.md#november-9-public-global-pollution-alignment).
+- [ ] Economy/rush timing: received city prices/yields/balances and awaiting-owner-begin status; immutable legacy pins remain unchanged.
 - [ ] Whole-army/adjacent boarding and unloading: exact server offers/envelopes, receipt-only membership and carrier audio, invalid/full/private negatives; Coracle/Longship movement offers remain authoritative.
 - [ ] Cursor/button anchored zoom and zoomed map annotations; retail minimap source specification and chart with drag/zoom additions, unchanged UI scaling.
 - [ ] Retail post-move deselection, context Move click isolation, doubled optional camera acceleration with slight deceleration.

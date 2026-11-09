@@ -117,6 +117,25 @@ impl Forecast {
     }
 }
 
+/// Public retained global history observation, not visible-tile pollution sums.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub struct GlobalPollution {
+    /// Supported observation schema.
+    pub version: String,
+    /// Exact surrounding snapshot revision.
+    pub revision: i64,
+    /// Exact surrounding turn.
+    pub turn: u32,
+    /// Immutable rules content hash.
+    pub rules_hash: String,
+    /// Available, disabled or unavailable; unknown statuses are unavailable.
+    pub status: String,
+    /// Signed source level; reduction can legitimately make this negative.
+    pub level: Option<i64>,
+    /// Next authoritative phase threshold; absence is not zero.
+    pub next_trigger: Option<i64>,
+}
+
 /// Own-player price and estimate for one offered research choice.
 ///
 /// Server `engine/research_candidate_forecast.go` owns switch-progress semantics;

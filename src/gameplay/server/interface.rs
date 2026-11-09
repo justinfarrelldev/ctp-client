@@ -199,6 +199,9 @@ pub struct ServerInterface {
     /// Public extents independent of discovered cells.
     #[serde(default)]
     pub world: Option<super::v2::World>,
+    /// Public global history/trigger pair, scoped to this snapshot only.
+    #[serde(default)]
+    pub global_pollution: Option<super::v2::GlobalPollution>,
     /// Pinned authoritative date, if available.
     #[serde(default)]
     pub calendar: Option<super::v2::Calendar>,
