@@ -20,6 +20,40 @@ fn fixture() -> (ManagementUi, GameState) {
     )
 }
 
+/// Server candidate estimates remain scoped to the enclosing immutable viewer.
+#[test]
+fn candidate_estimates_are_distinct_scoped_and_never_select_research() {
+    let (mut ui, original) = fixture();
+    for mode in 0_u8..12_u8 {
+        let mut state = original.clone();
+        let viewer = state.viewer.as_mut().expect("viewer");
+        viewer.interface.viewer_player_id = Some(json!("human"));
+        viewer.interface.rules = Some(json!({"content_hash":"pin"}).into());
+        let mut candidate = json!({"version":"ctp2-research-candidate-forecast-v1","player_id":"human","candidate_id":"ADVANCE_IRON_WORKING","revision":7_i64,"turn":1_u32,"rules_hash":"pin","cost":120_i64,"progress":20_i64,"progress_policy":"preserve-on-switch","status":"estimated","rate":10_i64,"turns":10_u32,"assumption":"constant-current-economy"});
+        match mode {
+            1 => candidate["revision"] = json!(6_i64),
+            2 => candidate["turn"] = json!(2_u32),
+            3 => candidate["player_id"] = json!("foreign"),
+            4 => candidate["rules_hash"] = json!("other"),
+            5 => candidate["version"] = json!("future"),
+            6 => candidate["status"] = json!("stalled"),
+            7 => candidate["status"] = json!("unavailable"),
+            8 => { candidate["status"] = json!("completed"); candidate["turns"] = json!(0_u32); }
+            9 => candidate["turns"] = json!(null),
+            10 => candidate["candidate_id"] = json!("ADVANCE_BALLISTICS"),
+            _ => {}
+        }
+        let candidates = if mode == 11 { json!([candidate.clone(),candidate]) } else { json!([candidate]) };
+        viewer.interface.research = Some(serde_json::from_value(json!({"target_id":"ADVANCE_BALLISTICS","available":["ADVANCE_IRON_WORKING","ADVANCE_BALLISTICS"],"candidate_forecasts":candidates})).expect("server candidate wire contract"));
+        ui.open(ManagerKind::Research, &state, None);
+        let before = state.clone();
+        select(&mut ui, &state, "ADVANCE_IRON_WORKING");
+        let expected = match mode { 0 => "10", 8 => "0", _ => "-" };
+        assert_eq!(label(&ui.widgets(&state), "Background.TurnsBox"), expected, "candidate scope mode {mode}");
+        assert_eq!(state, before, "highlighting never mutates research or issues commands");
+    }
+}
+
 /// Exact source descriptor, never coordinate/text ambiguity.
 fn label<'widgets>(widgets: &'widgets [ManagerWidget], id: &str) -> &'widgets str {
     &widgets

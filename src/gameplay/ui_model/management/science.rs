@@ -87,17 +87,44 @@ pub(super) fn description_target<'data>(
         .map(String::as_str)
         .or_else(|| current_target(state))
 }
-/// Only the received active-target estimate is available, never a counterfactual.
-/// Server forecasts already include their assumption; do not port engine's +1.
+/* Released ctp2_source/ctp2_code/ui/interface/sci_advancescreen.cpp::
+ * sci_advancescreen_ListCallback (around 554–604) computes TurnsToNextAdvance
+ * for the HIGHLIGHTED item, writing science.ldl::SciAdvanceScreen.Background.
+ * TurnsBox without selecting research. ScienceManagementDialog::UpdateScience
+ * instead displays active work. Server engine/research_candidate_forecast.go::
+ * ResearchCandidate provides adjusted price/progress and the actual pin's switch
+ * rule; do not calculate either locally or add the original UI's +1 again.
+ * Bind candidate observations to this viewer/revision/turn/rules; ambiguous or
+ * malformed candidates remain unavailable, never borrow the active estimate.
+ */
+/// Returns only a finite received estimate for the exact highlighted advance.
 pub(super) fn turns(state: &GameState, id: &str) -> Option<u32> {
-    if current_target(state) != Some(id) {
-        return None;
-    }
     let viewer = state.viewer.as_ref()?;
-    viewer.interface.research.as_ref()?.forecast.as_ref()
-        .filter(|forecast| forecast.revision == viewer.revision
-            && matches!(forecast.status.as_str(), "estimated" | "completed"))
-        .and_then(|forecast| forecast.turns)
+    let research = viewer.interface.research.as_ref()?;
+    if research.available.iter().any(|available| available == id)
+        && !research.advances.iter().any(|known| known == id)
+    {
+        let mut candidates = research.candidate_forecasts.iter().filter(|candidate| candidate.candidate_id == id);
+        if let Some(candidate) = candidates.next() {
+            if candidates.next().is_some()
+                || candidate.version != "ctp2-research-candidate-forecast-v1"
+                || candidate.turn != viewer.turn
+                || viewer.interface.viewer_player_id.as_ref().and_then(serde_json::Value::as_str) != Some(candidate.player_id.as_str())
+                || candidate.player_id.is_empty()
+                || candidate.rules_hash.is_empty()
+                || viewer.interface.rules.as_ref().and_then(|rules| rules["content_hash"].as_str()) != Some(candidate.rules_hash.as_str())
+            { return None; }
+            return finite_turns(&candidate.forecast, viewer.revision);
+        }
+    }
+    if current_target(state) != Some(id) { return None; }
+    finite_turns(research.forecast.as_ref()?, viewer.revision)
+}
+
+/// Unavailable and stalled estimates never become numeric zero.
+fn finite_turns(forecast: &crate::gameplay::server::v2::Forecast, revision: i64) -> Option<u32> {
+    (forecast.revision == revision && matches!(forecast.status.as_str(), "estimated" | "completed"))
+        .then_some(forecast.turns).flatten()
 }
 /// Shared source labels for both radial and numeric turn controls; no target is
 /// blank, unprojected research unavailable, and an active unknown estimate '-'.

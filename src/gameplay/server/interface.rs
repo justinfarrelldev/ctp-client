@@ -149,6 +149,9 @@ pub struct Research {
     /// Effective current research estimate.
     #[serde(default)]
     pub forecast: Option<super::v2::Forecast>,
+    /// Snapshot-owned estimates for each offered candidate, never command tokens.
+    #[serde(default, deserialize_with = "deserialize_nullable_vec")]
+    pub candidate_forecasts: Vec<super::v2::ResearchCandidateForecast>,
     /// Authoritative accumulated research.
     #[serde(default)]
     pub progress: i64,

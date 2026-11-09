@@ -2,6 +2,17 @@
 
 **Single entry point.** This file owns priorities, remaining scope and the 33-screen acceptance ledger. The linked files below are detailed checklists/evidence, not competing plans or separate completion targets. Do not create another plan for a small slice; update this file and the relevant existing detail checklist. Completed component plans are retired into the ledger below and remain recoverable from Git.
 
+## November 9 server alignment (active)
+
+Acceptance scope: [requested alignment](server-alignment-nov-9-2026.md). Preserve prior priorities below; integrate read-only server contracts without rewriting immutable pins or fabricating unavailable values.
+
+- [x] Candidate research estimates: own offered candidate, exact snapshot revision/turn/player/rules binding, stale/unknown/stalled cases and selection without commands. Focused RED→GREEN twelve-scope regression; nine chooser cases, fresh1406-test all-feature LLVM89.18% lines, lint-fix/strict lint pass; normal hooks/build enforce commit. Dependency: server candidate forecast projection. Detail: [Science checklist](plans/science-manager-reference-parity.md).
+- [ ] Global pollution and economy/rush timing: authoritative public observation and received city prices/yields/balances, explicit disabled/unavailable states.
+- [ ] Whole-army/adjacent boarding and unloading: exact server offers/envelopes, receipt-only membership and carrier audio, invalid/full/private negatives; Coracle/Longship movement offers remain authoritative.
+- [ ] Cursor/button anchored zoom and zoomed map annotations; retail minimap source specification and chart with drag/zoom additions, unchanged UI scaling.
+- [ ] Retail post-move deselection, context Move click isolation, doubled optional camera acceleration with slight deceleration.
+- [ ] Final requirement audit, ≥80% valid coverage, strict lint and normal atomic commits/hooks/build.
+
 ## Current renderer implementation goal (ordered 2 → 1 → 3 → 4 → 5)
 
 Existing detail and acceptance evidence: [renderer implementation checklist](plans/local-game-resync-investigation.md#renderer-implementation-checklist). Each independently reviewable workflow uses focused RED → GREEN → refactor, fileless mocks, exact native pixels/work counts where relevant, ≥80% valid coverage, lint-fix/strict lint and a normal commit with unchanged hooks. Preserve all source geometry, animation/shadows, resolution, authority, Windows portability and independent audio/network/input responsiveness. No Python is planned; any necessary new Python must be reusable under repository tools and formatted/type-checked.

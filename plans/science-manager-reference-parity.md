@@ -2,6 +2,12 @@
 
 Parent/priority owner: [PLAN.md](../PLAN.md#execution-order), with full-screen-reference-parity.md as comparison/source detail. Current UI screen work starts here. Reference: images/ctp2_references/science-manager-opened.png. Local original ScienceManagementDialog.cpp, sci_AdvanceScreen implementation, science.ldl and inherited ctp_template nodes are authority; follow called code and distinguish original/reference/installation variants. Original assets/strings/fonts read-only; no copied images/text databases.
 
+## November 9 candidate-forecast integration
+
+- [x] Read current server `docs/research-candidate-forecasts.md`, `engine/research_candidate_forecast.go::ResearchCandidate` and released `sci_advancescreen_updateData`/TurnsToNextAdvance. Decode detached candidate prices/progress/policy plus estimates; highlighted offered ID uses its own forecast, never active-target substitution. Legacy active-only projections retain their prior behavior.
+- [x] Focused runtime RED: Iron Working shows '-' instead of its own10 turns. GREEN: twelve in-memory descriptor cases cover distinct estimate, revision/turn/player/rules/version mismatch, stalled/unavailable/missing turns, completed0, wrong ID, duplicate ambiguity and no canonical mutation/command on highlighting. Existing nine chooser tests pass. No server edits, assets copied, network calls or test filesystem mutation.
+- [x] `cargo make lint-fix` and strict `cargo make lint` pass after doc/numeric suffix fixes. Fresh all-feature full-library LLVM coverage:1406 tests,89.18% lines (>=80%). Normal unchanged commit hooks supply full tests/dedicated native build. This supersedes the candidate-contract absence findings below; historical offer/pin/full-screen findings are not silently accepted.
+
 ## November 6 Research screenshot follow-up
 
 - [x] `nov-6-2026-text-cut-off-in-research.png`: native source-font RED reproduces Aqueduct's missing final glyph at dense2x output (1x intact). Released `ui/aui_common/aui_hypertextbase.cpp::DrawThisHyperText` gives DrawString the whole text-pane clip, not each hyperstatic's placement/hit rectangle. Shared article descriptors now retain exact content clips; native painting uses them while preserving original word advances/hitboxes/wrapping, fonts, source science.ldl panes and all scaling. Complete-pixel independent unclipped-within-pane oracle covers Aqueduct, completion discovered/Ballistics,1x/2x, pane edges, ancestor intersection and caller-state restoration. No arbitrary padding or widened links.

@@ -117,6 +117,33 @@ impl Forecast {
     }
 }
 
+/// Own-player price and estimate for one offered research choice.
+///
+/// Server `engine/research_candidate_forecast.go` owns switch-progress semantics;
+/// this detached observation must stay with its surrounding game snapshot.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub struct ResearchCandidateForecast {
+    /// Supported observation schema.
+    pub version: String,
+    /// Authenticated recipient, not a nation alias.
+    pub player_id: String,
+    /// Exact offered advance.
+    pub candidate_id: String,
+    /// Snapshot turn.
+    pub turn: u32,
+    /// Immutable rules content hash.
+    pub rules_hash: String,
+    /// Difficulty/knowledge-adjusted full price, when available.
+    pub cost: Option<i64>,
+    /// Applicable progress under the actual pin's switching policy.
+    pub progress: Option<i64>,
+    /// Server-reported retain/preserve/reset policy; never simulated here.
+    pub progress_policy: String,
+    /// Revision-bound estimate and explicit availability status.
+    #[serde(flatten)]
+    pub forecast: Forecast,
+}
+
 /// Observed semantic city-art facts, not inferred culture or filenames.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
