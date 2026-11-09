@@ -54,6 +54,10 @@ fn gameplay_original_installed_unit_tables_resolve_distinct_settler_warrior_arch
         production.voice(),
         "production uses original voice volume, not SFX"
     );
+    let completed=SoundRequest::Game(GameplaySound::ProductionComplete);
+    assert_eq!(units.entry(&manifest,&completed),Some("GUSV00A.WAV"),"original Building Complete recording");
+    assert!(completed.voice(),"BuildQueue::BuildFront uses original voice volume too");
+    assert!(manifest.required_entries().iter().any(|entry|entry=="GUSV00A.WAV"),"startup loading must include the actual completion WAV");
     assert!(
         !SoundRequest::Game(GameplaySound::UiClick).voice(),
         "UI clicks retain effects volume"

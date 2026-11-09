@@ -49,9 +49,13 @@ pub enum SoundRequest {
     SliderDown,
 }
 impl SoundRequest {
+    /* Released gs/gameobj/bldque.cpp::BuildFront/InsertTail/InsertBefore
+     * call AddSound(SOUNDTYPE_VOICE) for BUILDING_COMPLETE/BUILDING_STARTED.
+     * Preserve that original sound-options voice slider, not the effects slider.
+     */
     /// Selects the voice-volume channel independently of the effects slider.
     #[must_use]
-    pub const fn voice(&self) -> bool { match *self { Self::Unit(_, cue) => cue.voice(), Self::Game(GameplaySound::ProductionStarted) => true, Self::Game(_) | Self::SliderUp | Self::SliderDown => false } }
+    pub const fn voice(&self) -> bool { match *self { Self::Unit(_, cue) => cue.voice(), Self::Game(GameplaySound::ProductionStarted | GameplaySound::ProductionComplete) => true, Self::Game(_) | Self::SliderUp | Self::SliderDown => false } }
 }
 /// Cached symbolic assignments from the installed Units.txt, not hardcoded unit families.
 #[derive(Debug, Default)]

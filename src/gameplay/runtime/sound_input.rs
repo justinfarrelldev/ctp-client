@@ -1,8 +1,13 @@
 //! Presentation sounds at input/received-data boundaries, never guessed gameplay.
 #[cfg(test)]
 mod tests;
+/// Authoritative production start/completion voices, including omitted empty queues.
+#[cfg(test)]
+mod production_tests;
 /// Explicit own transport membership transitions, never passenger footsteps.
 mod transport;
+/// Original production voices use only current own queues and completion notices.
+mod production;
 use super::{Camera, MovementInputState, RuntimeAuthority};
 use crate::gameplay::{GameplayOutcome, audio::{self, GameplaySound, SoundRequest, UnitSound}, model::{GameState, PlayerId}, ui_model::InGameUiModel};
 use sdl2::event::Event;
@@ -62,23 +67,7 @@ pub(super) fn received(before: &GameState, after: &GameState, ui: &mut InGameUiM
     let (Some(old), Some(new)) = (before.viewer.as_ref(), after.viewer.as_ref()) else { return; };
     if old == new { return; }
     transport::received(before,after,ui);
-    /* Released gs/gameobj/bldque.cpp::BuildQueue::InsertTail and InsertBefore
-     * play GAMESOUNDS_BUILDING_STARTED as SOUNDTYPE_VOICE only when the old
-     * queue is empty and m_owner is the visible player. gamesounds.cpp and
-     * sounds.txt map SOUND_ID_BUILDING_STARTED to GUSV00-1A.WAV. The original
-     * editqueue.ldl AddButton callbacks above still own the input: only a
-     * received empty -> nonempty queue, never our unsent/queued click count,
-     * can trigger this production voice. Subsequent duplicate units are silent.
-     */
-    let own_cities: BTreeSet<_> = after.cities.iter().filter(|city| city.owner == PlayerId::Human).map(|city| city.id).collect();
-    let previous_cities: BTreeMap<_, _> = old.cities.iter().map(|city| (city.id.as_str(), city)).collect();
-    for city in &new.cities {
-        if own_cities.contains(&crate::gameplay::model::CityId::from_server_id(&city.id))
-            && previous_cities.get(city.id.as_str()).and_then(|previous| previous.facts["queue"].as_array()).is_some_and(Vec::is_empty)
-            && city.facts["queue"].as_array().is_some_and(|queue| !queue.is_empty()) {
-            ui.sound_requests.push(SoundRequest::Game(GameplaySound::ProductionStarted));
-        }
-    }
+    production::received(old,new,ui);
     let cities: BTreeSet<_> = before.cities.iter().map(|city| city.id).collect();
     let units: BTreeMap<_, _> = old.units.iter().map(|unit| (unit.id.as_str(), unit)).collect();
     for city in &after.cities {

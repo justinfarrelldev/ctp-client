@@ -4,7 +4,7 @@ use crate::gameplay::server::ServerProjection;
 use serde_json::json;
 
 /// Owned received fixture: exact original type is intentionally not a render family.
-fn state(city: bool, moved: bool) -> GameState {
+pub(super) fn state(city: bool, moved: bool) -> GameState {
     let mut value = json!({"revision":7_i64,"turn":1_u32,"viewer_player_id":"me","players":[{"id":"me","nation_id":"ROME","color_index":0_u8}],"tiles":[{"id":"a","x":1_u16,"y":1_u16,"terrain":"TERRAIN_PLAINS"},{"id":"b","x":2_u16,"y":1_u16,"terrain":"TERRAIN_PLAINS"}],"units":[{"id":"u","owner_id":"me","type_id":"UNIT_ARCHER","tile_id":"a","movement":100_i16}],"cities":[]});
     if moved { value["units"][0_usize]["tile_id"] = json!("b"); }
     if city { value["cities"] = json!([{"id":"city","name":"Rome","owner_id":"me","tile_id":"a"}]); }
