@@ -73,7 +73,7 @@ pub(super) fn terminal(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>
 }
 
 /// Existing source/fallback brackets retain their complete outward icon/stroke edges.
-fn selection(textures:&GameplayTextures<'_>,camera:&Camera,position:(i32,i32))->Rect {
+pub(in crate::gameplay::runtime::render) fn selection(textures:&GameplayTextures<'_>,camera:&Camera,position:(i32,i32))->Rect {
     let center=(position.0.saturating_add(i32::try_from(camera.tile_width()).unwrap_or(i32::MAX).div_euclid(2_i32)),position.1.saturating_add(i32::try_from(camera.tile_height()).unwrap_or(i32::MAX).div_euclid(2_i32)));
     // Match inclusive fallback endpoints and its actual existing stroke offsets.
     let stroke=crate::gameplay::runtime::render::movement::movement_feedback_stroke_offsets().iter().map(|offset|offset.saturating_abs()).max().unwrap_or(0_i32);

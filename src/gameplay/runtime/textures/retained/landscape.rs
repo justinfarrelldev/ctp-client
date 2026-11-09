@@ -1,5 +1,5 @@
 //! World-aligned native terrain retention; camera motion is not terrain damage.
-use alloc::{collections::{BTreeMap,BTreeSet,VecDeque},sync::Arc};
+use alloc::{collections::{BTreeMap,BTreeSet,VecDeque},sync::{Arc,Weak}};
 use super::{super::GameplayTextures,Transform};
 use crate::gameplay::{GameplayError,runtime_error,display,model::{GameState,MapPoint},runtime::Camera};
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect,render::{Canvas,Texture,BlendMode},video::Window};
@@ -55,7 +55,21 @@ impl Region {
  */
 /// Opaque identity of exact desired ground inputs; at most current/last-frame owners.
 #[derive(Clone,Default)]
-pub(in crate::gameplay::runtime) struct Scene(Arc<()>);
+pub(in crate::gameplay::runtime) struct Scene(Arc<Change>);
+/// One bounded desired-input transition, not retained canonical history.
+#[derive(Default)]
+struct Change {
+    /// Non-owning previous proof; a broken/multiple transition stays conservative.
+    previous:Weak<Change>,
+    /// Same visible chunk footprints used by painting; None means global damage.
+    damage:Option<Rect>,
+}
+impl Scene {
+    /// A single EXACT ledger transition or no change; unknown history requires full paint.
+    pub(in crate::gameplay::runtime) fn since(&self,old:&Self)->super::scene::Damage {
+        if self==old {super::scene::Damage::Empty}else if self.0.previous.ptr_eq(&Arc::downgrade(&old.0)){self.0.damage.map_or(super::scene::Damage::Full,super::scene::Damage::Rect)}else{super::scene::Damage::Full}
+    }
+}
 impl PartialEq for Scene {fn eq(&self,other:&Self)->bool {Arc::ptr_eq(&self.0,&other.0)}}
 impl Eq for Scene {}
 
@@ -101,14 +115,17 @@ impl<'texture> Cache<'texture> {
     /// Preserve exact unaffected chunks across local observations, not revision guesses.
     fn refresh(&mut self,state:&GameState) {
         if self.state.as_mut().is_some_and(|old|old.validate(state)) {return;}
-        let visible_changed=if let Some(points)=self.state.as_ref().and_then(|old|old.changed(state)) {
-            let visible_changed=!points.is_empty()&&self.view.is_none_or(|view|view.keys().any(|key|self.dependencies.get(&key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))));
+        if let Some(points)=self.state.as_ref().and_then(|old|old.changed(state)) {
             self.dirty.extend(self.chunks.keys().filter(|key|self.dependencies.get(key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))).copied());
-            visible_changed
+            if !points.is_empty() {
+                if let Some(view)=self.view {
+                    let damage=view.keys().filter(|key|self.dependencies.get(key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))).map(|key|Rect::new(key.1.saturating_mul(256_i32).saturating_add(view.origin.0),key.2.saturating_mul(256_i32).saturating_add(view.origin.1),SIDE,SIDE)).reduce(|left,right|left.union(right));
+                    if let Some(damage)=damage {self.scene=Scene(Arc::new(Change {previous:Arc::downgrade(&self.scene.0),damage:Some(damage)}));}
+                }else{self.scene=Scene::default();}
+            }
         } else {
-            self.chunks.clear();self.domains.clear();self.dirty.clear();true
-        };
-        if visible_changed {self.scene=Scene::default();}
+            self.chunks.clear();self.domains.clear();self.dirty.clear();self.scene=Scene::default();
+        }
         self.dependencies.retain(|key,_|self.chunks.contains_key(key));
         self.order.retain(|key|self.chunks.contains_key(key));
         self.state=Some(inputs::Inputs::capture(state));
@@ -128,7 +145,7 @@ pub(in crate::gameplay::runtime) fn inspect(textures:&mut GameplayTextures<'_>,s
 pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,state:&GameState,camera:&Camera,mut paint:impl FnMut(&mut Canvas<Window>,&mut GameplayTextures<'texture>,&Camera)->Result<(),GameplayError>)->Result<(),GameplayError> {
     let transform=Transform::capture(canvas)?;
     let Some(creator)=textures.creator else {return paint(canvas,textures,camera);};
-    let Some(region)=Region::capture(camera,transform.extent).filter(|_region|transform.native_copy()) else {return super::ground(canvas,textures,state,camera,|target,textures|paint(target,textures,camera));};
+    let Some(region)=Region::capture(camera,transform.extent).filter(|_region|{let mut native=transform;native.clip=None;native.native_copy()}) else {return super::ground(canvas,textures,state,camera,|target,textures|paint(target,textures,camera));};
     let Region {xs,ys,origin,zoom:_zoom}=region;
     let mut cache=core::mem::take(&mut textures.retained.landscape);cache.view=Some(region);
     let result=(|| {
@@ -205,7 +222,8 @@ pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,te
             .filter(|key|cache.chunks.get(key).is_some_and(Option::is_some)).take(2_usize).count();
         let enabled=images>1_usize && (canvas.info().flags&2_u32!=0_u32 || cfg!(test));
         let mut presentation=core::mem::take(&mut cache.presentation);
-        let composed=presentation.draw(canvas,creator,camera,transform,damaged,enabled,|target|copy_chunks(target,&cache,Region {xs,ys,origin,zoom}));
+        if damaged {presentation.invalidate();}
+        let composed=if transform.clip.is_none() {presentation.draw(canvas,creator,camera,transform,damaged,enabled,|target|copy_chunks(target,&cache,Region {xs,ys,origin,zoom}))}else{Ok(false)};
         cache.presentation=presentation;
         if composed? {
             #[cfg(test)] {cache.copies.set(cache.copies.get().saturating_add(1_usize));}
@@ -221,6 +239,7 @@ fn copy_chunks(canvas:&mut Canvas<Window>,cache:&Cache<'_>,region:Region)->Resul
         let image=cache.chunks.get(&(zoom,x,y)).ok_or_else(||runtime_error("missing retained terrain chunk".to_owned()))?;
         let sx=i64::from(x).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.0));let sy=i64::from(y).saturating_mul(i64::from(SIDE)).saturating_add(i64::from(origin.1));
         let rect=Rect::new(i32::try_from(sx).map_err(|error|runtime_error(error.to_string()))?,i32::try_from(sy).map_err(|error|runtime_error(error.to_string()))?,SIDE,SIDE);
+        if canvas.clip_rect().is_some_and(|clip|!clip.has_intersection(rect)) {continue;}
         if let Some(image)=image.as_ref() {canvas.copy(image,None,rect).map_err(runtime_error)?;#[cfg(test)] {cache.copies.set(cache.copies.get().saturating_add(1_usize));}}
         // Proven unknown chunks contribute only the existing opaque black backdrop.
     }}

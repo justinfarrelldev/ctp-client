@@ -11,6 +11,14 @@ use crate::gameplay::runtime::textures::{GameplayTextures,actor_atlas};
 use crate::gameplay::runtime::{Camera, MovementInputState};
 use crate::gameplay::{GameplayError, runtime_error};
 
+#[cfg(test)]
+std::thread_local! {/// Count actual actor paint entries, not metadata/picking probes.
+    static PAINTS:core::cell::Cell<usize>=const {core::cell::Cell::new(0_usize)};
+}
+/// Actual draw work only; fileless source-scene damage regressions.
+#[cfg(test)]
+pub(in crate::gameplay::runtime) fn paints(reset:bool)->usize {PAINTS.with(|count|{let value=count.get();if reset {count.set(0_usize);}value})}
+
 /// Frame-local resource art work and exact offscreen bounds.
 mod goods;
 pub(super) use goods::FrameGoods;
@@ -149,6 +157,20 @@ fn draw_presented_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures
     let scene=stacks::prepare_scene(textures,state,camera,input)?;
     for presented in scene {
         if screen.is_some_and(|screen|!bounds::actor(textures,state,camera,input,&presented).has_intersection(screen)) {bounds::terminal(canvas,textures,state,input,&presented);continue;}
+        /* UnitActor source component bounds (bounds.rs) gate native painting,
+         * not picking. Unchanged retained own pixels still get the SAME current
+         * source sample/mask/order in this single prepared-scene traversal.
+         * No second picking preparation, canonical fallback or command rebasing.
+         */
+        if screen.is_some()&&canvas.clip_rect().is_some_and(|clip|!bounds::actor(textures,state,camera,input,&presented).has_intersection(clip)) {
+            if presented.unit.owner==PlayerId::Human {
+                let sampled=presented.sprite.map(|sprite|textures.unit_texture(sprite,presented.pose,presented.duration,input.actors.enabled)).transpose()?.flatten();
+                targets.push(hits::from_draw(&presented,sampled.as_ref(),camera));
+            }
+            bounds::terminal(canvas,textures,state,input,&presented);continue;
+        }
+        #[cfg(test)]
+        PAINTS.with(|count|count.set(count.get().saturating_add(1_usize)));
         let unit = presented.unit;
         let sprite = presented.sprite;
         let duration = presented.duration;

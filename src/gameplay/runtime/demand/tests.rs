@@ -39,6 +39,17 @@ fn actual_frame_demand_ignores_unpainted_source_and_controller_changes() {
     });assert!(result.is_ok(),"actual whole-frame scoped demand: {result:?}");
 }
 
+/// The source painter reads the current retained journey even with no local drag.
+#[test]
+fn received_retained_destination_changes_the_actual_frame_without_a_local_path() {
+    let result=with_canvas((800_u32,600_u32),|canvas| {
+        let _scope=crate::gameplay::display::Scope::new((800_u32,600_u32));let creator=canvas.texture_creator();let mut textures=GameplayTextures::with_creator_for_test(&creator);let mut state=state(false)?;let ui=crate::gameplay::ui_model::InGameUiModel::default();let camera=Camera::centered_on_selected(&state);let input=MovementInputState::default();let mut demand=Demand::<Key>::new();let mut target=frame::new_target(&creator,canvas).map_err(|error|error.to_string())?;
+        let first=Inspection::capture(&demand,&mut textures,&state,&ui,&camera,&input,(800_u32,600_u32)).map_err(|error|error.to_string())?;frame::draw_scaled_frame(canvas,&mut target,&mut textures,&state,&ui,&camera,&input,None).map_err(|error|error.to_string())?;let old=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;first.presented(&mut demand);
+        state.viewer.as_mut().ok_or("viewer")?.interface.movement_orders.push(serde_json::from_value(json!({"unit_id":"warrior","unit_ids":["warrior"],"player_id":"human","target_x":6_u16,"target_y":3_u16,"command_id":"opaque-current-command"})).map_err(|error|error.to_string())?);
+        let current=Inspection::capture(&demand,&mut textures,&state,&ui,&camera,&input,(800_u32,600_u32)).map_err(|error|error.to_string())?;frame::draw_scaled_frame(canvas,&mut target,&mut textures,&state,&ui,&camera,&input,None).map_err(|error|error.to_string())?;assert_ne!(old,canvas.read_pixels(None,PixelFormatEnum::RGBA32)?,"independent full painter proves the existing current server journey is visibly different");assert!(current.needs(&demand),"owner-private retained source journey is a REAL line/label dependency, not unused command metadata");Ok(())
+    });assert!(result.is_ok(),"retained source journey demand: {result:?}");
+}
+
 /// Source pointer art is at native pixels, not rounded175% UI input coordinates.
 #[test]
 fn actual_frame_demand_observes_one_native_pointer_pixel_inside_same_scaled_ui_coordinate() {

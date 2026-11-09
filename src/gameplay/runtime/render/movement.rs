@@ -129,8 +129,13 @@ pub(super) fn planned_path_turn_markers(
 const fn route_style(state:&crate::gameplay::model::GameState)->(Color,bool) {
     if state.authoritative {(MOVEMENT_WAIT_COLOR,false)}else{(MOVEMENT_GO_COLOR,true)}
 }
-/// Draws the currently planned movement path as original-style line segments and turn boxes.
-pub(super) fn draw_planned_path(
+/// One exact route/retained-journey descriptor for native painting and screen damage.
+pub(in crate::gameplay::runtime) mod scene;
+/// Draws the shared actual path descriptor in unchanged source order.
+pub(super) fn draw_planned_path(canvas:&mut Canvas<Window>,input:&MovementInputState,state:&crate::gameplay::model::GameState,camera:&Camera,font:Option<&Font<'_, '_>>)->Result<(),GameplayError> {scene::Scene::capture(state,input).draw(canvas,camera,font)}
+/// Independent original painter retained for order/geometry pixel regressions.
+#[cfg(test)]
+fn draw_planned_reference(
     canvas: &mut Canvas<Window>,
     input: &MovementInputState,
     state: &crate::gameplay::model::GameState,
@@ -395,6 +400,26 @@ mod repaired_tests {
     use super::{route_style,MOVEMENT_WAIT_COLOR};
     use crate::gameplay::{model::GameState,server::ServerProjection};
     use serde_json::json;
+    /// Independent old draw branches certify exact operation order and shared footprint coverage.
+    #[test]
+    fn shared_route_descriptor_preserves_original_lines_markers_and_retained_journey_order() {
+        let result=crate::gameplay::runtime::test_support::with_canvas((800_u32,600_u32),|canvas| {
+            let _scope=crate::gameplay::display::Scope::new((800_u32,600_u32));
+            let source:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"viewer_player_id":"human","turn":1_u32,"world":{"width":8_u16,"height":8_u16,"coordinate_system":"cartesian"},"tiles":[{"id":"a","x":3_u16,"y":3_u16,"terrain":"TERRAIN_PLAINS"},{"id":"b","x":4_u16,"y":3_u16,"terrain":"TERRAIN_PLAINS"}],"units":[{"id":"u","owner_id":"human","type_id":"UNIT_WARRIOR","tile_id":"a","movement":100_u16}]})).map_err(|error|error.to_string())?;
+            for authoritative in [true,false] {
+                let mut state=GameState::from_server_projection(&source,1_u8,42_u64);state.authoritative=authoritative;let camera=crate::gameplay::runtime::Camera::centered_on_selected(&state);let mut input=crate::gameplay::runtime::MovementInputState::default();
+                for case in 0_u8..4_u8 {
+                    match case {
+                        0_u8=>{},1_u8=>{assert!(crate::gameplay::runtime::movement::begin_or_activate_unit_drag(&mut state,&mut input,crate::gameplay::model::MapPoint::new(3_u16,3_u16)),"synthetic own unit activates through actual map semantic");},
+                        2_u8=>input.preview_path_to(&state,crate::gameplay::model::MapPoint::new(4_u16,3_u16)),
+                        _=>{input.cancel_drag();state.viewer.as_mut().ok_or("viewer")?.interface.movement_orders.push(serde_json::from_value(json!({"unit_id":"u","target_x":5_u16,"target_y":3_u16})).map_err(|error|error.to_string())?);}
+                    }
+                    canvas.set_draw_color(sdl2::pixels::Color::BLACK);canvas.clear();super::draw_planned_reference(canvas,&input,&state,&camera,None).map_err(|error|error.to_string())?;let expected=canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)?;let color=canvas.draw_color();
+                    canvas.set_draw_color(sdl2::pixels::Color::BLACK);canvas.clear();super::draw_planned_path(canvas,&input,&state,&camera,None).map_err(|error|error.to_string())?;assert_eq!(expected,canvas.read_pixels(None,sdl2::pixels::PixelFormatEnum::RGBA32)?,"source path order/geometry case{case} authoritative{authoritative}");assert_eq!(color,canvas.draw_color(),"source terminal line/turn primitive state");
+                }
+            }Ok(())
+        });assert!(result.is_ok(),"shared exact source path descriptor: {result:?}");
+    }
     #[test]
     fn repaired_route_intents_never_show_green_legal_paths_or_fabricated_turn_quotes() {
         let viewer:ServerProjection=serde_json::from_value(json!({"revision":7_i64,"turn":1_u32,"contract":{"version":2_u32,"features":{"unit_route_preview":false,"retained_movement_orders":true}},"tiles":[{"id":"a","x":0_u16,"y":0_u16,"terrain":"plains","planning":{"cost":1_i64}}]})).expect("current no-route-preview contract");

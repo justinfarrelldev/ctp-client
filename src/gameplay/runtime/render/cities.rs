@@ -131,7 +131,7 @@ pub(super) fn draw_labels(
 /// Original caption painter remains an independent unculled pixel/state oracle.
 fn draw_labels_mode(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,camera:&Camera,font:Option<&Font<'_,'_>>,cull:bool)->Result<(),GameplayError> {
     if !state.filters.city_names {return Ok(());}
-    let screen=cull.then(||super::actors::bounds::viewport(canvas)).flatten();
+    let screen=cull.then(||super::actors::bounds::viewport(canvas)).flatten().and_then(|screen|canvas.clip_rect().map_or(Some(screen),|clip|screen.intersection(clip)));
     let zoom=i32::try_from(camera.tile_width().div_euclid(94_u32)).unwrap_or(1_i32).max(1_i32);
     let height=u32::try_from(font.map_or(12_i32,|font|font.height())).unwrap_or(12_u32).max(10_u32);
     for city in state.cities.iter().filter(|city| visible(state, city)) {

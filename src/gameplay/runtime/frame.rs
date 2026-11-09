@@ -26,6 +26,9 @@ fn direct_output(output:(u32,u32),logical:(u32,u32))->bool {output==logical && o
 
 #[cfg(test)]
 mod tests;
+/// Installed-art whole-scene damage/fallback/picking/terminal-state regressions.
+#[cfg(test)]
+mod scene_tests;
 
 /// Creates a real drawable-pixel target, not a magnified window-point raster.
 pub(super) fn new_target<'texture>(creator:&'texture TextureCreator<WindowContext>,canvas:&Canvas<Window>) -> Result<Texture<'texture>,GameplayError> {
@@ -110,6 +113,16 @@ pub(super) fn draw_presented<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<W
     let destination = super::viewport::destination(canvas)?;
     canvas.copy(frame,None,destination).map_err(runtime_error)?;
     Ok(targets)
+}
+
+/// Production inspection is shared with the retained scene rather than sampled twice.
+#[expect(clippy::too_many_arguments,reason="Independent borrowed renderer owners plus the already captured exact desired-frame proof")]
+pub(super) fn draw_inspected<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<Window>,frame:&mut Texture<'_>,textures:&mut GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,camera:&Camera,input:&MovementInputState,font:impl Into<super::fonts::RenderFonts<'draw,'ttf,'rwops>>,proof:(&super::demand::Inspection,&crate::display::demand::Demand<super::demand::Key>))->Result<Vec<super::actor_hits::ActorHit>,GameplayError> {
+    let fonts=font.into();let output=canvas.output_size().map_err(runtime_error)?;
+    if !direct_output(output,crate::gameplay::display::map_size()) {return draw_presented(canvas,frame,textures,state,ui,camera,input,fonts);}
+    configure_gameplay_canvas_extent(canvas,output)?;
+    let request=proof.0.scene_request(proof.1,textures,fonts)?;
+    super::textures::retained::scene::draw(canvas,textures,request,fonts.retention_key(),|canvas,textures|render::paint_frame(canvas,textures,state,ui,camera,input,fonts))
 }
 
 /// Downsamples dense vector glyphs/overlay targets without nearest-neighbor steps.

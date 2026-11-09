@@ -380,7 +380,7 @@ fn run_controlled(
             if changed||capture_requested||diagnostic {fps.resume();}
             frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
             let draw_ui=inspection.draw_ui(&ui);
-            let targets=frame::draw_presented(canvas,&mut frame_texture,&mut textures,&state,&draw_ui,&camera,&movement,fonts)?;
+            let targets=frame::draw_inspected(canvas,&mut frame_texture,&mut textures,&state,&draw_ui,&camera,&movement,fonts,(&inspection,&demand))?;
             draw_diagnostic_and_capture(canvas,&mut fps,ui.management.show_fps,capture_requested)?;
             present_frame(canvas,&state,&mut movement,targets);
             control.presented();

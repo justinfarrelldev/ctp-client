@@ -3,9 +3,19 @@ use alloc::{borrow::Cow, collections::BTreeMap, sync::Arc};
 use super::{Camera, MovementInputState, cursor, textures::{GameplayTextures, units::probe::Visual}};
 use crate::{display::demand::Demand, gameplay::{GameplayError, model::{FogState, GameState, MapPoint, PlayerId, UnitId}, ui_model::{InGameUiModel,battle::Side}}};
 
+/// Exact desired pixels plus a renderer-only proof lease, NEVER authority identity.
+pub(super) struct Key {
+    /// Complete typed drawable values; independent states still compare exact content.
+    pixels:Values,
+    /// Shared ONLY after actual drawable equality, to identify a completed native scene.
+    lease:Arc<()>,
+}
+impl core::ops::Deref for Key {type Target=Values;fn deref(&self)->&Values {&self.pixels}}
+impl PartialEq for Key {fn eq(&self,other:&Self)->bool {Arc::ptr_eq(&self.lease,&other.lease)||self.pixels==other.pixels}}
+impl Eq for Key {}
 /// Immutable frame dependencies; time and controller tick bookkeeping are excluded.
 #[derive(PartialEq,Eq)]
-pub(super) struct Key {
+pub(super) struct Values {
     /// Unproved/overlapping UI consumers alone retain complete authorized model equality.
     state:Option<Arc<GameState>>,
     /// Same exact ordinary HUD decisions, or conservative complete exceptional UI.
@@ -26,6 +36,8 @@ pub(super) struct Key {
     ground:super::textures::retained::landscape::Scene,
     /// Drawable route and cursor dependencies, not prior picking descriptors.
     input:Input,
+    /// Actual ordered local/server path lines/labels, shared with the painter.
+    paths:super::render::movement::scene::Scene,
     /// Source actor samples, with no raw pointer or elapsed-time-only identity.
     actors:Vec<Actor>,
     /// Explicit battle source/death samples; no inferred chronology/roster.
@@ -77,6 +89,8 @@ struct Input {
 struct Actor {
     /// Exact permitted unit identity, never a guessed army.
     id:UnitId,
+    /// Conservative complete component envelopes in every visible periodic instance.
+    bounds:Vec<sdl2::rect::Rect>,
     /// Current source-clock appearance only for possible on-screen/cohort contributors.
     moment:Option<Moment>,
     /// Exact canonical grouping/picking origin, not merely its interpolated pixels.
@@ -116,6 +130,8 @@ pub(super) struct Inspection {
     battle_elapsed:Option<u64>,
 }
 impl Inspection {
+    /// Source component damage uses this exact captured desired-value sample.
+    pub(super) fn scene_request(&self,previous:&Demand<Key>,textures:&mut GameplayTextures<'_>,fonts:super::fonts::RenderFonts<'_, '_, '_>)->Result<super::textures::retained::scene::Request,GameplayError> {damage::request(self,previous,textures,fonts)}
     /* Released ctp2_source/ctp2_code/gfx/tilesys/tiledmap.cpp::TiledMap::
      * UpdateMixFromMap/RepaintTiles and gfx/spritesys/UnitActor.cpp::Process/Draw
      * separate retained ground from source-clock actor work. Existing client
@@ -141,8 +157,9 @@ impl Inspection {
             next=next.into_iter().chain(probe.as_ref().and_then(|probe|probe.next)).chain(input.actors.next_motion_change(unit,camera,duration)).min();
             let source=sources.get(&unit.id).copied();let selected=state.selected_unit==Some(unit.id);
             let fortified=source.is_some_and(|source|source.facts["fortified"].as_bool()==Some(true));let visual=probe.map(|probe|probe.visual);
-            if super::render::scene_inputs::actor_visible(textures,camera,pose,visual,fortified,selected||input.active_unit()==Some(unit.id),output) {visible_cells.insert(unit.position);}
-            actors.push(Actor {id:unit.id,moment:Some(Moment {position:pose.position,moving:pose.moving,visual,army:pose.moving.then(||source.and_then(|source|source.facts["army_id"].as_str().filter(|id|!id.is_empty()).map(|id|(source.owner_id.clone(),id.to_owned())))).flatten()}),canonical:unit.position,owner:unit.owner.clone(),color:textures.player_color(state,&unit.owner,false),selected,feedback:(selected||input.active_unit()==Some(unit.id)).then_some(unit.movement_points>0_i16),fortified,health:source.and_then(|source|crate::gameplay::ui_model::stack::health::ratio(&source.facts)).map(f64::to_bits)});
+            let bounds=super::render::scene_inputs::actor_bounds(textures,camera,pose,visual,fortified,selected||input.active_unit()==Some(unit.id));
+            if output!=crate::gameplay::display::map_size()||!bounds.is_empty() {visible_cells.insert(unit.position);}
+            actors.push(Actor {id:unit.id,bounds,moment:Some(Moment {position:pose.position,moving:pose.moving,visual,army:pose.moving.then(||source.and_then(|source|source.facts["army_id"].as_str().filter(|id|!id.is_empty()).map(|id|(source.owner_id.clone(),id.to_owned())))).flatten()}),canonical:unit.position,owner:unit.owner.clone(),color:textures.player_color(state,&unit.owner,false),selected,feedback:(selected||input.active_unit()==Some(unit.id)).then_some(unit.movement_points>0_i16),fortified,health:source.and_then(|source|crate::gameplay::ui_model::stack::health::ratio(&source.facts)).map(f64::to_bits)});
         }
         /* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::
          * Draw/DrawHerald/DrawHealthBar and gs/world/cellunitlist.cpp's cohort
@@ -169,14 +186,15 @@ impl Inspection {
         let radar=plain.as_ref().and_then(|_plain|textures.radar_inputs(previous.last().and_then(|key|key.radar.as_ref()),state,camera));
         let state_owner=plain.is_none().then(||previous.last().and_then(|key|key.state.as_ref()).filter(|owner|owner.as_ref()==state).map_or_else(||Arc::new(state.clone()),Arc::clone));
         let ui_owner=plain.map_or_else(||Ui::Full(previous.last().and_then(|key|key.ui.full()).filter(|owner|owner.as_ref()==ui).map_or_else(||Arc::new(ui.clone()),Arc::clone)),|plain|Ui::Plain(alloc::boxed::Box::new(plain)));
-        let key=Key {state:state_owner,ui:ui_owner,objects,radar,style:(ui.management.ui_scale.percent(),ui.management.show_fps),camera:*camera,output,map_extent:crate::gameplay::display::map_size(),ground,actors,battle,input:Input {active:input.active_unit(),origin:input.planned_path_origin(),path:input.planned_path().to_vec(),bad_origin:input.planned_bad_path_origin(),bad_path:input.planned_bad_path().to_vec(),pointer:ui.pointer.map(|(x,y)|crate::gameplay::display::map_point(x,y)),hovered:ui.hovered_tile,cursor:cursor::cursor_for_frame(state,ui,input)}};
-        Ok(Self {key,next:next.map(|delay|now.saturating_add(delay)),battle_elapsed})
+        let pixels=Values {state:state_owner,ui:ui_owner,objects,radar,style:(ui.management.ui_scale.percent(),ui.management.show_fps),camera:*camera,output,map_extent:crate::gameplay::display::map_size(),ground,actors,battle,paths:super::render::movement::scene::Scene::capture(state,input),input:Input {active:input.active_unit(),origin:input.planned_path_origin(),path:input.planned_path().to_vec(),bad_origin:input.planned_bad_path_origin(),bad_path:input.planned_bad_path().to_vec(),pointer:ui.pointer.map(|(x,y)|crate::gameplay::display::map_point(x,y)),hovered:ui.hovered_tile,cursor:cursor::cursor_for_frame(state,ui,input)}};
+        let lease=previous.last().filter(|old|old.pixels==pixels).map_or_else(||Arc::new(()),|old|Arc::clone(&old.lease));
+        Ok(Self {key:Key {pixels,lease},next:next.map(|delay|now.saturating_add(delay)),battle_elapsed})
     }
     /// Only identical actually presented actor samples/order/origins/owners and transform
     /// can renew fresh picking after a nonvisual receipt; no command/drag intent changes.
     pub(super) fn refresh_picking(&mut self,previous:&Demand<Key>,state:&GameState,ui:&InGameUiModel,input:&mut MovementInputState) {
         let same=previous.last().is_some_and(|old|old.actors==self.key.actors&&old.camera==self.key.camera&&old.output==self.key.output&&old.map_extent==self.key.map_extent);
-        if same&&input.retain_equivalent_presentation(state) {self.key.input.cursor=cursor::cursor_for_frame(state,ui,input);}
+        if same&&input.retain_equivalent_presentation(state) {let cursor=cursor::cursor_for_frame(state,ui,input);if self.key.pixels.input.cursor!=cursor {self.key.pixels.input.cursor=cursor;self.key.lease=Arc::new(());}}
     }
     /// Complete current input inspection before deciding draw demand or cursor feedback.
     pub(super) fn with_current_picking(mut self,previous:&Demand<Key>,state:&GameState,ui:&InGameUiModel,input:&mut MovementInputState)->Self {self.refresh_picking(previous,state,ui,input);self}
@@ -201,6 +219,9 @@ impl Inspection {
     /// Publish only after successful full drawing, actor picking and native Present.
     pub(super) fn presented(self,demand:&mut Demand<Key>) {demand.presented(self.key);}
 }
+
+/// Exact old/new source component and overlay damage, shared with completed scene storage.
+mod damage;
 
 /// Source-shaped clocks and actual native pixels; all protocol data is explicit in RAM.
 #[cfg(test)]

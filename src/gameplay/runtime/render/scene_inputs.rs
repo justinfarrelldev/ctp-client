@@ -1,6 +1,8 @@
 //! Exact non-ground map facts used by the current painters, never a canonical DTO.
+/// Source object/label/selection footprint differences under an unchanged view.
+mod damage;
 use alloc::sync::Arc;
-use crate::gameplay::{model::{GameState,MapPoint,MapTile,PlayerId,planning::TurnBoundary},runtime::{MovementInputState,textures::GameplayTextures},shared_vec::Stamp,ui_model::InGameUiModel};
+use crate::gameplay::{model::{GameState,MapPoint,MapTile,PlayerId},runtime::{MovementInputState,textures::GameplayTextures},shared_vec::Stamp,ui_model::InGameUiModel};
 use sdl2::pixels::Color;
 
 /* Released ctp2_source/ctp2_code/gfx/tilesys/tiledmap.cpp::RepaintTiles separates
@@ -16,10 +18,9 @@ use sdl2::pixels::Color;
  */
 /// Complete current source envelope across all supported periodic camera copies.
 /// Uncertain small/dense targets remain conservative; no new scaling is inferred.
-pub(in crate::gameplay::runtime) fn actor_visible(textures:&GameplayTextures<'_>,camera:&super::super::Camera,pose:super::super::animation::ActorPose,visual:Option<super::super::textures::units::probe::Visual>,fortified:bool,selected:bool,output:(u32,u32))->bool {
-    let extent=crate::gameplay::display::map_size();if output!=extent||extent.0<800_u32||extent.1<600_u32 {return true;}
-    let bounds=super::actors::bounds::possible(textures,camera,pose,visual,fortified,selected);let screen=sdl2::rect::Rect::new(0_i32,0_i32,extent.0,extent.1);let origin=camera.tile_to_screen(MapPoint::new(0_u16,0_u16));
-    camera.copies().iter().any(|instance| {let shifted=instance.tile_to_screen(MapPoint::new(0_u16,0_u16));sdl2::rect::Rect::new(bounds.x().saturating_add(shifted.0.saturating_sub(origin.0)),bounds.y().saturating_add(shifted.1.saturating_sub(origin.1)),bounds.width(),bounds.height()).has_intersection(screen)})
+pub(in crate::gameplay::runtime) fn actor_bounds(textures:&GameplayTextures<'_>,camera:&super::super::Camera,pose:super::super::animation::ActorPose,visual:Option<super::super::textures::units::probe::Visual>,fortified:bool,selected:bool)->Vec<sdl2::rect::Rect> {
+    let extent=crate::gameplay::display::map_size();let bounds=super::actors::bounds::possible(textures,camera,pose,visual,fortified,selected);let screen=sdl2::rect::Rect::new(0_i32,0_i32,extent.0,extent.1);let origin=camera.tile_to_screen(MapPoint::new(0_u16,0_u16));
+    camera.copies().iter().filter_map(|instance| {let shifted=instance.tile_to_screen(MapPoint::new(0_u16,0_u16));sdl2::rect::Rect::new(bounds.x().saturating_add(shifted.0.saturating_sub(origin.0)),bounds.y().saturating_add(shifted.1.saturating_sub(origin.1)),bounds.width(),bounds.height()).intersection(screen)}).collect()
 }
 
 /// Full non-ground static map composition, independently of actor animation/HUD.
@@ -33,10 +34,6 @@ pub(in crate::gameplay::runtime) struct Map {
     selected_city:Option<MapPoint>,
     /// Current known-cell original settler-radius diamonds.
     settlement:Vec<MapPoint>,
-    /// Authoritative destination styling never invents quoted green routes/turns.
-    authoritative:bool,
-    /// Existing explicit local-preview turn labels, never multiplayer estimates.
-    turns:Vec<TurnBoundary>,
 }
 /// Current observed city body/caption decisions in canonical existing painter order.
 #[derive(PartialEq,Eq)]
@@ -88,8 +85,10 @@ struct Good {
     explored:bool,
 }
 impl Map {
+    /// Exact old/new static source bodies, complete caption rows and selection geometry.
+    pub(in crate::gameplay::runtime) fn damage(&self,old:&Self,textures:&mut GameplayTextures<'_>,camera:&super::super::Camera,font:Option<&super::super::fonts::Font<'_, '_>>)->Result<Vec<sdl2::rect::Rect>,crate::gameplay::GameplayError> {damage::damage(self,old,textures,camera,font)}
     /// Borrowed value inspection never formats unrelated reports or measures any text.
-    pub(in crate::gameplay::runtime) fn capture(previous:Option<&Self>,textures:&GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,input:&MovementInputState)->Self {
+    pub(in crate::gameplay::runtime) fn capture(previous:Option<&Self>,textures:&GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,_input:&MovementInputState)->Self {
         let cities=state.cities.iter().filter(|city|super::cities::visible(state,city)).map(|city| {
             let source=super::cities::source(state,city);let tile=state.tile(city.position);
             let caption=state.filters.city_names.then(|| {
@@ -104,7 +103,7 @@ impl Map {
             });
             City {point:city.position,population:source.map_or(1_u32,|source|source.population),water:tile.is_some_and(|tile|tile.terrain==crate::gameplay::model::TerrainKind::Water),explored:tile.is_some_and(|tile|tile.fog==crate::gameplay::model::FogState::Explored),age:source.and_then(|source|source.art.as_ref()).map(|art|art.age_id.clone()),caption}
         }).collect();
-        Self {cities,goods:Goods::capture(previous.map(|previous|&previous.goods),state),selected_city:state.selected_city.and_then(|id|crate::gameplay::model::selection::selectable_city(state,id)).map(|city|city.position),settlement:super::actors::settlement_preview_points(state),authoritative:state.authoritative,turns:if state.authoritative||input.planned_path_origin().is_none() {Vec::new()}else{input.active_unit().map_or_else(Vec::new,|id|crate::gameplay::model::planning::turn_boundaries(state,id,input.planned_path()))}}
+        Self {cities,goods:Goods::capture(previous.map(|previous|&previous.goods),state),selected_city:state.selected_city.and_then(|id|crate::gameplay::model::selection::selectable_city(state,id)).map(|city|city.position),settlement:super::actors::settlement_preview_points(state)}
     }
 }
 impl Goods {

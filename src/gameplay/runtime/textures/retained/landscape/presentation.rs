@@ -40,6 +40,9 @@ fn supported(extent: (u32, u32), enabled: bool) -> bool {
 }
 
 impl<'texture> Presentation<'texture> {
+    /// Source chunks can change during a scissored scene repair without using this
+    /// optional full viewport. Keep their damage pending until that viewport rebuilds.
+    pub(super) const fn invalidate(&mut self) {self.key=None;}
     /// Admit a candidate transactionally; preserve old storage on optional failure.
     fn prepare(&mut self, extent: (u32, u32), create: impl FnOnce() -> Result<Texture<'texture>, String>) -> bool {
         if self.image.as_ref().is_some_and(|image| {

@@ -59,6 +59,10 @@ struct Ground<'texture> {
 pub(super) struct Layers<'texture> {
     /// Native static landscape independently of animated actors.
     ground:Ground<'texture>,
+    /// Completed native scene plus unpublished candidate, never window backbuffer pixels.
+    scene:scene::Cache<'texture>,
+    /// Scoped native damage erase only, never a general canvas clipping semantic change.
+    repair:bool,
     /// Successful UI target dependencies; the existing native UI surface owns pixels.
     ui:Option<UiKey>,
     /// World-aligned native chunks survive camera translation and unrelated receipts.
@@ -138,7 +142,12 @@ impl UiContent {
 /// additional unrelated overlays need their own audited dependencies, not this key.
 pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,state:&GameState,view:&crate::gameplay::ui_model::InGameUiModel,camera:&Camera,fonts:crate::gameplay::runtime::fonts::RenderFonts<'_, '_, '_>,paint:impl FnOnce(&mut Canvas<Window>,&mut GameplayTextures<'texture>)->Result<(),GameplayError>)->Result<(),GameplayError> {
     if textures.creator.is_none() {return crate::gameplay::runtime::ui_layer::draw(canvas,textures,paint);}
-    let transform=Transform::capture(canvas)?;let size=crate::gameplay::display::size();
+    /* ui_layer::draw_impl always paints controls with an unclipped native UI
+     * target. Destination repair scissoring affects ONLY its final composite,
+     * never those source UI pixels; exclude that scissor from the paint key.
+     * Original controlpanel.ldl/aui_UI provenance remains below/at UiContent.
+     */
+    let mut transform=Transform::capture(canvas)?;transform.clip=None;let size=crate::gameplay::display::size();
     let extent=(size.0,size.1,crate::gameplay::display::scale().percent());let font_key=fonts.retention_key();
     // Only radar reads camera within this UI painter. Reuse HUD until the exact
     // RadarMap::RenderViewRect-derived rectangles change; units/cursor stay live.
@@ -227,6 +236,8 @@ fn compose(canvas:&mut Canvas<Window>,texture:&Texture<'_>,transform:Transform)-
     })();
     let restored=transform.apply(canvas);copied.and(restored)
 }
+/// Transactional completed native scene and screen-space damaged-region replay.
+pub(in crate::gameplay::runtime) mod scene;
 /// Spatial terrain caching for interactive map motion, not only idle frames.
 pub(in crate::gameplay::runtime) mod landscape;
 /// Exact opaque UI background expansion instead of repeated tiny tile quads.

@@ -15,8 +15,16 @@ use crate::gameplay::model::{GameState, TerrainKind};
 use crate::gameplay::ui_model::InGameUiModel;
 use crate::gameplay::{GameplayError, runtime_error};
 
+#[cfg(test)]
+std::thread_local! {/// Count actual source control paints, NOT retained UI composites.
+    static UI_PAINTS:core::cell::Cell<usize>=const {core::cell::Cell::new(0_usize)};
+}
+/// Fileless unchanged-UI work observation across native scene damage.
+#[cfg(test)]
+pub(super) fn ui_paints(reset:bool)->usize {UI_PAINTS.with(|count|{let value=count.get();if reset {count.set(0_usize);}value})}
+
 /// Actor rendering and original sprite anchoring.
-mod actors;
+pub(super) mod actors;
 /// LDL chrome and original-art copy helpers.
 pub(super) mod chrome;
 /// Original city sprites and viewer-safe map caption strips.
@@ -37,7 +45,7 @@ mod menus;
 /// Native private notification rows and original gold-framed message windows.
 mod messages;
 /// Drag-movement overlay drawing.
-mod movement;
+pub(super) mod movement;
 /// Observed improvement art, remembered ruins and political edges.
 mod observations;
 /// Explicit source-style operation/target confirmation forms.
@@ -103,7 +111,11 @@ pub(super) fn paint_frame<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<Wind
     let _raster_scope = text::raster_memo::RasterScope::new(fonts);
     let font = fonts.body;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
-    canvas.clear();
+    /* SDL_RenderClear ignores scissor. A retained-scene repair must erase ONLY
+     * its checked dirty region before replaying source layers, not the rest of
+     * the explicit completed image (TiledMap::RepaintTiles provenance in scene).
+     */
+    if let Some(clip)=canvas.clip_rect().filter(|_clip|super::textures::retained::scene::repairing(textures)){let blend=canvas.blend_mode();canvas.set_blend_mode(sdl2::render::BlendMode::None);let erased=canvas.fill_rect(clip).map_err(runtime_error);canvas.set_blend_mode(blend);erased?;}else{canvas.clear();}
     let targets=terrain::draw_map_presented(canvas,textures,state,camera,input)?;
     for instance in camera.copies() {
         if let Some(point) = ui.hovered_tile {
@@ -133,6 +145,8 @@ pub(super) fn paint_frame<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<Wind
      * uses the multiplier. Restore SDL state even when an overlay draw fails.
      */
     super::textures::retained::ui(canvas,textures,state,ui,camera,fonts,|canvas,textures| {
+    #[cfg(test)]
+    UI_PAINTS.with(|count|count.set(count.get().saturating_add(1_usize)));
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
         radar::draw_radar(canvas, textures, state, camera)?;
