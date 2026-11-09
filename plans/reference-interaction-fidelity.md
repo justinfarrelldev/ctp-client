@@ -1,5 +1,11 @@
 # CTP2 reference interaction fidelity
 
+## November 9 standing orders retire movement targeting
+
+- [x] User follow-up explicitly extends one-intent retirement to Fortify and other applied orders. Focused mocked Fortify RED leaves active mover; eight Fortify/Sleep/Wake/Disband connected/disconnected paths now prove successful exact enqueue clears manual reticle/path and later hover cannot rearm it, while failed sends retain the prior intent and never mutate canonical stance. Same policy covers panel/keyboard, context/semantic and outer native modal dispatch.
+- [x] Preserve released UnitControlPanel::GiveOrder/ControlPanelWindow::BeginOrderDelivery/SelItem::Deselect provenance and unchanged source controls/scaling; always-retire-on-admission is requested client policy, not speculative source stance application. Deactivation alone must not play a new selection voice; keep genuine identity/activation voice logic.
+- [x]715 runtime all-feature LLVM tests GREEN/current mapped89.22% lines with matching unchanged full-library counters/no mapping warnings; lint-fix/strict lint pass. Normal hooks/full tests/native build gate commit. No server/assets/protected changes, test files or live services.
+
 ## November 9 whole-army/adjacent boarding
 
 - [x] Read-only current server `docs/army-boarding.md`, `engine/boarding.go::{BoardingRequest,decodeBoardingRequest,prepareBoarding}` and `visibility.go::embarkActions` now expose exact `ctp2-army-boarding-v1` army/independent manifests. Keep full payload unchanged. Match source `ArmyData::FinishMove/CanMoveIntoTransport/MoveIntoTransport` and `UnitData::SetIsInTransport` through existing UnitControlPanel/ControlPanelWindow/Orders Board path. Do not preserve original forward/reverse loading mismatch or split a group locally.

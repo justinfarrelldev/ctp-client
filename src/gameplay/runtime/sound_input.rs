@@ -34,8 +34,14 @@ pub(super) fn handle_event(event: &Event, state: &mut GameState, ui: &mut InGame
     let event=super::ui_scale::event(event);
     let before = (state.selected_unit, movement.active_unit());
     let outcome = super::dispatch_event(&event, state, ui, camera, movement, authority);
+    /* GiveOrder/BeginOrderDelivery -> SelItem::Deselect provenance is shared
+     * with runtime.rs/context_input.rs. Modal managers/choosers return early,
+     * so finish the same admitted-order targeting retirement at this native
+     * outer boundary too. Retiring targeting is NOT a new unit-selection voice.
+     */
+    if state.network==crate::gameplay::model::NetworkStatus::Pending {movement.deactivate();}
     let after = (state.selected_unit, movement.active_unit());
-    if before != after && after.0.is_some() { selected(state, ui); }
+    if before != after && after.0.is_some() && (before.0!=after.0||after.1.is_some()) { selected(state, ui); }
     outcome
 }
 

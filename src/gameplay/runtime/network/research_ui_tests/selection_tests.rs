@@ -120,6 +120,40 @@ fn receipt(harness: &Harness, revision: i64, moved: bool) -> ServerProjection {
     viewer
 }
 
+/// Every successfully submitted standing order retires manual movement targeting.
+#[test]
+fn applied_standing_orders_clear_movement_targeting_but_failed_submissions_do_not() {
+    for route in ["fortify","sleep","wake","disband"] {
+        for connected in [false,true] {
+            let mut harness=movement_fixture(false);
+            let offer:crate::gameplay::server::interface::LegalAction=serde_json::from_value(json!({"route":route,"entity_id":"mover","payload":{"unit_id":"mover"}})).expect("standing-order offer");
+            harness.state.viewer.as_mut().expect("viewer").interface.legal_actions=vec![offer.clone()];
+            harness.authority.session.projection=harness.state.viewer.clone();
+            assert!(begin_or_activate_unit_drag(&mut harness.state,&mut harness.movement,MapPoint::new(5_u16,5_u16)),"activate before standing order");
+            if !connected {drop(harness.jobs.take());}
+            let before=harness.state.viewer.clone();
+            if matches!(route,"fortify"|"sleep") {
+                let mut camera=crate::gameplay::runtime::Camera::centered_on_selected(&harness.state);
+                let action=if route=="fortify" {crate::gameplay::ui_model::InGameAction::Fortify}else{crate::gameplay::ui_model::InGameAction::Sentinel};
+                crate::gameplay::runtime::apply_ui_action(action,&mut harness.state,&mut harness.ui,&mut camera,&mut harness.movement,Some(&mut harness.authority));
+            } else {
+                crate::gameplay::runtime::context_input::apply_context_intent(crate::gameplay::ui_model::context::ContextIntent::Submit(offer),&mut harness.state,&mut harness.ui,&mut harness.movement,Some(&mut harness.authority));
+            }
+            assert_eq!(harness.state.viewer,before,"no speculative standing-order state");
+            if connected {
+                let job=harness.jobs.as_ref().expect("jobs").try_recv().expect("exact standing order");
+                assert_eq!(job.path,format!("/game/44/{route}"),"exact order route");
+                assert_eq!(job.body["unit_id"],"mover","same clicked unit");
+                assert_eq!(harness.movement.active_unit(),None,"applied {route} ends movement targeting");
+                harness.movement.preview_path_to(&harness.state,MapPoint::new(6_u16,5_u16));
+                assert!(harness.movement.planned_path().is_empty(),"hover cannot resurrect after {route}");
+            } else {
+                assert_eq!(harness.movement.active_unit(),Some(UnitId::from_server_id("mover")),"failed {route} never pretends success");
+            }
+        }
+    }
+}
+
 #[test]
 fn move_selection_mocked_queued_then_executed_receipt_hands_off_once_and_clears_old_activation() {
     let mut harness = movement_fixture(false);

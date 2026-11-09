@@ -515,6 +515,14 @@ fn apply_ui_action(
             if let Some(active_authority) = authority {
                 let ready = state.network == super::model::NetworkStatus::Ready;
                 if apply_authoritative_action(active_authority, state, other) {
+                    /* Released UnitControlPanel::GiveOrder -> ControlPanelWindow::
+                     * BeginOrderDelivery and SelItem.cpp::Deselect clear source
+                     * order targeting. Requested client policy extends one-intent
+                     * movement retirement to every successfully admitted order,
+                     * including Fortify/Sleep; no speculative unit stance change.
+                     * Existing controlpanel.ldl UnitOrderButtonGrid stays unchanged.
+                     */
+                    if state.network==super::model::NetworkStatus::Pending {movement.deactivate();}
                     if other == InGameAction::EndTurn && ready && state.network == super::model::NetworkStatus::Pending {
                         ui.sound_requests.push(super::audio::SoundRequest::Game(super::audio::GameplaySound::EndTurn));
                     }

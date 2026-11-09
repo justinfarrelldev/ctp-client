@@ -100,6 +100,12 @@ pub(super) fn apply_context_intent(
         }
         ContextIntent::Unavailable(reason) => reason.clone_into(&mut ui.status_text),
     }
+    /* Same released GiveOrder/BeginOrderDelivery/Deselect chain as the panel
+     * dispatcher (runtime.rs): context/semantic orders retire manual movement
+     * only after actual enqueue. Unchanged failed/full/stale sends do not apply
+     * a stance or hide a still-current user's choice. No menu geometry changes.
+     */
+    if state.network==crate::gameplay::model::NetworkStatus::Pending {movement.deactivate();}
 }
 
 /// Resolves a clicked city's canonical identity instead of opening the first city.
