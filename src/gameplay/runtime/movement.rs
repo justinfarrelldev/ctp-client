@@ -105,6 +105,8 @@ impl MovementInputState {
     pub(super) const fn has_drag(&self) -> bool {
         self.drag.is_some()
     }
+    /// Root source-geometry equality may renew only fresh picking, never held intentions.
+    pub(super) fn retain_equivalent_presentation(&mut self,state:&GameState)->bool {self.presented.retain_equivalent(state)}
     /// A changed authoritative frame must not lend stale movement/context feedback.
     pub(super) fn presentation_stale(&self, state: &GameState) -> bool {
         self.presented.stale(state)

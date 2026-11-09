@@ -88,7 +88,7 @@ pub(super) struct UnitTexture<'texture> {
 }
 
 /// Retained visibility-safe radar terrain on this SDL renderer only.
-mod radar;
+pub(super) mod radar;
 /// Exact source-ground black diamond, independent of hidden geography and revisions.
 mod hidden_ground;
 /// Exact retained native ground and UI scene dependencies.
@@ -332,6 +332,9 @@ impl<'texture> GameplayTextures<'texture> {
     pub(in crate::gameplay::runtime) fn observed_owner_color(&self,state:&GameState,id:&str)->Color {
         self.slot_color(crate::gameplay::model::PlayerId::observed_color_slot(id,&state.roster),false)
     }
+
+    /// Desired exact radar dependencies for root demand, never an upload-success proxy.
+    pub(super) fn radar_inputs(&self,previous:Option<&radar::inputs::Inputs>,state:&GameState,camera:&super::Camera)->Option<radar::inputs::Inputs> {self.radar.inputs(previous,state,camera)}
 
     /// Prepares only changed radar terrain; explicit creator-free tests may use rows.
     pub(super) fn radar_terrain(&mut self,state:&GameState,projection:super::radar::Projection)->Result<Option<&Texture<'texture>>,GameplayError> {

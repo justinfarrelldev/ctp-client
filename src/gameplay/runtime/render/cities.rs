@@ -29,7 +29,7 @@ fn measures(reset:bool)->u32 {MEASURES.with(|count|{let previous=count.get();if 
 mod tests;
 
 /// Exact projected identity; coordinates or a duplicate name are not identity.
-fn source<'state>(state: &'state GameState, city: &City) -> Option<&'state ServerCityProjection> {
+pub(super) fn source<'state>(state: &'state GameState, city: &City) -> Option<&'state ServerCityProjection> {
     state
         .viewer
         .as_ref()?
@@ -39,7 +39,7 @@ fn source<'state>(state: &'state GameState, city: &City) -> Option<&'state Serve
 }
 
 /// Foreign remembered cities must use a stale observation, not current metadata.
-fn visible(state: &GameState, city: &City) -> bool {
+pub(super) fn visible(state: &GameState, city: &City) -> bool {
     let Some(tile) = state.tile(city.position) else {
         return false;
     };

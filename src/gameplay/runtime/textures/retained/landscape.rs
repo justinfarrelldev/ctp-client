@@ -1,5 +1,5 @@
 //! World-aligned native terrain retention; camera motion is not terrain damage.
-use alloc::collections::{BTreeMap,BTreeSet,VecDeque};
+use alloc::{collections::{BTreeMap,BTreeSet,VecDeque},sync::Arc};
 use super::{super::GameplayTextures,Transform};
 use crate::gameplay::{GameplayError,runtime_error,display,model::{GameState,MapPoint},runtime::Camera};
 use sdl2::{pixels::{Color,PixelFormatEnum},rect::Rect,render::{Canvas,Texture,BlendMode},video::Window};
@@ -29,11 +29,45 @@ struct Region {
     /// Source tile width defining this retained zoom domain.
     zoom:u32,
 }
+impl Region {
+    /// Same native chunk range for drawing and exact desired-input demand inspection.
+    fn capture(camera:&Camera,extent:(u32,u32))->Option<Self> {
+        let origin=camera.tile_to_screen(MapPoint::new(0_u16,0_u16));
+        if origin.0.unsigned_abs()>2_147_000_000_u32||origin.1.unsigned_abs()>2_147_000_000_u32 {return None;}
+        let range=|axis:i32,pixels:u32| {
+            let low=i64::from(axis).saturating_neg();let high=low.saturating_add(i64::from(pixels)).saturating_sub(1_i64);
+            Some((i32::try_from(low.div_euclid(i64::from(SIDE))).ok()?,i32::try_from(high.div_euclid(i64::from(SIDE))).ok()?))
+        };
+        let xs=range(origin.0,extent.0)?;let ys=range(origin.1,extent.1)?;
+        (xs.1.saturating_sub(xs.0).saturating_add(1_i32).saturating_mul(ys.1.saturating_sub(ys.0).saturating_add(1_i32))<=192_i32).then_some(Self {xs,ys,origin,zoom:camera.tile_width()})
+    }
+    /// Every current visible native chunk, including unknown black regions.
+    fn keys(self)->impl Iterator<Item=Key> {(self.ys.0..=self.ys.1).flat_map(move|y|(self.xs.0..=self.xs.1).map(move|x|(self.zoom,x,y)))}
+}
+/* Released ctp2_source/ctp2_code/gfx/tilesys/tiledmap.cpp::TiledMap::{UpdateMixFromMap,RepaintTiles,
+ * ScrollMap} retains dirty desired map inputs independently of actually blitting
+ * them. This renderer-owned identity advances ONLY after the exact Inputs/
+ * footprint ledger proves current visible ground changed (unknown coverage
+ * stays conservative). It is NOT a server revision/address/hash authorization
+ * guess. Candidate raster success does not publish it to Demand: a later HUD/
+ * cursor/FPS failure must still retry until the entire frame is presented.
+ * No art/geometry/LDL/input/scaling change; this labels desired source pixels.
+ */
+/// Opaque identity of exact desired ground inputs; at most current/last-frame owners.
+#[derive(Clone,Default)]
+pub(in crate::gameplay::runtime) struct Scene(Arc<()>);
+impl PartialEq for Scene {fn eq(&self,other:&Self)->bool {Arc::ptr_eq(&self.0,&other.0)}}
+impl Eq for Scene {}
+
 /// Renderer-owned bounded world-chunk storage.
 #[derive(Default)]
 pub(super) struct Cache<'texture> {
     /// Last actual world-art dependencies, not an authority/revision shortcut.
     state:Option<inputs::Inputs>,
+    /// Exact desired visible input identity, separate from clean GPU texture contents.
+    scene:Scene,
+    /// Current native view footprint; None means conservative full-domain input damage.
+    view:Option<Region>,
     /// Separate camera domains preserve warmed zoom levels.
     domains:BTreeMap<u32,Camera>,
     /// Full-native opaque chunks; None proves unknown black without GPU allocation.
@@ -67,11 +101,14 @@ impl<'texture> Cache<'texture> {
     /// Preserve exact unaffected chunks across local observations, not revision guesses.
     fn refresh(&mut self,state:&GameState) {
         if self.state.as_mut().is_some_and(|old|old.validate(state)) {return;}
-        if let Some(points)=self.state.as_ref().and_then(|old|old.changed(state)) {
+        let visible_changed=if let Some(points)=self.state.as_ref().and_then(|old|old.changed(state)) {
+            let visible_changed=!points.is_empty()&&self.view.is_none_or(|view|view.keys().any(|key|self.dependencies.get(&key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))));
             self.dirty.extend(self.chunks.keys().filter(|key|self.dependencies.get(key).is_none_or(|dependencies|!dependencies.is_disjoint(&points))).copied());
+            visible_changed
         } else {
-            self.chunks.clear();self.domains.clear();self.dirty.clear();
-        }
+            self.chunks.clear();self.domains.clear();self.dirty.clear();true
+        };
+        if visible_changed {self.scene=Scene::default();}
         self.dependencies.retain(|key,_|self.chunks.contains_key(key));
         self.order.retain(|key|self.chunks.contains_key(key));
         self.state=Some(inputs::Inputs::capture(state));
@@ -82,21 +119,18 @@ impl<'texture> Cache<'texture> {
         self.chunks.remove(&key).flatten()
     }
 }
+/// Inspect the SAME exact damage ledger without any target allocation/paint/publication.
+pub(in crate::gameplay::runtime) fn inspect(textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,extent:(u32,u32))->Scene {
+    let cache=&mut textures.retained.landscape;cache.view=Region::capture(camera,extent);cache.refresh(state);cache.scene.clone()
+}
+
 /// Paints only newly exposed/damaged world chunks, with the original ground painter.
 pub(in crate::gameplay::runtime) fn draw<'texture>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'texture>,state:&GameState,camera:&Camera,mut paint:impl FnMut(&mut Canvas<Window>,&mut GameplayTextures<'texture>,&Camera)->Result<(),GameplayError>)->Result<(),GameplayError> {
     let transform=Transform::capture(canvas)?;
-    let origin=camera.tile_to_screen(MapPoint::new(0_u16,0_u16));
     let Some(creator)=textures.creator else {return paint(canvas,textures,camera);};
-    if !transform.native_copy() || origin.0.unsigned_abs()>2_147_000_000_u32 || origin.1.unsigned_abs()>2_147_000_000_u32 {
-        return super::ground(canvas,textures,state,camera,|target,textures|paint(target,textures,camera));
-    }
-    let range=|axis:i32,extent:u32|->Result<(i32,i32),GameplayError> {
-        let low=i64::from(axis).saturating_neg();let high=low.saturating_add(i64::from(extent)).saturating_sub(1_i64);
-        Ok((i32::try_from(low.div_euclid(i64::from(SIDE))).map_err(|error|runtime_error(error.to_string()))?,i32::try_from(high.div_euclid(i64::from(SIDE))).map_err(|error|runtime_error(error.to_string()))?))
-    };
-    let xs=range(origin.0,transform.extent.0)?;let ys=range(origin.1,transform.extent.1)?;
-    if xs.1.saturating_sub(xs.0).saturating_add(1_i32).saturating_mul(ys.1.saturating_sub(ys.0).saturating_add(1_i32))>192_i32 {return super::ground(canvas,textures,state,camera,|target,textures|paint(target,textures,camera));}
-    let mut cache=core::mem::take(&mut textures.retained.landscape);
+    let Some(region)=Region::capture(camera,transform.extent).filter(|_region|transform.native_copy()) else {return super::ground(canvas,textures,state,camera,|target,textures|paint(target,textures,camera));};
+    let Region {xs,ys,origin,zoom:_zoom}=region;
+    let mut cache=core::mem::take(&mut textures.retained.landscape);cache.view=Some(region);
     let result=(|| {
         cache.refresh(state);
         let zoom=camera.tile_width();let domain=camera.render_domain();

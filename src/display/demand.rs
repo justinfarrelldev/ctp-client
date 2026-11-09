@@ -66,6 +66,13 @@ impl<Key: PartialEq> Demand<Key> {
     pub(crate) fn needs(&self,key:&Key) -> bool {self.visible && (self.exposed || self.last.as_ref()!=Some(key))}
     /// Last immutable successful input owner, available only for value-proven reuse.
     pub(crate) const fn last(&self)->Option<&Key> {self.last.as_ref()}
+    /// Adopt equivalent current proof ownership without acknowledging a draw/exposure.
+    /// Exact visual equality must already describe every painted dependency; this
+    /// never admits a new value, initializes a frame or clears native invalidation.
+    pub(crate) fn refresh_matching(&mut self,key:Key)->bool {
+        if self.exposed||self.last.as_ref()!=Some(&key) {return false;}
+        self.last=Some(key);true
+    }
     /// Successful native paint and picking descriptors publish atomically here.
     pub(crate) fn presented(&mut self,key:Key) {self.last=Some(key);self.exposed=false;}
 }
@@ -99,6 +106,28 @@ pub fn wait(control:&mut impl LoopControl,events:&mut EventPump,started:u64,dead
 #[cfg(test)]
 mod tests {
     use super::{Demand,wait_ms};
+    /// Explicitly ignored ownership metadata is not another visual dependency.
+    struct Owned {
+        /// Exact visible value used by this inert generic-gate test.
+        visual:u8,
+        /// Nonvisual current immutable allocation, not a presentation counter.
+        owner:alloc::sync::Arc<str>,
+    }
+    impl PartialEq for Owned {fn eq(&self,other:&Self)->bool {self.visual==other.visual}}
+    impl Eq for Owned {}
+    /// Equivalent new input owners may refresh proof without granting/clearing presentation.
+    #[test]
+    fn equivalent_input_refresh_never_admits_unpainted_values_or_clears_exposure() {
+        let mut demand=Demand::new();let first=alloc::sync::Arc::<str>::from("first");let second=alloc::sync::Arc::<str>::from("second");
+        assert!(!demand.refresh_matching(Owned {visual:7_u8,owner:alloc::sync::Arc::clone(&first)}),"nothing is reusable before an actual successful presentation");
+        demand.presented(Owned {visual:7_u8,owner:first});
+        assert!(demand.refresh_matching(Owned {visual:7_u8,owner:alloc::sync::Arc::clone(&second)}),"new input owner represents exactly the already presented pixels");
+        assert!(alloc::sync::Arc::ptr_eq(&demand.last().expect("successful frame").owner,&second),"proof adopts current immutable metadata instead of repeatedly rescanning old ownership");
+        assert!(!demand.refresh_matching(Owned {visual:8_u8,owner:alloc::sync::Arc::clone(&second)}),"unpainted different pixels cannot become a successful key");
+        demand.invalidate();assert!(!demand.refresh_matching(Owned {visual:7_u8,owner:second}),"exposure must wait for actual output restoration");
+        assert!(demand.needs(&Owned {visual:7_u8,owner:alloc::sync::Arc::from("probe")}),"metadata refresh never acknowledges native repaint work");
+    }
+
     /// A thousand service ticks must not silently remain a thousand presentations.
     #[test]
     fn unchanged_service_ticks_present_once_and_never_publish_failed_frames() {

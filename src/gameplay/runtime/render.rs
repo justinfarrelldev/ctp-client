@@ -46,6 +46,8 @@ mod operations;
 mod panel;
 /// Exact typed ordinary-HUD dependencies shared by invalidation consumers.
 pub(super) mod hud_inputs;
+/// Exact non-ground map bodies/captions/resources/preview/route visual inputs.
+pub(super) mod scene_inputs;
 /// Lower-left radar and filter toolbar.
 pub(super) mod radar;
 /// Expanded unit/army portrait grid.

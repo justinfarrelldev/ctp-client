@@ -132,6 +132,20 @@ impl ActorHits {
         self.revision = state.viewer.as_ref().map(|viewer| viewer.revision);
         self.targets = targets;
     }
+    /* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItemClick.cpp::SelectedItem::GetClickedThing and
+     * gfx/spritesys/UnitActor.cpp::Draw use current painted identity/geometry.
+     * The root demand gate may keep source pixels after a nonvisual receipt:
+     * ONLY its full actor samples/order/canonical origins/owner/camera/output
+     * equality can call this fresh-picking lease renewal. Recheck every actual
+     * retained own target as well. No masks/IDs/positions move; no new descriptor
+     * or initial frame is fabricated; captured/sent command intentions and their
+     * revision/pin/quote guards are NEVER touched or rebased by this operation.
+     */
+    /// Caller must prove identical current source actor geometry and camera/output.
+    pub(super) fn retain_equivalent(&mut self,state:&GameState)->bool {
+        if !self.initialized||!self.targets.iter().all(|hit|hit.valid(state)) {return false;}
+        self.revision=state.viewer.as_ref().map(|viewer|viewer.revision);true
+    }
     /// A changed receipt cannot silently rebase pointer actions onto unseen facts.
     pub(super) fn stale(&self, state: &GameState) -> bool {
         self.initialized && self.revision != state.viewer.as_ref().map(|viewer| viewer.revision)

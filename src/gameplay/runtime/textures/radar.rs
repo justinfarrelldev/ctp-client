@@ -15,6 +15,8 @@ use sdl2::{
 
 /// Safe native reuse/publication and partial-upload invalidation.
 mod upload;
+/// Same exact sampled chart pixels in root frame demand, without GPU work.
+pub(in crate::gameplay::runtime) mod inputs;
 
 /// Exact RGB output dependency for a sampled cell; hidden facts never enter it.
 type Rgb = [u8; 3];
@@ -147,6 +149,9 @@ impl<'texture> TerrainCache<'texture> {
         self.projection = Some(projection);self.source=Some(Source::capture(state));
         Ok(true)
     }
+
+    /// Inspect desired chart pixels separately from whether their GPU upload finished.
+    pub(super) fn inputs(&self,previous:Option<&inputs::Inputs>,state:&GameState,camera:&crate::gameplay::runtime::Camera)->Option<inputs::Inputs> {inputs::Inputs::capture(self,previous,state,camera)}
 
     /// Compare only the exact already sampled output colors, never unrelated tile facts.
     pub(super) fn current(&mut self,state:&GameState,projection:Projection)->bool {

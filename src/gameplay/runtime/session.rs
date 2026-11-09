@@ -371,12 +371,12 @@ fn run_controlled(
          * Existing source fonts, LDL placement, density and UI scale stay intact.
          */
         let diagnostic=frame_limit.is_some();
-        let inspection=(demand.visible()||diagnostic).then(||Inspection::capture(&demand,&mut textures,&state,&ui,&camera,&movement,canvas.output_size().map_err(runtime_error)?)).transpose()?;
+        let inspection=(demand.visible()||diagnostic).then(||Inspection::capture(&demand,&mut textures,&state,&ui,&camera,&movement,canvas.output_size().map_err(runtime_error)?)).transpose()?.map(|inspection|inspection.with_current_picking(&demand,&state,&ui,&mut movement));
         let deadline=inspection.as_ref().and_then(Inspection::deadline);
         let changed=inspection.as_ref().is_some_and(|inspection|inspection.needs(&demand));
         let idle_update=demand.visible()&&fps.service_idle();
         let mut resample=false;
-        if let Some(inspection)=inspection.filter(|_|changed||idle_update||capture_requested||diagnostic) {
+        if let Some(inspection)=inspection.and_then(|inspection|inspection.for_paint(&mut demand,idle_update||capture_requested||diagnostic)) {
             if changed||capture_requested||diagnostic {fps.resume();}
             frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
             let draw_ui=inspection.draw_ui(&ui);

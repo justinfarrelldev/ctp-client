@@ -1,6 +1,6 @@
 //! Conservative complete source-actor extents, without native frame realization.
 use super::{hits,stacks::Presented};
-use crate::gameplay::{model::GameState,runtime::{Camera,MovementInputState,textures::GameplayTextures}};
+use crate::gameplay::{model::GameState,runtime::{Camera,MovementInputState,animation::ActorPose,textures::{GameplayTextures,units::probe::Visual}}};
 use sdl2::{rect::Rect,render::Canvas,video::Window};
 
 /* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::{Draw,
@@ -40,6 +40,25 @@ pub(super) fn actor(textures:&GameplayTextures<'_>,state:&GameState,camera:&Came
     }
     bounds
 }
+/* The source components cited above also bound a potential presented cohort.
+ * A member outside the screen may contribute to another representative's count/
+ * HP. Union EVERY possible original herald size, including its4px health strip,
+ * before excluding its source-clock appearance. This is a metadata envelope,
+ * never a fabricated painted stack/count or canonical membership assumption.
+ */
+/// Complete possible source component envelope before actual cohort preparation.
+pub(in crate::gameplay::runtime::render) fn possible(textures:&GameplayTextures<'_>,camera:&Camera,pose:ActorPose,visual:Option<Visual>,fortified:bool,selected:bool)->Rect {
+    let zoom=i32::try_from(camera.tile_width()).map_or(1_i32,|width|width.div_euclid(94_i32));
+    let mut bounds=visual.map_or_else(||hits::fallback_bounds(pose),|visual|hits::sprite_bounds(visual.size.0,visual.size.1,visual.hotpoint,visual.delta,pose,camera));
+    if fortified {bounds=bounds.union(Rect::new(pose.position.0,pose.position.1,camera.tile_width(),camera.tile_height()));}
+    let shield=visual.map_or((70_i32,10_i32),|visual|visual.shield);let x=pose.position.0.saturating_add(shield.0.saturating_mul(zoom));let y=pose.position.1.saturating_add(shield.1.saturating_mul(zoom));
+    for index in core::iter::once(6_u16).chain(12_u16..=19_u16) {
+        if let Some(size)=textures.map_icon_size(index) {bounds=bounds.union(Rect::new(x,y.saturating_sub(4_i32),size.0,size.1.saturating_add(4_u32)));}
+    }
+    if let Some(size)=textures.map_icon_size(23_u16) {bounds=bounds.union(Rect::new(x,y.saturating_sub(i32::try_from(size.1).unwrap_or(i32::MAX)).saturating_sub(5_i32),size.0,size.1));}
+    if selected {bounds=bounds.union(selection(textures,camera,pose.position));}bounds
+}
+
 /// Offscreen copies still have the old painter's terminal primitive-color semantics.
 pub(super) fn terminal(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,state:&GameState,input:&MovementInputState,actor:&Presented<'_>) {
     if actor.visual.is_none() {canvas.set_draw_color(textures.player_color(state,&actor.unit.owner,false));}
