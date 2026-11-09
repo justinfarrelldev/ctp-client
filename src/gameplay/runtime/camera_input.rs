@@ -96,7 +96,11 @@ pub(super) fn prepare(
         } => {
             if let Some(mask) = bit(code).filter(|mask| input.camera_control.held & mask != 0_u8) {
                 input.camera_control.held &= !mask;
-                input.camera_control.scroll = EdgeScroll::default();
+                if input.camera_control.held==0_u8 {
+                    input.camera_control.scroll.release(input.actors.now_ms);
+                } else {
+                    input.camera_control.scroll=EdgeScroll::default();
+                }
             }
         }
         Event::KeyDown { keymod, .. } if modified(keymod) => input.camera_control.stop(),

@@ -1,5 +1,10 @@
 # CTP2 reference interaction fidelity
 
+## November 9 accelerated camera follow-up
+
+- [x] Requested opt-in ramp is twice its former per-tick speed:2*(elapsed/50+1), capped at the existing source tile-width/ground-row full speed. Ordinary release adds only two16ms ticks at half/quarter last step; new direction cancels that tail. Default constant speed, original mouse300ms entry delay, keyboard immediacy and current scaling stay unchanged. Inline released `civ3_main.cpp::ui_CheckForScroll` provenance distinguishes this requested QoL from original smooth scrolling.
+- [x] Fake-clock RED first tick1px versus expected2px; GREEN exact ramp/release/deadlines and focus/opposed cancellation without canonical mutations, plus existing FPS-independent/stall/rapid-repress/modals cases.10 camera and10 cursor LLVM tests pass; final affected assertion recollected with unchanged production mappings, current88.92% lines>=80%, no mapping warnings. Required lint-fix/strict lint pass. Normal unchanged hooks/full tests/dedicated build required; no native/server/assets/protected edits or test file/service effects.
+
 ## November 9 one-intent movement targeting
 
 - [x] Native context Move press/release RED proved menu row created a submittable map drag. Released `controlpanelwindow.cpp::ContextMenuCallback/BeginOrderDelivery` and `Orders.txt::ORDER_MOVE` arm targeting separately from `SelItemClick.cpp::StartMoveClick/MoveDrop`. Keep exact selected unit activation but cancel potential drag created by the legacy adapter. Test proves matching row release never moves/spends/reselects and next map click stays armed.

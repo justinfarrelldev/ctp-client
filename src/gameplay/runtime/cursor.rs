@@ -223,11 +223,32 @@ pub(super) struct EdgeScroll {
     first_tick: bool,
     /// Current explicitly selected mode; changing mode restarts its clock.
     accelerated: bool,
+    /// Last delivered signed pixel step, not a gameplay movement velocity.
+    last_step: (i32,i32),
+    /// At most two half/quarter-speed release ticks; hard cancellation discards it.
+    coast: u8,
 }
 
 impl EdgeScroll {
+    /// Release ordinary input with a brief opt-in tail, never suspended catch-up.
+    pub(super) const fn release(&mut self,now:u64) {
+        if self.active.take().is_some() {
+            self.coast=if self.accelerated {2_u8}else{0_u8};
+            self.last_tick=now;
+        }
+    }
+    /// Apply half then quarter of the last step, bounded to32ms after release.
+    fn decelerate(&mut self,camera:&mut Camera,now:u64) {
+        while self.coast>0_u8 && now>=self.last_tick.saturating_add(SCROLL_TICK_MS) {
+            self.last_tick=self.last_tick.saturating_add(SCROLL_TICK_MS);
+            let divisor=if self.coast==2_u8 {2_i32}else{4_i32};
+            camera.pan_pixels(self.last_step.0.checked_div(divisor).unwrap_or(0_i32),self.last_step.1.checked_div(divisor).unwrap_or(0_i32));
+            self.coast=self.coast.saturating_sub(1_u8);
+        }
+    }
     /// Exact next source activation/scroll tick; service wakes need not render.
     pub(super) fn next_tick(&self,now:u64)->Option<u64> {
+        if self.coast>0_u8 {return Some(self.last_tick.saturating_add(SCROLL_TICK_MS).saturating_sub(now));}
         let (_,keyboard,entered)=self.active?;
         let next=if self.first_tick {entered.saturating_add(if keyboard {0_u64}else{SCROLL_DELAY_MS})}
             else {self.last_tick.saturating_add(SCROLL_TICK_MS)};
@@ -243,6 +264,10 @@ impl EdgeScroll {
      * arrow activation; optional ramp applies to either held input. The existing
      * Cartesian painter uses94px width/24px ground row (72px image includes
      * headroom), not new LDL/scaling. Fixed16ms ticks retain frame independence;
+     * Requested follow-up doubles ramp steps (2*(elapsed/50+1)), still capped
+     * at source full-speed tile steps, and adds only two16ms release ticks at
+     * half/quarter final velocity. This is a client QoL policy, not source smooth
+     * scrolling. Focus/modal/opposed-key/mode-change cancellation has NO tail.
      * cap catch-up at4 ticks so focus/stalls cannot fling the camera. Keyboard
      * owns the gesture before mouse edges, including opposed-key cancellation.
      */
@@ -258,7 +283,16 @@ impl EdgeScroll {
     ) {
         let is_keyboard=keyboard.is_some();
         let direction=keyboard.or_else(||edge_direction(pointer).map(CursorKind::scroll_delta));
-        let Some((dx,dy))=direction.filter(|&(x,y)|!blocked&&(x!=0_i32||y!=0_i32)) else {self.active=None;return;};
+        if blocked || self.accelerated!=accelerated || direction==Some((0_i32,0_i32)) {
+            *self=Self::default();
+        }
+        if blocked || direction==Some((0_i32,0_i32)) {return;}
+        let Some((dx,dy))=direction else {
+            self.release(now);
+            if accelerated {self.decelerate(camera,now);}
+            return;
+        };
+        self.coast=0_u8;
         if self.active.is_none_or(|(active_direction,source,_)|active_direction!=(dx,dy)||source!=is_keyboard) || self.accelerated!=accelerated {
             self.active=Some(((dx,dy),is_keyboard,now));self.accelerated=accelerated;self.first_tick=true;
         }
@@ -270,10 +304,11 @@ impl EdgeScroll {
         for tick in 0_u64..available.min(4_u64) {
             if !first||tick!=0_u64 {self.last_tick=self.last_tick.saturating_add(SCROLL_TICK_MS);}
             let limit_x=u64::from(camera.tile_width());let limit_y=u64::from(camera.tile_height().div_euclid(3_u32));
-            let acceleration=self.last_tick.saturating_sub(started).div_euclid(50_u64).saturating_add(1_u64);
+            let acceleration=self.last_tick.saturating_sub(started).div_euclid(50_u64).saturating_add(1_u64).saturating_mul(2_u64);
             let amount_x=i32::try_from(if accelerated {acceleration.min(limit_x)}else{limit_x}).unwrap_or(i32::MAX);
             let amount_y=i32::try_from(if accelerated {acceleration.min(limit_y)}else{limit_y}).unwrap_or(i32::MAX);
-            camera.pan_pixels(dx.saturating_mul(amount_x),dy.saturating_mul(amount_y));
+            self.last_step=(dx.saturating_mul(amount_x),dy.saturating_mul(amount_y));
+            camera.pan_pixels(self.last_step.0,self.last_step.1);
         }
         self.first_tick=false;
         if available>4_u64 {self.last_tick=now;}

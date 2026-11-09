@@ -6,8 +6,50 @@ use sdl2::{
     keyboard::{Keycode, Mod},
 };
 
+/// Opt-in ramp is twice its prior speed and releases with only32ms of inertia.
+#[test]
+fn accelerated_arrows_double_ramp_and_release_with_two_small_decay_ticks() {
+    let (mut state,mut ui,mut camera,mut input)=fixture();
+    ui.management.camera_acceleration=crate::config::ctp2_options::Ctp2Toggle::new(true);
+    let mut expected=camera;
+    handle_event(&key(true,Keycode::Right,false),&mut state,&mut ui,&mut camera,&mut input,None);
+    for now in [0_u64,16_u64,32_u64,48_u64,64_u64] {
+        expected.pan_pixels(if now<50_u64 {2_i32}else{4_i32},0_i32);
+        tick(&state,&mut ui,&mut camera,&mut input,now);
+        assert_eq!(camera,expected,"twice prior ramp at {now}");
+    }
+    handle_event(&key(false,Keycode::Right,false),&mut state,&mut ui,&mut camera,&mut input,None);
+    for (now,amount) in [(64_u64,0_i32),(80_u64,2_i32),(96_u64,1_i32),(112_u64,0_i32),(1000_u64,0_i32)] {
+        expected.pan_pixels(amount,0_i32);
+        tick(&state,&mut ui,&mut camera,&mut input,now);
+        assert_eq!(camera,expected,"bounded slight deceleration at {now}");
+        assert_eq!(input.camera_control.next_tick(now),(now<96_u64).then_some(16_u64),"on-demand loop wakes for tail then becomes idle");
+    }
+}
+
+/// Focus loss and opposed arrows hard-cancel the tail rather than sticky panning.
+#[test]
+fn accelerated_coast_cancels_on_focus_or_opposed_keys_without_game_mutation() {
+    for focus in [false,true] {
+        let (mut state,mut ui,mut camera,mut input)=fixture();
+        let original=state.clone();
+        ui.management.camera_acceleration=crate::config::ctp2_options::Ctp2Toggle::new(true);
+        handle_event(&key(true,Keycode::Left,false),&mut state,&mut ui,&mut camera,&mut input,None);
+        for now in [0_u64,50_u64,100_u64] {tick(&state,&mut ui,&mut camera,&mut input,now);}
+        if focus {
+            handle_event(&key(false,Keycode::Left,false),&mut state,&mut ui,&mut camera,&mut input,None);
+            handle_event(&Event::Window {timestamp:0_u32,window_id:0_u32,win_event:WindowEvent::FocusLost},&mut state,&mut ui,&mut camera,&mut input,None);
+        } else {
+            handle_event(&key(true,Keycode::Right,false),&mut state,&mut ui,&mut camera,&mut input,None);
+        }
+        let stopped=camera;
+        for now in [116_u64,132_u64,1000_u64] {tick(&state,&mut ui,&mut camera,&mut input,now);assert_eq!(camera,stopped,"hard cancel focus={focus}");}
+        assert_eq!(state,original,"camera never changes canonical game");
+    }
+}
+
 /// Retail mouse entry delay is not acceleration: after300ms, default speed is
-/// full from the first tick; optional ramp restores1px then elapsed/50+1.
+/// full from the first tick; optional ramp doubles the previous elapsed/50+1.
 #[test]
 fn default_edges_keep_source_delay_then_full_speed_with_ramp_only_after_opt_in() {
     for accelerated in [false, true] {
@@ -22,7 +64,7 @@ fn default_edges_keep_source_delay_then_full_speed_with_ramp_only_after_opt_in()
         }
         for now in [300_u64, 316_u64, 332_u64, 348_u64, 364_u64] {
             let amount = if accelerated {
-                if now < 350_u64 { 1_i32 } else { 2_i32 }
+                if now < 350_u64 { 2_i32 } else { 4_i32 }
             } else {
                 i32::try_from(camera.tile_width()).expect("full zoomed tile step")
             };
