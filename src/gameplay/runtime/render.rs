@@ -79,6 +79,7 @@ const DROPDOWN_DISABLED_TEXT_COLOR: Color = Color::RGB(126, 118, 108);
 pub(super) fn prepare_initial_ui_art(textures:&mut GameplayTextures<'_>,ui:&crate::gameplay::ui_model::management::ManagementUi,flags:u32){management::prewarm::prepare(textures,ui,flags);}
 
 /// Renders one frame without presenting, allowing lossless framebuffer capture.
+#[cfg(test)]
 pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
@@ -88,13 +89,18 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     input: &MovementInputState,
     font_source: impl Into<super::fonts::RenderFonts<'draw, 'ttf, 'rwops>>,
 ) -> Result<(), GameplayError> {
+    paint_frame(canvas,textures,state,ui,camera,input,font_source).map(|_targets|())
+}
+
+/// Complete paint transaction returns the exact source descriptors drawn by its actor pass.
+pub(super) fn paint_frame<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,camera:&Camera,input:&MovementInputState,font_source:impl Into<super::fonts::RenderFonts<'draw,'ttf,'rwops>>)->Result<Vec<super::actor_hits::ActorHit>,GameplayError> {
     let fonts = font_source.into();
     let _ui_scope=crate::gameplay::display::UiScope::new(ui.management.ui_scale);
     let _raster_scope = text::raster_memo::RasterScope::new(fonts);
     let font = fonts.body;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.clear();
-    terrain::draw_map_retained(canvas, textures, state, camera, input)?;
+    let targets=terrain::draw_map_presented(canvas,textures,state,camera,input)?;
     for instance in camera.copies() {
         if let Some(point) = ui.hovered_tile {
             let (x, y) = instance.tile_to_screen(point);
@@ -150,10 +156,12 @@ pub(super) fn draw_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     if let Some(view)=ui.battle.as_ref() {battle::draw(canvas,textures,&ui.management.book,view,fonts)?;}
     Ok(())
     })?;
-    draw_cursor(canvas, textures, state, ui, input)
+    draw_cursor(canvas,textures,state,ui,input)?;
+    Ok(targets)
 }
 
 /// Captures last-presented own actor identities with the identical source geometry.
+#[cfg(test)]
 pub(super) fn actor_hit_targets(
     textures: &mut GameplayTextures<'_>,
     state: &GameState,

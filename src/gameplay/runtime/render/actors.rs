@@ -24,6 +24,14 @@ mod stack_tests;
 mod selection_tests;
 /// Prepared viewer-permitted poses keep motion and hidden members out of false stacks.
 mod stacks;
+/// Source metadata proves complete offscreen exclusion before native realization.
+pub(super) mod bounds;
+/// Actual wrapped/preparation/publication work; fileless native-regression fixtures.
+#[cfg(test)]
+mod preparation_tests;
+/// Native metadata bounds preserve shadows, fortification and selection overhang.
+#[cfg(test)]
+mod bounds_tests;
 /// Authoritative map-health samples and original herald-bar painting.
 pub(super) mod health;
 /// Native source-copy work and exact retained-versus-reference actor pixels.
@@ -31,6 +39,7 @@ pub(super) mod health;
 mod herald_tests;
 
 /// Current sampled source masks and exact group IDs, never canonical-cell guesses.
+#[cfg(test)]
 pub(super) fn hit_targets(
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
@@ -94,6 +103,7 @@ pub(super) fn draw_settlement_preview(
 }
 
 /// Draws only the top visible actor of each stack, never overlapping whole sprites.
+#[cfg(test)]
 pub(super) fn draw_units(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
@@ -104,22 +114,54 @@ pub(super) fn draw_units(
     draw_units_mode(canvas,textures,state,camera,input,true)
 }
 /// Same complete actor painter; direct mode is the unchanged native pixel oracle.
+#[cfg(test)]
 fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,input:&MovementInputState,retained:bool)->Result<(),GameplayError> {
+    draw_presented_mode(canvas,textures,state,camera,input,retained).map(|_targets|())
+}
+/// Independent unculled original wrapped actor route for complete source pixel oracles.
+#[cfg(test)]
+pub(super) fn draw_reference(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
+    draw_units_mode(canvas,textures,state,camera,input,false)
+}
+/* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::{Process,
+ * Draw,DrawHerald,DrawHealthBar,DrawSelectionBrackets} and ui/aui_ctp2/
+ * SelItemClick.cpp::SelectedItem::GetClickedThing keep presentation separate
+ * from canonical army selection/orders. Preserve source geometry/alpha/overlap
+ * order; derive this client's alpha masks from the SAME actual source sample
+ * while painting, not another world scan/texture sample after the frame.
+ * The returned descriptors own only immutable masks/identity/bounds and publish
+ * only after every later world/HUD/cursor pass succeeds. Server ownership,
+ * revision/pinned-intent guards and native/accessible callbacks stay unchanged.
+ */
+/// Painting and picking consume one grouped source scene and the same texture sample.
+pub(super) fn draw_presented(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,input:&MovementInputState)->Result<Vec<crate::gameplay::runtime::actor_hits::ActorHit>,GameplayError> {
+    draw_presented_mode(canvas,textures,state,camera,input,true)
+}
+/// Return descriptors only after every actor copy succeeded; never publish a partial scene.
+fn draw_presented_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera,input:&MovementInputState,retained:bool)->Result<Vec<crate::gameplay::runtime::actor_hits::ActorHit>,GameplayError> {
     textures.with_actor_atlas(|textures,atlas,creator| {
     atlas.begin(canvas);
-    for presented in stacks::prepare_scene(textures, state, camera, input)? {
+    let mut targets=Vec::new();
+    let screen=retained.then(||bounds::viewport(canvas)).flatten();
+    #[cfg(test)]
+    let scene=if retained {stacks::prepare_scene(textures,state,camera,input)?}else{stacks::reference(textures,state,camera,input)?};
+    #[cfg(not(test))]
+    let scene=stacks::prepare_scene(textures,state,camera,input)?;
+    for presented in scene {
+        if screen.is_some_and(|screen|!bounds::actor(textures,state,camera,input,&presented).has_intersection(screen)) {bounds::terminal(canvas,textures,state,input,&presented);continue;}
         let unit = presented.unit;
         let sprite = presented.sprite;
         let duration = presented.duration;
         let pose = presented.pose;
         let (x, y) = pose.position;
         let zoom = i32::try_from(camera.tile_width()).map_or(1_i32, |v| v.div_euclid(94_i32));
-        draw_fortification(canvas, textures, state, unit, pose.position, camera)?;
+        draw_fortification(canvas,textures,presented.fortified,pose.position,camera)?;
         let sampled = if let Some(id) = sprite {
             textures.unit_texture(id, pose, duration, input.actors.enabled)?
         } else {
             None
         };
+        if unit.owner==PlayerId::Human {targets.push(hits::from_draw(&presented,sampled.as_ref(),camera));}
         let shield = if let Some(actor) = sampled {
             let size = actor.frame.sprite.texture.query();
             let target = hits::sprite_bounds(
@@ -174,7 +216,7 @@ fn draw_units_mode(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>
             )?;
         }
     }
-    Ok(())
+    Ok(targets)
     })
 }
 
@@ -204,20 +246,10 @@ fn draw_flag(
 fn draw_fortification(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
-    state: &GameState,
-    unit: &crate::gameplay::model::Unit,
+    fortified:bool,
     position: (i32, i32),
     camera: &Camera,
 ) -> Result<(), GameplayError> {
-    let fortified = state
-        .viewer
-        .as_ref()
-        .and_then(|viewer| {
-            viewer.units.iter().find(|source| {
-                crate::gameplay::model::UnitId::from_server_id(&source.id) == unit.id
-            })
-        })
-        .is_some_and(|source| source.facts["fortified"].as_bool() == Some(true));
     if fortified {
         if let Some(texture) = textures.improvement_texture(34)? {
             canvas

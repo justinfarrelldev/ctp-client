@@ -23,6 +23,8 @@ fn posed(unit: &crate::gameplay::model::Unit, moving: bool, position: (i32, i32)
             moving,
             elapsed: 0_u64,
         },
+        visual:None,
+        fortified:false,
         count: 1_usize,
         health:None,
     }

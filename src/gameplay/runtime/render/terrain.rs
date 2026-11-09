@@ -5,7 +5,8 @@ use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 
-use super::actors::{FrameGoods, draw_settlement_preview, draw_units};
+use super::actors::{FrameGoods, draw_settlement_preview};
+use crate::gameplay::runtime::actor_hits::ActorHit;
 use super::cities::draw_cities;
 use super::{draw_tile_diamond, tile_color};
 use crate::gameplay::assets::tile::{TILE_PIXEL_HEADROOM, TILE_PIXEL_HEIGHT, TILE_PIXEL_WIDTH};
@@ -27,11 +28,18 @@ pub(in crate::gameplay::runtime) fn draw_map(
 ) -> Result<(), GameplayError> {
     draw_ground(canvas,textures,state,view)?;
     draw_static_objects(canvas,textures,state,view)?;
-    draw_map_actors(canvas,textures,state,view,input)
+    super::actors::draw_reference(canvas,textures,state,view,input)?;
+    for instance in view.copies() {super::actors::draw_city_selection(canvas,textures,state,&instance)?;}
+    Ok(())
 }
 
 /// Production world-aligned terrain survives pan; objects keep original paint order.
+#[cfg(test)]
 pub(in crate::gameplay::runtime) fn draw_map_retained(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
+    draw_map_presented(canvas,textures,state,view,input).map(|_targets|())
+}
+/// Paint the same source layers and return only their actual successful actor descriptors.
+pub(super) fn draw_map_presented(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<Vec<ActorHit>,GameplayError> {
     /* Released gfx/tilesys/tiledmap.cpp::TiledMap::RepaintTiles paints a retained
      * map surface; UnitActor/GoodActor painting is separate. Keep source painter
      * order/black backdrop/full native density, but skip unchanged terrain work.
@@ -120,12 +128,12 @@ fn draw_static_objects(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures
 }
 
 /// Unit poses/sequences and selection overlays still sample every presented frame.
-fn draw_map_actors(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<(),GameplayError> {
-    draw_units(canvas, textures, state, view, input)?;
+fn draw_map_actors(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&Camera,input:&MovementInputState)->Result<Vec<ActorHit>,GameplayError> {
+    let targets=super::actors::draw_presented(canvas,textures,state,view,input)?;
     for instance in view.copies() {
         super::actors::draw_city_selection(canvas, textures, state, &instance)?;
     }
-    Ok(())
+    Ok(targets)
 }
 
 /// Uses a retained exact hidden-ground raster when the native transform is pixel-aligned.

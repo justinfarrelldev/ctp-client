@@ -409,6 +409,8 @@ impl<'texture> GameplayTextures<'texture> {
     }
 
     /// Samples immutable sprite metadata without allocating or updating textures.
+    pub(super) fn unit_visual(&self,sprite_id:u16,pose:super::animation::ActorPose,duration:u64,enabled:bool)->Result<Option<units::probe::Visual>,GameplayError> {self.units.visual(sprite_id,pose,duration,enabled)}
+    /// Demand inspection also computes the next different source sample deadline.
     pub(super) fn unit_probe(&self,sprite_id:u16,pose:super::animation::ActorPose,duration:u64,enabled:bool)->Result<Option<units::probe::Probe>,GameplayError> {
         self.units.probe(sprite_id,pose,duration,enabled)
     }
@@ -630,7 +632,9 @@ impl<'texture> GameplayTextures<'texture> {
         Ok(self.cities.get(&(id, explored)))
     }
 
-    /// Colorizes only source cyan mask pixels, preserving black, white and shading.
+    /// Source dimensions of a realizable map mask, without colorization/upload.
+    pub(super) fn map_icon_size(&self,index:u16)->Option<(u32,u32)> {self.creator.and_then(|_|self.icons.get(&index).map(|image|(image.width,image.height)))}
+    /// Colorizes source cyan pixels only; preserves black/white/shading on actual use.
     pub(super) fn map_icon(
         &mut self,
         index: u16,

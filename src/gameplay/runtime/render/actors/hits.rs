@@ -1,15 +1,13 @@
 //! Shared source body bounds and exact sampled alpha/pose picking.
 use crate::gameplay::{
-    GameplayError,
-    model::{GameState, PlayerId},
-    runtime::{
-        Camera, MovementInputState, actor_hits::ActorHit, animation::ActorPose,
-        textures::GameplayTextures,
-    },
+    runtime::{Camera,actor_hits::ActorHit,animation::ActorPose},
     ui_model::MenuRect,
 };
+#[cfg(test)]
+use crate::gameplay::{GameplayError,model::GameState,runtime::{MovementInputState,textures::GameplayTextures}};
 use alloc::sync::Arc;
 use sdl2::rect::Rect;
+use crate::gameplay::runtime::textures::units::UnitDraw;
 /// Same reflected hotspot, original frame delta and integer zoom as painting.
 pub(super) fn sprite_bounds(
     width: u32,
@@ -40,7 +38,17 @@ pub(super) fn fallback_bounds(pose: ActorPose) -> Rect {
         18_u32,
     )
 }
+/// Capture actual painted source alpha/geometry before the texture borrow expires.
+pub(super) fn from_draw(actor:&super::stacks::Presented<'_>,sampled:Option<&UnitDraw<'_,'_>>,camera:&Camera)->ActorHit {
+    let (rect,mask,flipped,visible)=sampled.map_or_else(||(fallback_bounds(actor.pose),None,false,true),|draw| {
+        let size=draw.frame.sprite.texture.query();
+        (sprite_bounds(size.width,size.height,draw.frame.sprite.hotpoint,draw.delta,actor.pose,camera),Some(Arc::clone(&draw.frame.mask)),draw.flipped,draw.frame.sprite.texture.alpha_mod()!=0_u8)
+    });
+    ActorHit {id:actor.unit.id,canonical:actor.unit.position,bounds:MenuRect {x:rect.x(),y:rect.y(),width:rect.width(),height:rect.height()},mask,visible,flipped,moving:actor.pose.moving}
+}
+
 /// Runs at presentation using the same clock/groups; no pointer-event asset IO.
+#[cfg(test)]
 pub(super) fn collect(
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
@@ -48,48 +56,19 @@ pub(super) fn collect(
     input: &MovementInputState,
 ) -> Result<Vec<ActorHit>, GameplayError> {
     let mut targets = Vec::new();
+    let size=crate::gameplay::display::map_size();let screen=Rect::new(0_i32,0_i32,size.0,size.1);
     for actor in super::stacks::prepare_scene(textures, state, camera, input)?
         .into_iter()
-        .filter(|actor| actor.unit.owner == PlayerId::Human)
+        .filter(|actor| actor.unit.owner == crate::gameplay::model::PlayerId::Human)
     {
+        let body=actor.visual.map_or_else(||fallback_bounds(actor.pose),|visual|sprite_bounds(visual.size.0,visual.size.1,visual.hotpoint,visual.delta,actor.pose,camera));
+        if !body.has_intersection(screen) {continue;}
         let sampled = if let Some(sprite) = actor.sprite {
             textures.unit_texture(sprite, actor.pose, actor.duration, input.actors.enabled)?
         } else {
             None
         };
-        let (rect, mask, flipped, visible) = sampled.map_or_else(
-            || (fallback_bounds(actor.pose), None, false, true),
-            |draw| {
-                let size = draw.frame.sprite.texture.query();
-                (
-                    sprite_bounds(
-                        size.width,
-                        size.height,
-                        draw.frame.sprite.hotpoint,
-                        draw.delta,
-                        actor.pose,
-                        camera,
-                    ),
-                    Some(Arc::clone(&draw.frame.mask)),
-                    draw.flipped,
-                    draw.frame.sprite.texture.alpha_mod() != 0_u8,
-                )
-            },
-        );
-        targets.push(ActorHit {
-            id: actor.unit.id,
-            canonical: actor.unit.position,
-            bounds: MenuRect {
-                x: rect.x(),
-                y: rect.y(),
-                width: rect.width(),
-                height: rect.height(),
-            },
-            mask,
-            visible,
-            flipped,
-            moving: actor.pose.moving,
-        });
+        targets.push(from_draw(&actor,sampled.as_ref(),camera));
     }
     Ok(targets)
 }

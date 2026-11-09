@@ -170,6 +170,36 @@ fn retained_heralds_preserve_complete_moving_actor_frames_density_clip_and_healt
         );
     }
 }
+/// Independent old wrapped preparation/direct painter guards all viewport edges.
+#[test]
+fn source_actor_culling_keeps_every_shadow_herald_and_selection_pixel_at_viewport_edges() {
+    for density in [1_u16,2_u16] {
+        let result=with_canvas((640_u32.saturating_mul(u32::from(density)),480_u32.saturating_mul(u32::from(density))),|canvas| {
+            let _scope=crate::gameplay::display::Scope::new((640_u32,480_u32));canvas.set_scale(f32::from(density),f32::from(density))?;
+            let creator=canvas.texture_creator();let mut textures=GameplayTextures::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2"),&creator,true).map_err(|error|error.to_string())?;
+            for variant in [0_u8,3_u8,6_u8] {
+                let before=fixture();let state=variant_state(&before,variant);let base=Camera::centered_on_selected(&state);let mut input=motion(&before,&state);
+                for shift in [(-700_i32,0_i32),(-340_i32,0_i32),(340_i32,0_i32),(700_i32,0_i32),(0_i32,-510_i32),(0_i32,-260_i32),(0_i32,260_i32),(0_i32,510_i32)] {
+                    let mut camera=base;camera.pan_pixels(shift.0,shift.1);
+                    for now in [110_u64,310_u64] {
+                        input.actors.begin_frame(now);
+                        canvas.set_draw_color(Color::RGB(49_u8,83_u8,121_u8));canvas.clear();
+                        super::draw_units_mode(canvas,&mut textures,&state,&camera,&input,true).map_err(|error|error.to_string())?;
+                        let actual=canvas.read_pixels(None,PixelFormatEnum::RGBA32)?;
+                        let terminal=(canvas.draw_color(),canvas.blend_mode(),canvas.scale(),canvas.viewport(),canvas.clip_rect());
+                        canvas.set_draw_color(Color::RGB(49_u8,83_u8,121_u8));canvas.clear();
+                        super::draw_units_mode(canvas,&mut textures,&state,&camera,&input,false).map_err(|error|error.to_string())?;
+                        assert_eq!(canvas.read_pixels(None,PixelFormatEnum::RGBA32)?,actual,"complete original SPR/shadow/HP/flag/selection at density{density} variant{variant} shift{shift:?} time{now}");
+                        assert_eq!((canvas.draw_color(),canvas.blend_mode(),canvas.scale(),canvas.viewport(),canvas.clip_rect()),terminal,"offscreen rejection preserves source terminal SDL state");
+                    }
+                }
+            }
+            Ok(())
+        });
+        assert!(result.is_ok(),"exact early source actor culling: {result:?}");
+    }
+}
+
 /// Exact received endpoints animate at a fixed injected frame epoch.
 fn motion(before: &GameState, after: &GameState) -> MovementInputState {
     let mut input = MovementInputState::default();

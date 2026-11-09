@@ -15,6 +15,8 @@ pub(in crate::gameplay::runtime) struct Visual {
     pub(in crate::gameplay::runtime) size: (u32, u32),
     /// Original sprite hotpoint, reflected by the ordinary bounds helper.
     pub(in crate::gameplay::runtime) hotpoint: (i32, i32),
+    /// Existing source action shield anchor; shared with herald/HP/flag bounds.
+    pub(in crate::gameplay::runtime) shield:(i32,i32),
     /// Original directional reflection, separate from source stored facing.
     pub(in crate::gameplay::runtime) flipped: bool,
     /// Exact source alpha, not a fabricated alive/dead flag.
@@ -96,6 +98,7 @@ pub(super) fn sample(
         key: (sprite_id, action.action_index, frame.facing, frame.frame_index),
         size: (u32::from(frame.width), u32::from(frame.height)),
         hotpoint: frame.hotpoint,
+        shield:group.shield_points.get(action.action_index).map_or((70_i32,10_i32),|points|points[0_usize]),
         flipped: pose.facing.flipped(),
         alpha,
         delta: (if pose.facing.flipped() { delta.0.saturating_neg() } else { delta.0 }, delta.1),

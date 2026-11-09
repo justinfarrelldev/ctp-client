@@ -16,6 +16,18 @@ use crate::gameplay::{GameplayError, runtime_error};
 use sdl2::{pixels::Color, rect::Rect, render::Canvas, video::Window};
 use crate::gameplay::runtime::fonts::Font;
 
+#[cfg(test)]
+std::thread_local! {
+    /// Native/fallback metric requests, not timing guesses.
+    static MEASURES:core::cell::Cell<u32>=const {core::cell::Cell::new(0_u32)};
+}
+/// Fileless row-exclusion work observation.
+#[cfg(test)]
+fn measures(reset:bool)->u32 {MEASURES.with(|count|{let previous=count.get();if reset {count.set(0_u32);}previous})}
+/// Caption visibility/source/measurement regression fixtures.
+#[cfg(test)]
+mod tests;
+
 /// Exact projected identity; coordinates or a duplicate name are not identity.
 fn source<'state>(state: &'state GameState, city: &City) -> Option<&'state ServerCityProjection> {
     state
@@ -114,10 +126,29 @@ pub(super) fn draw_labels(
     camera: &Camera,
     font: Option<&Font<'_, '_>>,
 ) -> Result<(), GameplayError> {
-    if !state.filters.city_names {
-        return Ok(());
-    }
+    draw_labels_mode(canvas,textures,state,ui,camera,font,true)
+}
+/// Original caption painter remains an independent unculled pixel/state oracle.
+fn draw_labels_mode(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,camera:&Camera,font:Option<&Font<'_,'_>>,cull:bool)->Result<(),GameplayError> {
+    if !state.filters.city_names {return Ok(());}
+    let screen=cull.then(||super::actors::bounds::viewport(canvas)).flatten();
+    let zoom=i32::try_from(camera.tile_width().div_euclid(94_u32)).unwrap_or(1_i32).max(1_i32);
+    let height=u32::try_from(font.map_or(12_i32,|font|font.height())).unwrap_or(12_u32).max(10_u32);
     for city in state.cities.iter().filter(|city| visible(state, city)) {
+        let (x,anchor_y)=camera.tile_to_screen(city.position);
+        let y=anchor_y.saturating_sub(12_i32.saturating_mul(zoom));
+        /* Released ctp2_source/ctp2_code/gfx/tilesys/tiledraw.cpp::TiledMap::
+         * DrawCityNames paints source-font strips, not one guessed tile box.
+         * Preserve current anchors/height and the approved owned production row.
+         * Both rows and source glyph surfaces start at/after this x/y; rejecting
+         * the entire two-row vertical extent or right-of-viewport start requires
+         * no name/production formatting or TTF measurement. Negative x needs
+         * actual widths and is NOT rejected. Unusual/DPI transforms stay direct.
+         */
+        if can_skip_label(state,city,font)&&screen.is_some_and(|screen|x>=screen.right()||y>=screen.bottom()||y.saturating_add(i32::try_from(height).unwrap_or(i32::MAX).saturating_mul(2_i32)).saturating_add(1_i32)<=screen.y()) {
+            skipped_label_color(canvas,textures,state,city,font);
+            continue;
+        }
         let source = source(state, city);
         let name = if state.authoritative {
             source
@@ -131,14 +162,6 @@ pub(super) fn draw_labels(
             .filter(|source| source.art.as_ref().is_some_and(|art| art.capital))
             .map(|_source| format!("{name} *"));
         let name = capital_name.as_deref().unwrap_or(name);
-        let (x, y) = camera.tile_to_screen(city.position);
-        let zoom = i32::try_from(camera.tile_width().div_euclid(94_u32))
-            .unwrap_or(1_i32)
-            .max(1_i32);
-        let y = y.saturating_sub(12_i32.saturating_mul(zoom));
-        let height = u32::try_from(font.map_or(12_i32, |font| font.height()))
-            .unwrap_or(12_u32)
-            .max(10_u32);
         /* Released source under ctp2_source/ctp2_code/:
          * gfx/tilesys/tiledraw.cpp::TiledMap::DrawCityNames selects
          * ColorSet::{GetPlayerColor,GetDarkPlayerColor} for name frames and
@@ -229,6 +252,20 @@ pub(super) fn draw_labels(
     Ok(())
 }
 
+/// Unknown bitmap-only empty/production cases retain the old direct state/error path.
+fn can_skip_label(state:&GameState,city:&City,font:Option<&Font<'_,'_>>)->bool {
+    if font.is_some() {return true;}
+    let projected=source(state,city);
+    let name=state.authoritative||!city.name.is_empty()||projected.is_some_and(|source|source.art.as_ref().is_some_and(|art|art.capital));
+    let production=city.owner==PlayerId::Human&&projected.is_some_and(|source|source.facts["queue"].as_array().and_then(|queue|queue.first()).and_then(|item|item["id"].as_str()).is_some());
+    name&&!production
+}
+/// Offscreen source strips still leave the same terminal primitive color.
+fn skipped_label_color(canvas:&mut Canvas<Window>,textures:&GameplayTextures<'_>,state:&GameState,city:&City,font:Option<&Font<'_,'_>>) {
+    let color=if font.is_none() {Color::WHITE}else{textures.player_color(state,&city.owner,state.tile(city.position).is_some_and(|tile|tile.fog==FogState::Explored))};
+    canvas.set_draw_color(color);
+}
+
 /// Small black name/production strip with the original player-colour frame.
 fn strip(
     canvas: &mut Canvas<Window>,
@@ -253,6 +290,8 @@ fn strip(
 
 /// Actual font metrics; fallback is only for deliberate font-free tests.
 fn text_width(font: Option<&Font<'_, '_>>, text: &str) -> u32 {
+    #[cfg(test)]
+    MEASURES.with(|count|count.set(count.get().saturating_add(1_u32)));
     font.and_then(|font| font.size_of(text).ok()).map_or_else(
         || {
             u32::try_from(text.chars().count())

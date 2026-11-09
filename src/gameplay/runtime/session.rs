@@ -380,9 +380,9 @@ fn run_controlled(
             if changed||capture_requested||diagnostic {fps.resume();}
             frame::refresh_target(&texture_creator,&mut frame_texture,canvas)?;
             let draw_ui=inspection.draw_ui(&ui);
-            frame::draw_scaled_frame(canvas,&mut frame_texture,&mut textures,&state,&draw_ui,&camera,&movement,fonts)?;
+            let targets=frame::draw_presented(canvas,&mut frame_texture,&mut textures,&state,&draw_ui,&camera,&movement,fonts)?;
             draw_diagnostic_and_capture(canvas,&mut fps,ui.management.show_fps,capture_requested)?;
-            present_frame(canvas,&mut textures,&state,&camera,&mut movement)?;
+            present_frame(canvas,&state,&mut movement,targets);
             control.presented();
             if changed||capture_requested||diagnostic {fps.presented();}
             resample=inspection.cursor_changed(&state,&ui,&movement);
@@ -471,13 +471,10 @@ fn pace_with_budget(budget:Duration,elapsed: Duration, sleep: impl FnOnce(Durati
 /// Keeps pointer descriptors bound to the exact sampled scene submitted to SDL.
 fn present_frame(
     canvas: &mut Canvas<Window>,
-    textures: &mut GameplayTextures<'_>,
     state: &GameState,
-    camera: &Camera,
     movement: &mut MovementInputState,
-) -> Result<(), GameplayError> {
-    let targets = super::render::actor_hit_targets(textures, state, camera, movement)?;
+    targets:Vec<super::actor_hits::ActorHit>,
+) {
     movement.record_presented(state, targets);
     canvas.present();
-    Ok(())
 }

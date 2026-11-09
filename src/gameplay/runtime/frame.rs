@@ -42,8 +42,7 @@ pub(super) fn refresh_target<'texture>(creator:&'texture TextureCreator<WindowCo
 /// Composes one full-window frame and uploads it without presenting or file writes.
 #[expect(
     clippy::too_many_arguments,
-    clippy::float_arithmetic,
-    reason = "Independent borrowed rendering owners; SDL transforms require physical-pixel/window-point floating ratios"
+    reason = "Independent borrowed native rendering owners"
 )]
 pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     canvas: &mut Canvas<Window>,
@@ -55,6 +54,19 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     input: &MovementInputState,
     font: impl Into<super::fonts::RenderFonts<'draw, 'ttf, 'rwops>>,
 ) -> Result<(), GameplayError> {
+    draw_presented(canvas,frame,textures,state,ui,camera,input,font).map(|_targets|())
+}
+
+/* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::Draw and
+ * ui/aui_ctp2/SelItemClick.cpp::SelectedItem::GetClickedThing share displayed
+ * actors; modern SDL drawable/minimum-size fallback transforms remain exactly
+ * the existing ones below. Carry the actual logical-space masks/bounds through
+ * BOTH output paths, never rebuild from a later clock/canonical endpoint. No
+ * LDL/control/font/art/scaling change or additional gameplay authorization.
+ */
+/// Native/fallback output preserves the exact successful actor descriptors for picking.
+#[expect(clippy::too_many_arguments,clippy::float_arithmetic,reason="Independent borrowed render owners; SDL transforms require drawable ratios")]
+pub(super) fn draw_presented<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<Window>,frame:&mut Texture<'_>,textures:&mut GameplayTextures<'_>,state:&GameState,ui:&InGameUiModel,camera:&Camera,input:&MovementInputState,font:impl Into<super::fonts::RenderFonts<'draw,'ttf,'rwops>>)->Result<Vec<super::actor_hits::ActorHit>,GameplayError> {
     let font = font.into();
     /* Released TiledMap/aui_UI paint the screen surface directly. At exact1:1
      * native output, a second full-size FBO/final blit contributes no pixels or
@@ -65,9 +77,9 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
     let output=canvas.output_size().map_err(runtime_error)?;
     if direct_output(output,crate::gameplay::display::map_size()) {
         configure_gameplay_canvas_extent(canvas,output)?;
-        return render::draw_frame(canvas,textures,state,ui,camera,input,font);
+        return render::paint_frame(canvas,textures,state,ui,camera,input,font);
     }
-    let mut result = Ok(());
+    let mut result = Ok(Vec::new());
     let logical=crate::gameplay::display::map_size();
     let raster=frame.query();
     let ratio=|pixels:u32,points:u32|->Result<f32,GameplayError> {
@@ -86,17 +98,18 @@ pub(super) fn draw_scaled_frame<'draw, 'ttf: 'draw, 'rwops: 'draw>(
         .with_texture_canvas(frame, |target| {
             result = configure_gameplay_canvas(target).and_then(|()| {
                 target.set_scale(scale.0,scale.1).map_err(runtime_error)?;
-                render::draw_frame(target, textures, state, ui, camera, input, font)
+                render::paint_frame(target, textures, state, ui, camera, input, font)
             });
         })
         .map_err(|error| runtime_error(error.to_string()))?;
-    result?;
+    let targets=result?;
     configure_gameplay_canvas(canvas)?;
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.clear();
     linear_sampling(frame)?;
     let destination = super::viewport::destination(canvas)?;
-    canvas.copy(frame, None, destination).map_err(runtime_error)
+    canvas.copy(frame,None,destination).map_err(runtime_error)?;
+    Ok(targets)
 }
 
 /// Downsamples dense vector glyphs/overlay targets without nearest-neighbor steps.

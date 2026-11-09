@@ -132,6 +132,12 @@ impl<'texture> UnitTextures<'texture> {
         self.sample_inner(creator,sprite_id,pose,0_u64,true,Some(request))
     }
 
+    /// Bounds metadata needs no native upload or animation-deadline enumeration.
+    pub(super) fn visual(&self,sprite_id:u16,pose:ActorPose,duration:u64,enabled:bool)->Result<Option<probe::Visual>,GameplayError> {
+        let Some(group)=self.assets.get(&sprite_id) else{return Ok(None);};
+        probe::sample(group,sprite_id,pose,duration,enabled,None).map(|sample|sample.map(|sample|sample.visual))
+    }
+
     /// Metadata inspection never uploads or mutates a cached source texture.
     pub(super) fn probe(&self, sprite_id:u16, pose:ActorPose, duration:u64, enabled:bool)->Result<Option<probe::Probe>,GameplayError> {
         let Some(group)=self.assets.get(&sprite_id) else{return Ok(None);};
@@ -191,10 +197,7 @@ impl<'texture> UnitTextures<'texture> {
                         &frame.rgba,
                     )?,
                 ),
-                shield: group
-                    .shield_points
-                    .get(sample.action.action_index)
-                    .map_or((70_i32, 10_i32), |points| points[0]),
+                shield:visual.shield,
             });
         }
         let Some(texture) = self.frames.get_mut(&key) else {
