@@ -124,6 +124,8 @@ fn receipt(harness: &Harness, revision: i64, moved: bool) -> ServerProjection {
 fn move_selection_mocked_queued_then_executed_receipt_hands_off_once_and_clears_old_activation() {
     let mut harness = movement_fixture(false);
     submit(&mut harness);
+    assert_eq!(harness.movement.active_unit(),None,"accepted move retires targeting before any receipt");
+    assert!(harness.movement.planned_path().is_empty(),"no retained movement selector");
     let mut queued = receipt(&harness, 8_i64, false);
     "queued".clone_into(&mut queued.interface.planning_status);
     sync::apply(
@@ -138,6 +140,8 @@ fn move_selection_mocked_queued_then_executed_receipt_hands_off_once_and_clears_
         Some(UnitId::from_server_id("mover")),
         "queued is not executed"
     );
+    harness.movement.preview_path_to(&harness.state,MapPoint::new(6_u16,5_u16));
+    assert!(harness.movement.planned_path().is_empty(),"queued receipt and hover cannot rearm old unit");
     let mut executed = receipt(&harness, 9_i64, true);
     executed.interface.planning_status.clear();
     sync::apply(

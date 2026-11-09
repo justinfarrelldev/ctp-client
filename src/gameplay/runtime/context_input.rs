@@ -61,7 +61,15 @@ pub(super) fn apply_context_intent(
         ContextIntent::Move(id) => {
             if state.select_unit(id) {
                 if let Some(point) = state.selected_unit().map(|unit| unit.position) {
+                    /* Released ctp2_source/ctp2_code/ui/interface/
+                     * controlpanelwindow.cpp::ContextMenuCallback routes selected
+                     * Orders.txt::ORDER_MOVE to BeginOrderDelivery, not a map
+                     * StartMoveClick/MoveDrop gesture (SelItemClick.cpp).
+                     * The existing context row's source label/geometry is unchanged;
+                     * native row press/release only arms the next map target.
+                     */
                     begin_or_activate_unit_drag(state, movement, point);
+                    movement.cancel_drag();
                 }
             }
         }
@@ -212,6 +220,25 @@ mod tests {
             state.units, before.units,
             "navigation and Move activation do not move units"
         );
+    }
+
+    /// Selecting a menu row is not a map drag, including its matching release.
+    #[test]
+    fn native_context_move_press_release_only_arms_next_map_click() {
+        let mut state=GameState::new(24_u16,18_u16,1_u8,42_u64);state.popups.clear();
+        let mut ui=InGameUiModel::default();let mut camera=Camera::centered_on_selected(&state);let mut movement=MovementInputState::default();
+        let unit=state.selected_unit().expect("starter").clone();
+        let (x,y)=camera.tile_click_center_to_screen(unit.position);
+        super::super::handle_right_click(x,y,&mut state,&mut ui,&camera,&mut movement,None);
+        let row=ui.context.as_ref().expect("context").row_rect(1_usize).expect("Move row");
+        let (row_x,row_y)=(row.x.saturating_add(2_i32),row.y.saturating_add(2_i32));
+        let before=state.clone();
+        super::super::handle_left_click(row_x,row_y,&mut state,&mut ui,&mut camera,&mut movement,None);
+        assert_eq!(movement.active_unit(),Some(unit.id),"Move arms exact clicked unit");
+        assert!(!movement.has_drag(),"menu press cannot become a submittable map gesture");
+        super::super::handle_left_release(row_x,row_y,&mut state,&mut ui,&camera,&mut movement,None);
+        assert_eq!(state,before,"matching menu release never moves/spends/selects a neighbor");
+        assert_eq!(movement.active_unit(),Some(unit.id),"next explicit map click remains armed");
     }
 
     #[test]

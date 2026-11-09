@@ -1,5 +1,11 @@
 # CTP2 reference interaction fidelity
 
+## November 9 one-intent movement targeting
+
+- [x] Native context Move press/release RED proved menu row created a submittable map drag. Released `controlpanelwindow.cpp::ContextMenuCallback/BeginOrderDelivery` and `Orders.txt::ORDER_MOVE` arm targeting separately from `SelItemClick.cpp::StartMoveClick/MoveDrop`. Keep exact selected unit activation but cancel potential drag created by the legacy adapter. Test proves matching row release never moves/spends/reselects and next map click stays armed.
+- [x] Inert exact `/game/44/set-movement-order` regression RED proves admitted Pending still retains active mover. End manual targeting on successful enqueue only, keeping actor path animation and canonical position/selection untouched. Queued receipt plus hover cannot resurrect selector; executed receipt/stream still hands off once to eligible next army. Failed/unchanged/exhausted and immutable session/revision/envelope guards retained. Source `SelItem.cpp::ArmyMovedCallback` AutoDeselect is conditional; always ending manual targeting after one intent is the user's requested policy, not a false claim of unconditional retail deselection.
+- [x] Both RED boundaries GREEN in710 affected all-feature runtime LLVM cases, current mapped89.19% lines with matching valid preceding full-library counters, no mapping warnings; lint-fix/strict lint pass. Normal hooks/full suite/native build govern atomic commit. No geometry/scaling/assets/server/protected changes, test file writes or services.
+
 ## November 9 public global pollution alignment
 
 - [x] Server `docs/global-pollution-observation.md`/`engine/global_pollution_observation.go::Inspector.GlobalPollution` and released `DomesticControlPanel.cpp::domesticcontrolpanel_PollutionDrawCallback` audited. Same-snapshot version/revision/turn/rules binding; signed level/next-trigger admitted only for available status. Disabled is OFF, unavailable/unsupported/stale/incomplete is ---, never hidden-tile sums or fake0. Preserve36px source control/current UI scale; original inset4/6/5/5, black/red ratio. Fix original divide-by-zero and red overpainting frame rather than port them.

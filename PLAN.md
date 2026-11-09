@@ -11,7 +11,8 @@ Acceptance scope: [requested alignment](server-alignment-nov-9-2026.md). Preserv
 - [ ] Economy/rush timing: received city prices/yields/balances and awaiting-owner-begin status; immutable legacy pins remain unchanged.
 - [ ] Whole-army/adjacent boarding and unloading: exact server offers/envelopes, receipt-only membership and carrier audio, invalid/full/private negatives; Coracle/Longship movement offers remain authoritative.
 - [ ] Cursor/button anchored zoom and zoomed map annotations; retail minimap source specification and chart with drag/zoom additions, unchanged UI scaling.
-- [ ] Retail post-move deselection, context Move click isolation, doubled optional camera acceleration with slight deceleration.
+- [x] One-intent movement targeting/context Move isolation: native menu press/release never creates a map drag; admitted order immediately clears manual reticle/pathing while canonical selection/displacement still waits for receipts. Queued/hover cannot rearm; existing received next-army handoff stays intact. Two causal REDs→GREEN/710 runtime LLVM tests/89.19% lines, lint-fix/strict lint; normal hooks/build enforce commit. Source retail AutoDeselect is conditional, always-retire-manual-targeting is the requested policy. [Evidence](plans/reference-interaction-fidelity.md#november-9-one-intent-movement-targeting).
+- [ ] Doubled optional camera acceleration with slight deceleration.
 - [ ] Final requirement audit, ≥80% valid coverage, strict lint and normal atomic commits/hooks/build.
 
 ## Current renderer implementation goal (ordered 2 → 1 → 3 → 4 → 5)

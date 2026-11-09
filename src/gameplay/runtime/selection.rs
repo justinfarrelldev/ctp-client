@@ -152,6 +152,16 @@ pub(super) fn apply_finalized_move_path(
     if let Some(active_authority) = authority {
         submit_authoritative_move_path(active_authority, state, unit_id, path);
         if state.network == NetworkStatus::Pending {
+            /* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItem.cpp::
+             * ArmyMovedCallback/Deselect and SelItemClick.cpp::MoveDrop retire
+             * pathing as movement is delivered. Retail AutoDeselect is conditional;
+             * the requested client policy always ends manual targeting after one
+             * admitted order, even if movement remains. Server-authoritative
+             * distinction: admission ends only the UI gesture; canonical selection,
+             * position and army handoff still wait for received displacement.
+             * Keep source UnitTab controls/reticles and existing scale unchanged.
+             */
+            movement.deactivate();
             movement.actors.remember(unit_id, path);
             if let (Some(unit), Some(target)) = (before.first(), path.first()) {
                 if crate::gameplay::model::planning::cost(state, *target)
