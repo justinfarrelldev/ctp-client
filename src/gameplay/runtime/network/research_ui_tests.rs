@@ -20,6 +20,8 @@ mod selection_tests;
 mod army_ui_tests;
 /// Original transport inspection and exact loading/unloading through inert IO.
 mod transport_ui_tests;
+/// Current source-mask observations/exact move offers and unquoted intent presentation.
+mod movement_mask_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

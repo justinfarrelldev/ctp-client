@@ -144,7 +144,7 @@ fn draw_planned_reference(
 ) -> Result<(), GameplayError> {
     if let Some(origin) = input.planned_path_origin() {
         let (mut color,quoted)=route_style(state);
-        if input.offered_label().is_some() {color=MOVEMENT_GO_COLOR;}
+        if input.planned_path().last().is_some_and(|point|current_offered_label(state,input,*point).is_some()) {color=MOVEMENT_GO_COLOR;}
         let empty: &[MapPoint]=&[];
         let path=if quoted {input.planned_path()}else{input.planned_path().last().map_or(empty,core::slice::from_ref)};
         for segment in planned_path_segments(camera,origin,path){draw_thick_line(canvas,segment,color)?;}
@@ -204,9 +204,20 @@ fn destination_label(canvas:&mut Canvas<Window>,font:Option<&Font<'_, '_>>,point
  * the existing yellow line ONLY, no map text. Explicit failed attack status
  * still explains the observed budget; no new attack/traversal authority.
  */
+/// Read current execution permission, never cache a quote inside a path gesture.
+fn current_offered_label(state:&crate::gameplay::model::GameState,input:&MovementInputState,point:MapPoint)->Option<&'static str> {
+    /* Released SelItem.cpp::SetDrawablePathDest/TileHighlight.cpp::DrawLegalMove
+     * consume engine-tested legs (full source/LDL/current server admission chain
+     * at runtime/movement/offers.rs). A single exact current moveActions quote
+     * can color/name ONE adjacent leg; it supplies neither route nor turn ETA.
+     * Revalidate on every descriptor capture so quote removal at a stationary
+     * pointer removes green pixels/Move text as well as its valid cursor.
+     */
+    input.offered_label().or_else(||(input.planned_path().len()==1_usize&&input.active_unit().is_some_and(|unit|super::super::movement::offers::current_move(state,unit,point))).then_some("Move"))
+}
 /// Same admitted label drives native pixels and retained-scene dependencies.
 fn destination_text(state:&crate::gameplay::model::GameState,input:&MovementInputState,point:MapPoint)->&'static str {
-    if let Some(label)=input.offered_label() {return label;}
+    if let Some(label)=current_offered_label(state,input,point) {return label;}
     if state.selected_unit.is_some_and(|unit|crate::gameplay::ui_model::combat::exhausted_at(state,unit,point)) {
         ""
     }else {"Destination only; route unavailable"}

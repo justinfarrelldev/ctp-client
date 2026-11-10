@@ -15,6 +15,8 @@ mod actor_tests;
 mod pointer;
 /// Exact offered transport destinations share preview and execution admission.
 mod transport;
+/// Exact adjacent source execution admission, not a route forecast.
+pub(in crate::gameplay::runtime) mod offers;
 
 /// Neighbor offsets used by original-style eight-direction land pathing.
 const NEIGHBOR_DELTAS: [(i16, i16); 8] = [
@@ -429,6 +431,7 @@ fn path_preview_between(
             offer:None,
         };
     }
+    if offers::current_move(state,unit_id,target) {return MovementPathPreview {unit_id,origin,good_path:vec![target],bad_path:Vec::new(),offer:None};}
     if !crate::gameplay::ui_model::transport::landing_cell(state,target) && is_passable(state, unit_id, target) {
         if let Some(good_path) = computed_path_between(state, unit_id, origin, target) {
             return MovementPathPreview {

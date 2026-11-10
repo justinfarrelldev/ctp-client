@@ -36,7 +36,7 @@ impl Scene {
         let mut parts=Vec::new();
         if let Some(origin)=input.planned_path_origin() {
             let (mut color,quoted)=super::route_style(state);
-            if input.offered_label().is_some() {color=MOVEMENT_GO_COLOR;}
+            if input.planned_path().last().is_some_and(|point|super::current_offered_label(state,input,*point).is_some()) {color=MOVEMENT_GO_COLOR;}
             let path=if quoted {input.planned_path().to_vec()}else{input.planned_path().last().copied().into_iter().collect()};
             parts.push(Part::Line {origin,path,color});if !quoted {parts.extend(input.planned_path().last().copied().map(|point|Part::Destination(point,super::destination_text(state,input,point))));}
             if let Some(id)=input.active_unit().filter(|_id|quoted) {parts.extend(crate::gameplay::model::planning::turn_boundaries(state,id,input.planned_path()).into_iter().map(Part::Turn));}

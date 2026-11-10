@@ -154,6 +154,9 @@ pub(super) fn apply_finalized_move_path(
         .cloned()
         .collect::<Vec<_>>();
     if let Some(active_authority) = authority {
+        // Never silently rebase an old rendered movement gesture onto another snapshot.
+        if active_authority.session.projection.is_none()||active_authority.session.projection.as_ref()!=state.viewer.as_ref() {return;}
+        let quoted_step=path.len()==1_usize&&path.first().is_some_and(|target|super::movement::offers::current_move(state,unit_id,*target));
         submit_authoritative_move_path(active_authority, state, unit_id, path);
         if state.network == NetworkStatus::Pending {
             /* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItem.cpp::
@@ -166,14 +169,18 @@ pub(super) fn apply_finalized_move_path(
              * Keep source UnitTab controls/reticles and existing scale unchanged.
              */
             movement.deactivate();
-            movement.actors.remember(unit_id, path);
-            if let (Some(unit), Some(target)) = (before.first(), path.first()) {
-                if crate::gameplay::model::planning::cost(state, *target)
-                    .is_none_or(|cost| cost <= u32::try_from(unit.movement_points).unwrap_or(0_u32))
-                {
-                    movement.actors.preview(unit, *target);
-                }
-            }
+            /* Released gfx/spritesys/director.cpp::Director::AddMove and
+             * UnitActor::PositionActor present engine movement, not destination
+             * geometry. SelItem::SetDrawablePathDest's actual path is absent from
+             * current retained-intent snapshots. Do not remember/animate the
+             * fabricated world_line through obstacles merely because tile cost
+             * fits. Preserve provisional presentation ONLY for one current exact
+             * adjacent execution quote in the SAME complete authority snapshot;
+             * receipts still own all positions/outcomes and revalidate races.
+             * No new controls/LDL/art/scaling; the existing UnitTab reticle policy
+             * above stays one-intent, even when no path can be forecast.
+             */
+            if quoted_step {movement.actors.remember(unit_id,path);if let (Some(unit),Some(target))=(before.first(),path.first()) {movement.actors.preview(unit,*target);}}
         }
     } else {
         state.order_selected_along_path(path.to_vec());

@@ -25,6 +25,15 @@ pub struct TilePlanning {
     /// Whether enemy control stops continued travel.
     #[serde(default)]
     pub enemy_zoc: bool,
+    /* Current server internal/gameplay/visibility/visibility.go::TilePlanning/
+     * planningTiles publishes rules.SourceMovementCell from the same owned
+     * ephemeral reader used by immediate/retained execution. Preserve complete
+     * source_movement and unknown extensions, including absent/null/zero; do
+     * not discard these into the older lossy domains or run a client kernel.
+     */
+    /// Full current viewer-safe source cell permissions/unknown extensions, not local rules.
+    #[serde(flatten)]
+    pub facts:Value,
 }
 
 /// A command explicitly authorized for this viewer and revision.

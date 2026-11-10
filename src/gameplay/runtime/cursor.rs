@@ -203,7 +203,15 @@ pub(super) fn cursor_for_frame(
     if input.planned_path().is_empty() {
         return CursorKind::Hand;
     }
-    CursorKind::Move
+    /* Released SelItem.cpp::SetDrawablePathDest/OrderDeliveryUpdate use engine
+     * path admission (full source/LDL chain in movement/offers.rs). A retained
+     * destination intent is NOT such admission. Preserve transport/combat cues
+     * above, but use the normal civ3.ldl hand for an unquoted forecast rather
+     * than falsely paint legal UC002 or call an unknown route unreachable.
+     * One exact current adjacent move quote may still show the original Move
+     * cursor, including source city/road/wonder exceptions. No art/UI scale edits.
+     */
+    if state.authoritative&&!input.active_unit().is_some_and(|id|ui.hovered_tile.is_some_and(|target|super::movement::offers::current_move(state,id,target))) {CursorKind::Hand}else{CursorKind::Move}
 }
 
 /// `profileDB.cpp` initializes ScrollDelay=3; `ui_CheckForScroll` uses 100ms units.
