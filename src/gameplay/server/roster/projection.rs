@@ -25,8 +25,17 @@ fn id(value:&Value)->Option<&str> {value.as_str().filter(|id|!id.is_empty()&&id.
 pub(super) fn read(interface:&ServerInterface)->Option<PlayerRoster> {
     if interface.viewer_player_id.is_none()&&interface.players.is_none(){return None;}
     let mut roster=PlayerRoster {authoritative:true,viewer:interface.viewer_player_id.as_ref().and_then(id).map(str::to_owned),..PlayerRoster::default()};
-    let Some(players)=interface.players.as_ref().and_then(Value::as_array).filter(|rows|!rows.is_empty()&&rows.len()<=16_usize)else{return Some(roster);};
-    let mut ids=BTreeSet::new();let mut colors=BTreeSet::new();
+    let Some(players)=interface.players.as_ref().and_then(Value::as_array).filter(|rows|!rows.is_empty()&&rows.len()<=17_usize)else{return Some(roster);};
+    /* Released ctp2_source/ctp2_code/gfx/gfx_utils/colorset.h reserves player0
+     * plus sixteen participant colors (ColorSet::GetPlayerColor). Current
+     * server internal/gameplay/visibility/player_identity.go::playerIdentities
+     * projects ALL State.Players, including explicit IsBarbarian. The lobby's
+     * sixteen-member limit must not reject that legitimate seventeenth row and
+     * erase every actor/territory/radar color. Keep sixteen NON-barbarian rows,
+     * a unique explicit hostile0, unique IDs/indices and all existing guards;
+     * never infer a role from its name or turn extra participants into hostiles.
+     */
+    let mut ids=BTreeSet::new();let mut colors=BTreeSet::new();let mut participants=0_u8;
     for player in players {
         let Some(owner)=id(&player["id"]).filter(|_|id(&player["nation_id"]).is_some())else{roster.slots.clear();return Some(roster);};
         if !ids.insert(owner){roster.slots.clear();return Some(roster);}
@@ -38,6 +47,7 @@ pub(super) fn read(interface:&ServerInterface)->Option<PlayerRoster> {
             None|Some(&Value::Bool(false))=>{},
             Some(_)=>{roster.slots.clear();return Some(roster);},
         }
+        participants=participants.saturating_add(1_u8);if participants>16_u8 {roster.slots.clear();return Some(roster);}
         if let Some(index)=player.get("color_index").filter(|index|!index.is_null()) {
             let Some(slot)=index.as_u64().and_then(|index|u8::try_from(index).ok()).filter(|index|*index<16_u8).and_then(|index|index.checked_add(1_u8)).filter(|slot|colors.insert(*slot)) else {roster.slots.clear();return Some(roster);};
             roster.slots.insert(owner.to_owned(),slot);

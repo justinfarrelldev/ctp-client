@@ -68,6 +68,10 @@ impl PlayerRoster {
     pub fn viewer(&self)->Option<&str>{self.viewer.as_deref()}
 }
 
+/// Current projection participant/managed-hostile count boundaries.
+#[cfg(test)]
+mod limit_tests;
+
 #[cfg(test)]
 mod tests {
     use super::PlayerRoster;
