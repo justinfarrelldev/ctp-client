@@ -22,6 +22,7 @@ fn posed(unit: &crate::gameplay::model::Unit, moving: bool, position: (i32, i32)
             facing: Facing::from_delta((1_i32, 1_i32)),
             moving,
             elapsed: 0_u64,
+            idle_delay:0_u16,
         },
         visual:None,
         fortified:false,

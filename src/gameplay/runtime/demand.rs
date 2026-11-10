@@ -174,7 +174,7 @@ impl Inspection {
         let mut battle=Vec::new();
         if let Some(view)=ui.battle.as_ref().filter(|view|!view.closed()) {
             for actor in &view.frame().actors {
-                let pose=super::animation::ActorPose {position:(0_i32,0_i32),facing:super::animation::Facing::from_delta(if actor.side==Side::Attacker {(1_i32,-1_i32)}else{(-1_i32,1_i32)}),moving:false,elapsed:actor.elapsed_ms.saturating_add(battle_elapsed.unwrap_or(0_u64))};
+                let pose=super::animation::ActorPose {position:(0_i32,0_i32),facing:super::animation::Facing::from_delta(if actor.side==Side::Attacker {(1_i32,-1_i32)}else{(-1_i32,1_i32)}),moving:false,elapsed:actor.elapsed_ms.saturating_add(battle_elapsed.unwrap_or(0_u64)),idle_delay:0_u16};
                 let probe=textures.battle_probe(actor.sprite,pose,actor.action)?;
                 if view.animating() {next=next.into_iter().chain(probe.as_ref().and_then(|probe|probe.next)).min();}
                 battle.push(probe.map(|probe|probe.visual));

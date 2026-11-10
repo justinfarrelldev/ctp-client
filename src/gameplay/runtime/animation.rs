@@ -89,6 +89,9 @@ impl Facing {
         self.0
     }
 
+    /// Released `UnitActor::Process` requests full idle only for default southeast3.
+    pub(super) const fn allows_idle(self)->bool {self.0==3_u8}
+
     /// Stored facing for mirrored western directions.
     pub(super) const fn stored(self) -> u8 {
         if self.flipped() {
@@ -129,6 +132,18 @@ pub(super) fn move_duration(playback: u16, speed: i32, enabled: bool) -> u64 {
         .max(1)
 }
 
+/* Released ctp2_source/ctp2_code/gfx/spritesys/UnitActor.cpp::GetAnim
+ * adds rand()%2000 to original idle Anim::GetDelay; AddIdle/Process preserve
+ * last-facing and suppress the clip with NoIdleJustDelay outside facing3.
+ * Anim.cpp::GetNextPosition and action.cpp::Action::GetSpriteFrame hold image0
+ * during rest. This local per-actor/epoch presentation sampler replaces the
+ * original srand(global) side effect, never using simulation/audio RNG or
+ * mutating a game unit. Wide delay arithmetic intentionally fixes the original
+ * uint16 addition overflow; sprite tables/art/hotpoints/LDL/scaling stay intact.
+ */
+/// Stable injected actor/epoch entropy, matching source0..1999ms addition range.
+fn idle_delay(id:UnitId,epoch:u64)->u16 {u16::try_from(id.0.wrapping_add(u32::try_from(epoch).unwrap_or(u32::MAX)).wrapping_mul(1_664_525_u32).wrapping_add(1_013_904_223_u32).rem_euclid(2000_u32)).unwrap_or(0_u16)}
+
 /// Samples image index, per-frame drawing offset and SDL alpha from one clock.
 /// Idle delay holds frame zero like `UnitActor::AddIdle`; movement ignores delay.
 pub(super) fn frame_sample(
@@ -137,9 +152,14 @@ pub(super) fn frame_sample(
     duration: u64,
     looping: bool,
 ) -> (u16, (i32, i32), u8) {
+    frame_sample_with_delay(animation,elapsed,duration,looping,u64::from(animation.delay))
+}
+
+/// Samples a source table with a separately widened per-actor idle delay, without cloning art.
+pub(super) fn frame_sample_with_delay(animation:&SpriteAnimation,elapsed:u64,duration:u64,looping:bool,delay:u64)->(u16,(i32,i32),u8) {
     let duration = duration.max(1);
     let time = if looping {
-        let cycle = duration.saturating_add(u64::from(animation.delay)).max(1);
+        let cycle = duration.saturating_add(delay).max(1);
         let time = elapsed.rem_euclid(cycle);
         if time >= duration { 0 } else { time }
     } else {
@@ -172,13 +192,16 @@ pub(super) fn frame_sample(
  * source idle delay. The renderer still owns source image identity and pixels.
  */
 /// Positive milliseconds until a different sample, or no remaining visual change.
-pub(super) fn next_frame_change(animation: &SpriteAnimation, elapsed: u64, duration: u64, looping: bool) -> Option<u64> {
+pub(super) fn next_frame_change(animation: &SpriteAnimation, elapsed: u64, duration: u64, looping: bool) -> Option<u64> {next_frame_change_with_delay(animation,elapsed,duration,looping,u64::from(animation.delay))}
+
+/// Same sampler/delay drives redraw deadlines, including long idle rests and duplicate images.
+pub(super) fn next_frame_change_with_delay(animation:&SpriteAnimation,elapsed:u64,duration:u64,looping:bool,delay:u64)->Option<u64> {
     let duration = duration.max(1_u64);
     let count = u64::try_from(animation.frames.len()).ok()?;
     if count <= 1_u64 || (!looping && elapsed >= duration) { return None; }
-    let cycle = duration.saturating_add(u64::from(animation.delay)).max(1_u64);
+    let cycle = duration.saturating_add(delay).max(1_u64);
     let phase = if looping { elapsed.rem_euclid(cycle) } else { elapsed };
-    let current = frame_sample(animation, elapsed, duration, looping);
+    let current = frame_sample_with_delay(animation, elapsed, duration, looping,delay);
     [0_u64, duration].into_iter().chain((1_u64..count).filter_map(|slot| {
         u64::try_from(u128::from(slot).saturating_mul(u128::from(duration)).div_ceil(u128::from(count))).ok()
     })).filter_map(|boundary| {
@@ -188,9 +211,13 @@ pub(super) fn next_frame_change(animation: &SpriteAnimation, elapsed: u64, durat
             else { cycle.saturating_sub(phase).saturating_add(boundary) }
         } else { boundary.checked_sub(elapsed)? };
         let future = elapsed.checked_add(delta)?;
-        (delta > 0_u64 && frame_sample(animation, future, duration, looping) != current).then_some(delta)
+        (delta > 0_u64 && frame_sample_with_delay(animation, future, duration, looping,delay) != current).then_some(delta)
     }).min()
 }
+
+/// Source occasional idle lifecycle regressions, independent of game authority/RNG.
+#[cfg(test)]
+mod idle_tests;
 
 /// Fake-clock exact sprite deadline and saturation regressions.
 #[cfg(test)]
@@ -220,6 +247,8 @@ pub(super) struct ActorPose {
     pub(super) moving: bool,
     /// Elapsed time within this path leg or subsequent idle period.
     pub(super) elapsed: u64,
+    /// Independent original0..1999ms idle delay addition, never authoritative RNG.
+    pub(super) idle_delay:u16,
 }
 
 /// Bounded by live units; idle clocks and motion clocks are injectable in tests.
@@ -237,6 +266,8 @@ pub(super) struct ActorAnimations {
     provisional: BTreeSet<UnitId>,
     /// Exact submitted paths, retained only until authoritative reconciliation.
     requested: BTreeMap<UnitId, Vec<MapPoint>>,
+    /// First received presentation time of visible actors; absent initial actors begin at0.
+    idle_epochs:BTreeMap<UnitId,u64>,
 }
 
 impl Default for ActorAnimations {
@@ -248,6 +279,7 @@ impl Default for ActorAnimations {
             motions: BTreeMap::new(),
             provisional: BTreeSet::new(),
             requested: BTreeMap::new(),
+            idle_epochs:BTreeMap::new(),
         }
     }
 }
@@ -293,6 +325,9 @@ impl ActorAnimations {
         let cohort = AnimationCohort::new(&after.units);
         let retained_members = OnceCell::new();
         self.motions.retain(|id, _motion| cohort.contains_alive(*id));
+        self.idle_epochs.retain(|id,_epoch|cohort.contains_alive(*id));
+        let prior=AnimationCohort::new(&before.units);
+        for unit in after.units.iter().filter(|unit|unit.alive) {if prior.first_owned(unit).is_none_or(|old|!old.alive||old.kind!=unit.kind) {self.idle_epochs.insert(unit.id,self.now_ms);}}
         for unit in before
             .units
             .iter()
@@ -429,7 +464,8 @@ impl ActorAnimations {
             position: camera.tile_to_screen(unit.position),
             facing: Facing(3),
             moving: false,
-            elapsed: self.now_ms,
+            elapsed: self.now_ms.saturating_sub(self.idle_epochs.get(&unit.id).copied().unwrap_or(0_u64)),
+            idle_delay:idle_delay(unit.id,self.idle_epochs.get(&unit.id).copied().unwrap_or(0_u64)),
         };
         let Some(motion) = self.motions.get(&unit.id).filter(|motion| {
             motion.points.last() == Some(&unit.position) || self.provisional.contains(&unit.id)
@@ -471,6 +507,7 @@ impl ActorAnimations {
             return ActorPose {
                 facing,
                 elapsed: elapsed.saturating_sub(total),
+                idle_delay:idle_delay(unit.id,motion.started),
                 ..stationary
             };
         }
@@ -483,6 +520,7 @@ impl ActorAnimations {
             facing,
             moving: true,
             elapsed: phase,
+            idle_delay:idle_delay(unit.id,motion.started),
         }
     }
 }

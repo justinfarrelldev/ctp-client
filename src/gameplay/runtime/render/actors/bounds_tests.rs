@@ -9,7 +9,7 @@ fn visual(flipped:bool)->Visual {
 }
 /// One permitted own observed representative, never an inferred foreign stack.
 fn actor(state:&GameState,position:(i32,i32),facing:Facing)->Presented<'_> {
-    Presented {unit:&state.units[0_usize],sprite:Some(3_u16),duration:1000_u64,pose:ActorPose {position,facing,moving:true,elapsed:100_u64},visual:Some(visual(facing.flipped())),fortified:false,count:1_usize,health:None}
+    Presented {unit:&state.units[0_usize],sprite:Some(3_u16),duration:1000_u64,pose:ActorPose {position,facing,moving:true,elapsed:100_u64,idle_delay:0_u16},visual:Some(visual(facing.flipped())),fortified:false,count:1_usize,health:None}
 }
 
 #[test]

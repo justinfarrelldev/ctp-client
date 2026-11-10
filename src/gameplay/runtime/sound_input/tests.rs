@@ -53,6 +53,15 @@ fn gameplay_native_unit_click_uses_exact_settler_warrior_archer_selection_voice_
 }
 
 #[test]
+fn repeated_native_settler_selection_can_say_how_about_here_without_replaying_duplicate_press_or_release() {
+    let mut state=state(false,false);state.viewer.as_mut().expect("viewer").units[0_usize].type_id="UNIT_SETTLER".to_owned();let mut ui=InGameUiModel::default();let mut camera=Camera::for_test_identity();let point=crate::gameplay::model::MapPoint::new(1_u16,1_u16);camera.center_on(point);let (x,y)=camera.tile_click_center_to_screen(point);let mut movement=MovementInputState::default();
+    let down=Event::MouseButtonDown {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:sdl2::mouse::MouseButton::Left,clicks:1_u8,x,y};let up=Event::MouseButtonUp {timestamp:0_u32,window_id:0_u32,which:0_u32,mouse_btn:sdl2::mouse::MouseButton::Left,clicks:1_u8,x,y};
+    for event in [&down,&up] {assert!(handle_event(event,&mut state,&mut ui,&mut camera,&mut movement,None).is_none(),"initial selection");}ui.sound_requests.clear();ui.sound_random=1_u32;
+    for event in [&down,&down,&up] {assert!(handle_event(event,&mut state,&mut ui,&mut camera,&mut movement,None).is_none(),"same selected unit, genuine new gesture with duplicate press/release");}
+    assert_eq!(ui.sound_requests,vec![SoundRequest::Unit("UNIT_SETTLER".to_owned(),UnitSound::Select2)],"a real repeated selection samples source Select2 instead of requiring a different selected ID; duplicates do not resample");assert!(ui.sound_requests[0_usize].voice(),"How about here uses original VOICE volume");let root=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");let catalog=crate::gameplay::audio::UnitSoundCatalog::load(&root).expect("read-only exact unit assignments");let manifest=crate::gameplay::audio::SoundManifest::load_from_installation(&root).expect("read-only original sound table");assert_eq!(catalog.entry(&manifest,&ui.sound_requests[0_usize]),Some("GUV282.WAV"),"installed Settler alternate selection speech, not acknowledgement/fallback/idle spam");
+}
+
+#[test]
 fn gameplay_semantic_manager_and_control_buttons_emit_original_click_without_world_changes() {
     let mut state = state(false, false);
     let before = state.clone();

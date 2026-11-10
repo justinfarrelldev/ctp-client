@@ -3,7 +3,7 @@ use super::{BattleSample, action_for_pose};
 use crate::gameplay::{
     GameplayError, asset_error,
     assets::sprite::{SpriteActionAsset, SpriteFrame, SpriteGroupAsset},
-    runtime::animation::{ActorPose, frame_sample, move_duration, next_frame_change},
+    runtime::animation::{ActorPose, frame_sample, frame_sample_with_delay, move_duration, next_frame_change,next_frame_change_with_delay},
 };
 
 /// Exact source visual identity, independent of mutable GPU texture state.
@@ -45,6 +45,8 @@ pub(super) struct Sample<'asset> {
     pub(super) elapsed: u64,
     /// Existing action/movement cycle duration.
     pub(super) cycle: u64,
+    /// Original source delay plus optional world-actor jitter, widened without source overflow.
+    pub(super) delay:u64,
     /// Source delay/wrap policy already selected for this action.
     pub(super) looping: bool,
     /// Explicit fake-death opacity is scheduled by its separate lifecycle.
@@ -54,7 +56,7 @@ pub(super) struct Sample<'asset> {
 impl Sample<'_> {
     /// Inspect deadlines only when requested, not on every normal sprite copy.
     pub(super) fn probe(&self) -> Probe {
-        let next = self.animated.then(|| next_frame_change(&self.action.animation, self.elapsed, self.cycle, self.looping)).flatten();
+        let next = self.animated.then(||if self.delay==u64::from(self.action.animation.delay) {next_frame_change(&self.action.animation,self.elapsed,self.cycle,self.looping)}else{next_frame_change_with_delay(&self.action.animation,self.elapsed,self.cycle,self.looping,self.delay)}).flatten();
         Probe {visual: self.visual, next}
     }
 }
@@ -80,13 +82,25 @@ pub(super) fn sample(
         group.actions.iter().find(|action| action.action_index == index)
             .or_else(|| (index == 2_usize).then(|| action_for_pose(group, false)).flatten())
     }) else { return Ok(None); };
-    let elapsed = if enabled { pose.elapsed } else { 0_u64 };
     let cycle = if requested.is_some() { u64::from(action.animation.playback_time).max(1_u64) }
         else if pose.moving { duration }
         else { move_duration(action.animation.playback_time, 5_i32, true) };
     let looping = requested_action.map_or(!pose.moving, |index| index == 2_usize)
         && action.animation.animation_type == 1_u16;
-    let (sampled_frame, source_delta, source_alpha) = frame_sample(&action.animation, elapsed, cycle, looping);
+    /* Released gfx/spritesys/UnitActor.cpp::{GetAnim,AddIdle,Process},
+     * Anim.cpp::GetNextPosition and action.cpp::GetSpriteFrame establish
+     * occasional default-facing idle + image0 rest, not permanent look-around
+     * in all travel facings. NoIdleJustDelay/missing idle art freeze image0;
+     * a sequential idle ends on image0 without scheduling another clip.
+     * GetAnim's0..1999ms per-actor delay is presentation-only and widened to
+     * avoid source uint16 overflow. Battle View's separately requested actions
+     * retain battleviewactor.cpp's own lifecycle. No art/LDL/scale changes.
+     */
+    let world_idle=requested.is_none()&&!pose.moving;
+    let held=world_idle&&(!pose.facing.allows_idle()||action.action_index!=2_usize||(!looping&&pose.elapsed>=cycle));
+    let elapsed=if enabled&&!held {pose.elapsed}else{0_u64};
+    let delay=u64::from(action.animation.delay).saturating_add(if world_idle {u64::from(pose.idle_delay)}else{0_u64});
+    let (sampled_frame,source_delta,source_alpha)=if delay==u64::from(action.animation.delay) {frame_sample(&action.animation,elapsed,cycle,looping)}else{frame_sample_with_delay(&action.animation,elapsed,cycle,looping,delay)};
     let opacity = requested.and_then(|request| request.opacity);
     let alpha = opacity.unwrap_or(source_alpha);
     let delta = if opacity.is_some() { (0_i32, 0_i32) } else { source_delta };
@@ -103,5 +117,5 @@ pub(super) fn sample(
         alpha,
         delta: (if pose.facing.flipped() { delta.0.saturating_neg() } else { delta.0 }, delta.1),
     };
-    Ok(Some(Sample {frame, action, visual, elapsed, cycle, looping, animated: enabled && opacity.is_none()}))
+    Ok(Some(Sample {frame, action, visual, elapsed, cycle,delay, looping, animated: enabled && !held && opacity.is_none()}))
 }

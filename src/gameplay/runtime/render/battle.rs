@@ -70,7 +70,7 @@ fn actors(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,frame:&F
     for side in [Side::Defender,Side::Attacker] {
         let mut actors:Vec<_>=frame.actors.iter().filter(|actor|actor.side==side).collect();actors.sort_by(|left,right| {let a=left.position();let b=right.position();match side {Side::Attacker=>a.1.cmp(&b.1).then(b.0.cmp(&a.0)),Side::Defender=>b.0.cmp(&a.0).then(a.1.cmp(&b.1))}});
         for actor in actors {
-            let (anchor_x,anchor_y)=actor.position();let pose=ActorPose {position:(area.x.saturating_add(anchor_x),area.y.saturating_add(anchor_y)),facing:Facing::from_delta(if side==Side::Attacker {(1_i32,-1_i32)}else{(-1_i32,1_i32)}),moving:false,elapsed:actor.elapsed_ms.saturating_add(elapsed)};
+            let (anchor_x,anchor_y)=actor.position();let pose=ActorPose {position:(area.x.saturating_add(anchor_x),area.y.saturating_add(anchor_y)),facing:Facing::from_delta(if side==Side::Attacker {(1_i32,-1_i32)}else{(-1_i32,1_i32)}),moving:false,elapsed:actor.elapsed_ms.saturating_add(elapsed),idle_delay:0_u16};
             let sampled=match actor.action {Action::Idle=>textures.battle_unit_texture(actor.sprite,pose,2_usize)?,Action::Attack=>textures.battle_unit_texture(actor.sprite,pose,1_usize)?,Action::Death=>textures.battle_death_texture(actor.sprite,pose)?};
             if actor.action==Action::Death&&sampled.is_none() {continue;}
             let mut shield=(70_i32,10_i32);

@@ -39,6 +39,8 @@ pub(super) struct MovementInputState {
     pub(super) radar_switch:Option<(crate::gameplay::model::radar::RadarOption,crate::gameplay::ui_model::MenuRect)>,
     /// Bound read-only route observation; never a command, movement budget or local path.
     pub(super) route:super::route_preview::state::State,
+    /// Accepted new unit-selection gestures, independent of unchanged selected IDs.
+    pub(super) selection_pulse:u64,
     /// Held camera keys and source presentation clock, never movement authority.
     pub(super) camera_control: super::camera_input::CameraControl,
     /// Unit currently activated by the player for path planning.
@@ -183,6 +185,15 @@ impl MovementInputState {
 
     /// Starts a potential drag for the active unit.
     fn begin_drag(&mut self, state: &GameState, unit_id: UnitId, origin: MapPoint) {
+        /* Released ui/aui_ctp2/SelItem.cpp::PlaySelectedSound defines the
+         * one-in-three/Select1-or-Select2 voice policy. SelItemClick.cpp::
+         * StartMoveClick and controlpanel.ldl::UnitButton/UnitControlPanel
+         * select the same unit repeatedly; unchanged IDs are not lack of input.
+         * Publish a presentation-only pulse for each accepted new gesture,
+         * not duplicate held presses, releases, hover or passive rendering.
+         * The sound boundary consumes it; no sound or command occurs here.
+         */
+        if self.drag.is_none() {self.selection_pulse=self.selection_pulse.wrapping_add(1_u64);}
         self.active_unit = Some(unit_id);
         self.attack_targeting = false;
         self.preview = Some(MovementPathPreview {

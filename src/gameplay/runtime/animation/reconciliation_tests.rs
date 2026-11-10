@@ -96,6 +96,14 @@ fn indexed_reconcile_matches_frozen_scans_without_mutating_received_worlds() {
             let originals = (before.clone(), after.clone());
             let mut expected = actual.clone();
             legacy::reconcile(&mut expected, &before, &after);
+            // Deliberate new idle lifecycle is independently checked by linear
+            // owner/kind/birth scans, while every former motion/rollback field
+            // must still equal the frozen implementation. Do not erase fields
+            // from the comparison to hide the new behavior's alias semantics.
+            expected.idle_epochs.retain(|id,_epoch|after.units.iter().any(|unit|unit.id==*id&&unit.alive));
+            for unit in after.units.iter().filter(|unit|unit.alive) {
+                if before.units.iter().find(|old|old.id==unit.id&&old.owner==unit.owner).is_none_or(|old|!old.alive||old.kind!=unit.kind) {expected.idle_epochs.insert(unit.id,expected.now_ms);}
+            }
             actual.reconcile(&before, &after);
             assert_eq!(actual, expected, "reconcile count {count} seed {seed} preserves full actor state");
             assert_eq!((before, after), originals, "presentation never changes either input world");

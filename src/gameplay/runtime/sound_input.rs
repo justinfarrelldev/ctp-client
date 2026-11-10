@@ -38,6 +38,7 @@ pub(super) fn handle_event(event: &Event, state: &mut GameState, ui: &mut InGame
     let _scale=crate::gameplay::display::UiScope::new(ui.management.ui_scale);
     let event=super::ui_scale::event(event);
     let before = (state.selected_unit, movement.active_unit());
+    let selection_before=movement.selection_pulse;
     let outcome = super::dispatch_event(&event, state, ui, camera, movement, authority);
     /* GiveOrder/BeginOrderDelivery -> SelItem::Deselect provenance is shared
      * with runtime.rs/context_input.rs. Modal managers/choosers return early,
@@ -47,7 +48,18 @@ pub(super) fn handle_event(event: &Event, state: &mut GameState, ui: &mut InGame
     if state.network==crate::gameplay::model::NetworkStatus::Pending {movement.deactivate();}
     crate::gameplay::ui_model::transport::reconcile(state,ui);
     let after = (state.selected_unit, movement.active_unit());
-    if before != after && after.0.is_some() && (before.0!=after.0||after.1.is_some()) { selected(state, ui); }
+    /* Released SelItem.cpp::SelectedItem::PlaySelectedSound chooses the
+     * installed Units.txt::UNIT_SETTLER SoundSelect2 -> sounds.txt::
+     * SOUND_SELECT2_SETTLER/GUV282.WAV (How about here?) on eligible selection,
+     * not from idle, hovering, settling, failed orders or every receipt/frame.
+     * The release defines the sampler but contains no caller; this modern
+     * accepted-input boundary wires it without preserving that dead callback.
+     * Include repeated accepted selection of the SAME active unit; comparing
+     * IDs alone incorrectly made the alternate line effectively disappear.
+     * Preserve the source1/3 gate, 1/2 alternatives/CantMove and VOICE slider;
+     * pulse ownership suppresses duplicate press/release without coordinates.
+     */
+    if after.0.is_some()&&((movement.selection_pulse!=selection_before&&after.1.is_some())||(before!=after&&(before.0!=after.0||after.1.is_some()))) {selected(state,ui);}
     outcome
 }
 
