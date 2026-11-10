@@ -158,6 +158,9 @@ impl Camera {
         wrapped::visible_tiles(self, state)
     }
 
+    /// Same conservative inverse-screen tile bounds used by terrain, for indexed route legs.
+    pub(super) fn visible_grid_bounds(self)->(i32,i32,i32,i32) {wrapped::visible_bounds(self)}
+
     /// Shortest projected canonical leg, without terrain/traversal assumptions.
     pub(super) fn leg_delta(self, from: MapPoint, to: MapPoint) -> (i32, i32) {
         wrapped::leg_delta(self, from, to)

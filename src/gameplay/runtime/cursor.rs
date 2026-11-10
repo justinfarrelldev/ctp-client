@@ -197,6 +197,22 @@ pub(super) fn cursor_for_frame(
         };
     }
     if input.attack_targeting() { return CursorKind::NoMove; }
+    /* Released ctp2_source/ctp2_code/ui/aui_ctp2/SelItem.cpp::
+     * SelectedItem::SetDrawablePathDest and gfx/tilesys/TileHighlight.cpp::
+     * TiledMap::DrawLegalMove use engine paths, not destination vectors.
+     * The modern viewer-route-preview-v1 result is a forecast: complete can
+     * look valid, explicit blocked is NoMove, unknown/partial/unavailable is
+     * neutral unless an independently current adjacent execution quote exists.
+     * Native CivMouse art/geometry are unchanged; no new LDL control or scale.
+     */
+    if super::route_preview::target::supported(state) {
+        if let Some((unit,target))=input.active_unit().zip(ui.hovered_tile).filter(|&(_,target)|super::route_preview::target::ordinary(state,input,target)) {
+            if let Some(forecast)=input.route.forecast(state,unit,target) {
+                match forecast.status() {crate::gameplay::server::route_preview::Status::Complete=>return CursorKind::Move,crate::gameplay::server::route_preview::Status::Blocked=>return CursorKind::NoMove,crate::gameplay::server::route_preview::Status::Partial|crate::gameplay::server::route_preview::Status::Unknown|crate::gameplay::server::route_preview::Status::Unavailable=>{}}
+            }
+            return if super::movement::offers::current_move(state,unit,target) {CursorKind::Move}else{CursorKind::Hand};
+        }
+    }
     if !input.planned_bad_path().is_empty() {
         return CursorKind::NoMove;
     }

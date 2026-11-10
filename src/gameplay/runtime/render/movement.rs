@@ -129,6 +129,8 @@ pub(super) fn planned_path_turn_markers(
 const fn route_style(state:&crate::gameplay::model::GameState)->(Color,bool) {
     if state.authoritative {(MOVEMENT_WAIT_COLOR,false)}else{(MOVEMENT_GO_COLOR,true)}
 }
+/// Validated known-only forecast leg/turn rendering and indexed bounds.
+mod forecast;
 /// One exact route/retained-journey descriptor for native painting and screen damage.
 pub(in crate::gameplay::runtime) mod scene;
 /// Draws the shared actual path descriptor in unchanged source order.

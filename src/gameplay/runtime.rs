@@ -257,6 +257,9 @@ mod battle_input;
 mod responsive_tests;
 use sound_input::handle_event;
 
+/// Independent viewer-safe route forecast reads and native presentation.
+mod route_preview;
+
 /// Ordered native event ownership, split before the runtime root reaches800 lines.
 mod events;
 use events::dispatch_event;

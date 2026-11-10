@@ -178,6 +178,9 @@ pub struct ServerInterface {
     /// Public persisted participant identities/palette indices; never foreign intelligence.
     #[serde(default,deserialize_with="super::roster::present")]
     pub players:Option<Value>,
+    /// Bound own native roster observation; never executable source authority.
+    #[serde(default)]
+    pub native_physical_order:Option<Value>,
     /// Actions authorized by the engine for this exact revision/viewer.
     #[serde(default, deserialize_with = "deserialize_nullable_vec")]
     pub legal_actions: Vec<LegalAction>,

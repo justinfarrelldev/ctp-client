@@ -143,6 +143,14 @@ pub(super) fn apply_finalized_move_path(
     if state.network != NetworkStatus::Ready {
         return;
     }
+    /* Released ui/aui_ctp2/SelItem.cpp::SelectedItem::SetDrawablePathDest
+     * obtains UnitAstar's actual route before order delivery. The corresponding
+     * current bound server forecast may reject a known blocked destination,
+     * but complete/partial/unknown data NEVER grants command admission: retain
+     * the separate current intent/offer and receipt gates below. No LDL/layout
+     * change; this is server-authoritative integration, not a local rules port.
+     */
+    if path.last().is_some_and(|target|movement.route.forecast(state,unit_id,*target).is_some_and(|forecast|forecast.status()==crate::gameplay::server::route_preview::Status::Blocked)) {return;}
     if !state.select_unit(unit_id) {
         movement.retain_selectable(state);
         return;

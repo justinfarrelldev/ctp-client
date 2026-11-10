@@ -22,6 +22,8 @@ mod army_ui_tests;
 mod transport_ui_tests;
 /// Current source-mask observations/exact move offers and unquoted intent presentation.
 mod movement_mask_tests;
+/// Forecast observations never become command admission; explicit blocked result is not submitted.
+mod route_dispatch_tests;
 use super::{Network, Outcome};
 use crate::gameplay::{
     assets::layout::LayoutBook,

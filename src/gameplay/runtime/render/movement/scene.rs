@@ -14,6 +14,8 @@ enum Part {
     Destination(MapPoint,&'static str),
     /// Explicit local-preview boundary only, never a multiplayer route quote.
     Turn(TurnBoundary),
+    /// Actual read-only known route, with supplied owner-turn offsets.
+    Forecast(alloc::sync::Arc<crate::gameplay::server::route_preview::Forecast>),
 }
 /// Source lines and labels, not commands, traversal rules or a fabricated route quote.
 #[derive(PartialEq,Eq)]
@@ -34,6 +36,12 @@ impl Scene {
     /// Capture exactly existing `draw_planned_path` branches, without native work.
     pub(in crate::gameplay::runtime) fn capture(state:&GameState,input:&MovementInputState)->Self {
         let mut parts=Vec::new();
+        if crate::gameplay::runtime::route_preview::target::supported(state) {
+            if let Some((unit,target))=crate::gameplay::runtime::route_preview::target::current(state,input).filter(|&(_,target)|crate::gameplay::runtime::route_preview::target::ordinary(state,input,target)) {
+                if let Some(forecast)=input.route.forecast(state,unit,target) {parts.push(Part::Forecast(forecast));}else{parts.push(Part::Destination(target,if input.route.pending() {"Route preview pending"}else{"Route preview unavailable"}));}
+                return Self {parts};
+            }
+        }
         if let Some(origin)=input.planned_path_origin() {
             let (mut color,quoted)=super::route_style(state);
             if input.planned_path().last().is_some_and(|point|super::current_offered_label(state,input,*point).is_some()) {color=MOVEMENT_GO_COLOR;}
@@ -54,6 +62,7 @@ impl Scene {
     pub(super) fn draw(&self,canvas:&mut Canvas<Window>,camera:&Camera,font:Option<&Font<'_, '_>>)->Result<(),GameplayError> {
         for part in &self.parts {
             match part {
+                Part::Forecast(forecast)=>super::forecast::draw(canvas,camera,font,forecast)?,
                 Part::Line {origin,path,color}=>for segment in planned_path_segments(camera,*origin,path){draw_thick_line(canvas,segment,*color)?;},
                 Part::Destination(point,label)=>destination_label(canvas,font,Some(*point),camera,label)?,
                 Part::Turn(boundary)=>draw_turn_marker(canvas,font,MovementTurnMarker {rect:turn_marker_rect(camera,boundary.point),label:boundary.turn},if boundary.turn==1_u32 {MOVEMENT_GO_COLOR}else{MOVEMENT_WAIT_COLOR})?,
@@ -66,6 +75,7 @@ impl Scene {
         let mut regions=Vec::new();
         for instance in camera.copies() {for part in &self.parts {
             match part {
+                Part::Forecast(forecast)=>regions.extend(super::forecast::bounds(&instance,font,forecast)),
                 Part::Line {origin,path,..}=>for segment in planned_path_segments(&instance,*origin,path) {let left=segment.start.x.min(segment.end.x);let top=segment.start.y.min(segment.end.y);regions.push(Rect::new(left,top,segment.start.x.abs_diff(segment.end.x).saturating_add(1_u32),segment.start.y.abs_diff(segment.end.y).saturating_add(1_u32)));},
                 Part::Destination(point,label)=>if !label.is_empty() {if let Some(font)=font {if let Ok((width,height))=font.size_of(label) {let anchor=super::tile_line_anchor(instance,*point);let zoom=instance.tile_width().div_euclid(94_u32).max(1_u32);regions.push(Rect::new(anchor.x,anchor.y,width.saturating_mul(zoom),height.saturating_mul(zoom)));}}},
                 Part::Turn(boundary)=>{let rect=turn_marker_rect(&instance,boundary.point);let label=boundary.turn.to_string();let size=font.and_then(|font|font.size_of(&label).ok()).unwrap_or_else(||(u32::try_from(label.len()).unwrap_or(u32::MAX).saturating_mul(6_u32),8_u32));regions.push(rect.union(Rect::new(rect.x().saturating_add(5_i32),rect.y().saturating_add(4_i32),size.0,size.1)));},

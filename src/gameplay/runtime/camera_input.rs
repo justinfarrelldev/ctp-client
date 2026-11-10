@@ -44,6 +44,8 @@ impl Default for CameraControl {
     }
 }
 impl CameraControl {
+    /// Native owner focus also cancels optional route reads; it grants no game authority.
+    pub(super) const fn is_focused(&self)->bool {self.focused}
     /// Next already-owned navigation deadline, independent of actual rendering.
     pub(super) fn next_tick(&self,now:u64)->Option<u64> {self.scroll.next_tick(now)}
     /// Clear both identities and timing so regain/close cannot resume stale work.

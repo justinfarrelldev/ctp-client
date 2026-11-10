@@ -119,6 +119,9 @@ pub struct ServerGameplaySession {
     pub roster:roster::PlayerRoster,
 }
 
+/// Independent authenticated read-only viewer-route protocol.
+pub mod route_preview;
+
 /// Minimal viewer-safe server projection needed by the renderer.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 pub struct ServerProjection {

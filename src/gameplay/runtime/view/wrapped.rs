@@ -103,7 +103,7 @@ fn signed_at(camera: Camera, x: i32, y: i32) -> (i32, i32) {
     )
 }
 /// Conservative visible range; 256px retains overhanging actor domains.
-fn visible_bounds(camera: Camera) -> (i32, i32, i32, i32) {
+pub(super) fn visible_bounds(camera: Camera) -> (i32, i32, i32, i32) {
     let (width,height)=crate::gameplay::display::map_signed();
     let corners = [
         signed_at(camera, -256_i32, -256_i32),

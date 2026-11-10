@@ -290,12 +290,11 @@ fn run_controlled(
     let _text_input = TextInputScope::new(canvas.window().subsystem());
     let mut clipboard = NativeClipboard::new(canvas.window().subsystem());
     let wake=subscribe(authority.as_ref(),canvas.window());
+    let mut route_reads=super::route_preview::service::Service::default();
     control.start(canvas.window().id());
-    let mut demand=Demand::new();
-    let mut waiting_event=None;
+    let (mut demand,mut waiting_event)=(Demand::new(),None);
     let mut fps=crate::display::fps::Overlay::new(ui.management.show_fps);
-    let mut outcome = None;
-    let mut rendered_frames = 0_u32;
+    let (mut outcome,mut rendered_frames)=(None,0_u32);
     while outcome.is_none() {
         let frame_started = Instant::now();
         let mut capture_requested = false;
@@ -354,6 +353,15 @@ fn run_controlled(
          */
         if outcome.is_some() {break;}
         let received=service_frame(authority.as_mut(),&mut state,&mut ui,&mut camera,&mut movement,&mut audio,control);
+        /* Released SelItem::SetDrawablePathDest requests engine paths outside
+         * TiledMap::DrawLegalMove painting. The modern equivalent is an optional
+         * separately advertised viewer-safe read: coalesce/cancel on the SDL
+         * owner, perform no IO here and never consume command worker capacity.
+         * Version/known-scope/native turn rendering provenance is beside the
+         * route protocol/renderer. No source layout, UI scale or canonical state
+         * changes; results wake the existing event-driven loop independently.
+         */
+        route_reads.tick(authority.as_ref(),&state,&ui,&mut movement,control.now_ms(),wake.as_ref().map(crate::display::wake::Subscription::sender));
         super::responsive::update(&mut screen, canvas, &state, &mut ui, &mut camera, &mut movement)?;
         measure_operation(&mut ui, fonts);
         /* Released ctp2_source/ctp2_code/ctp/civapp.cpp::CivApp::Process/
@@ -372,7 +380,7 @@ fn run_controlled(
          */
         let diagnostic=frame_limit.is_some();
         let inspection=(demand.visible()||diagnostic).then(||Inspection::capture(&demand,&mut textures,&state,&ui,&camera,&movement,canvas.output_size().map_err(runtime_error)?)).transpose()?.map(|inspection|inspection.with_current_picking(&demand,&state,&ui,&mut movement));
-        let deadline=inspection.as_ref().and_then(Inspection::deadline);
+        let deadline=inspection.as_ref().and_then(Inspection::deadline).into_iter().chain(route_reads.deadline()).min();
         let changed=inspection.as_ref().is_some_and(|inspection|inspection.needs(&demand));
         let idle_update=demand.visible()&&fps.service_idle();
         let mut resample=false;

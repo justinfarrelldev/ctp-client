@@ -1,0 +1,13 @@
+//! Exact inert command boundary after actual route forecast validation; no live services/files.
+use super::movement_mask_tests::fixture_for;
+use crate::gameplay::{model::{MapPoint,UnitId},runtime::{movement::begin_or_activate_unit_drag,selection::apply_finalized_move_path},server::route_preview::{ASSUMPTION,VERSION,Scope,Response}};
+use alloc::sync::Arc;
+use core::sync::atomic::AtomicBool;
+use serde_json::json;
+#[test]
+fn current_blocked_route_is_not_submitted_and_complete_forecast_cannot_grant_missing_intent() {
+    for blocked in [true,false] {
+        let mut harness=fixture_for("UNIT_LONGSHIP",34_u32,"TERRAIN_WATER_DEEP",2_u32,"",false);let viewer=harness.state.viewer.as_mut().expect("viewer");viewer.interface.rules.as_mut().expect("rules")["content_hash"]=json!("pin");viewer.interface.contract.as_mut().expect("contract").features.insert("unit_route_preview".to_owned(),true);if !blocked {viewer.interface.action_intents.clear();}harness.authority.session.projection=harness.state.viewer.clone();let id=UnitId::from_server_id("mover");let target=MapPoint::new(6_u16,5_u16);assert!(begin_or_activate_unit_drag(&mut harness.state,&mut harness.movement,MapPoint::new(5_u16,5_u16)),"activate");harness.movement.preview_path_to(&harness.state,target);
+        let scope=Scope::capture(44_i64,71_i64,harness.state.viewer.as_ref().expect("viewer"),"mover",target).expect("scope");let mut body=json!({"version":VERSION,"player_id":"account-7","unit_id":"mover","member_ids":["mover"],"revision":7_i64,"content_hash":"pin","turn":1_u32,"origin_tile_id":"origin","target_x":6_u16,"target_y":5_u16,"status":if blocked {"blocked"}else{"complete"},"assumption":ASSUMPTION,"legs":[]});if !blocked {body["legs"]=json!([{"tile_id":"target","x":6_u16,"y":5_u16,"owner_turn_offset":0_u32}]);}let forecast=serde_json::from_value::<Response>(body).expect("wire DTO").validate(scope.clone(),&AtomicBool::new(false)).expect("bound actual result");harness.movement.route.begin(scope);assert!(harness.movement.route.deliver(Arc::new(forecast)),"accepted observation");let canonical=harness.state.units.clone();apply_finalized_move_path(&mut harness.state,&mut harness.movement,Some(&mut harness.authority),id,&[target]);assert_eq!(harness.jobs.as_ref().expect("inert command worker").try_recv(),Err(std::sync::mpsc::TryRecvError::Empty),"blocked={blocked}: no command from blocked forecast or from a complete forecast without action-intent authority");assert_eq!(harness.state.units,canonical,"forecast cannot change actor pose, AP or canonical membership");assert_eq!(harness.movement.active_unit(),Some(id),"no false successful-submission targeting retirement");
+    }
+}
