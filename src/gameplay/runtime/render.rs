@@ -149,7 +149,7 @@ pub(super) fn paint_frame<'draw,'ttf:'draw,'rwops:'draw>(canvas:&mut Canvas<Wind
     UI_PAINTS.with(|count|count.set(count.get().saturating_add(1_usize)));
     panel::draw_panel(canvas, textures, state, ui, fonts)?;
     if state.filters.radar {
-        radar::draw_radar(canvas, textures, state, camera)?;
+        radar::draw_radar_with_input(canvas, textures, state, camera,ui.radar_pressed)?;
     }
     menus::draw_top_menu(canvas, textures, state, ui, font)?;
     context::draw_context(canvas, textures, state, ui, font)?;

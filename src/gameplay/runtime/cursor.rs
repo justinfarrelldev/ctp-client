@@ -145,7 +145,7 @@ pub(super) fn cursor_for_frame(
     let Some((x, y)) = ui.pointer else {
         return CursorKind::Hand;
     };
-    if click_in_non_map_ui(x, y) {return CursorKind::Hand;}
+    if click_in_non_map_ui(state,x, y) {return CursorKind::Hand;}
     if ui.management.transport.targeting() {
         return if ui.hovered_tile.is_some_and(|point|crate::gameplay::ui_model::transport::accepts(state,ui,point)) {CursorKind::Unload}else{CursorKind::NoUnload};
     }
@@ -221,7 +221,7 @@ pub(super) fn refresh_map_pointer(
 ) {
     ui.hovered_tile = ui
         .pointer
-        .filter(|&(x, y)| !click_in_non_map_ui(x, y))
+        .filter(|&(x, y)| !click_in_non_map_ui(state,x, y))
         .and_then(|(x, y)| camera.screen_to_tile(x, y))
         .filter(|point| state.in_bounds(*point));
     if let Some(point) = ui.hovered_tile {

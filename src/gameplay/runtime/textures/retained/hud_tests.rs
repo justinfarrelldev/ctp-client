@@ -104,13 +104,22 @@ fn plain_hud_chart_repairs_and_draw_only_inputs_match_complete_cold_frames_at_na
         let context=sdl2::ttf::init().map_err(|error|error.to_string())?;let source=crate::gameplay::ui_model::management::typography::SourceFont::default();
         let (path,_exact)=crate::gameplay::runtime::fonts::discovery::find(None,&source).ok_or("system test font unavailable")?;let font=crate::gameplay::runtime::fonts::Font::load(&context,&path,10_u16)?;
         for percent in [100_u16,175_u16,200_u16] {
-            for case in 0_u8..18_u8 {
+            for case in 0_u8..26_u8 {
                 let mut cached=GameplayTextures::with_creator_for_test(&creator);let mut cold=GameplayTextures::with_creator_for_test(&creator);let mut state=selected();let mut view=InGameUiModel::default();view.management.ui_scale=crate::config::ctp2_options::ui_scale::UiScale::from_percent(percent).ok_or("source scale")?;
+                if case==25_u8 {state.filters.radar_options.units=false;}
                 let mut camera=Camera::centered_on_selected(&state);let input=crate::gameplay::runtime::MovementInputState::default();
-                for frame in 0_u8..2_u8 {
-                    if frame==1_u8 {match case {
+                for frame in 0_u8..if case==24_u8 {3_u8}else{2_u8} {
+                    if frame==1_u8||(case==24_u8&&frame==2_u8) {match case {
                         16_u8=>{for tile in &mut state.tiles {tile.terrain=TerrainKind::Desert;tile.fog=FogState::Visible;}},
                         17_u8=>{camera.pan_pixels(17_i32,23_i32);state.units[0_usize].position=crate::gameplay::model::MapPoint::new(8_u16,8_u16);},
+                        18_u8=>state.filters.radar_options.units= !state.filters.radar_options.units,
+                        19_u8=>state.filters.radar_options.cities= !state.filters.radar_options.cities,
+                        20_u8=>state.filters.radar_options.borders= !state.filters.radar_options.borders,
+                        21_u8=>state.filters.radar_options.filter= !state.filters.radar_options.filter,
+                        22_u8=>state.filters.radar_options.trade= !state.filters.radar_options.trade,
+                        23_u8=>state.filters.radar_options.terrain= !state.filters.radar_options.terrain,
+                        24_u8=>state.filters.radar_options.minimized= !state.filters.radar_options.minimized,
+                        25_u8=>view.radar_pressed=Some(crate::gameplay::model::radar::RadarOption::Units),
                         _=>change(case,&mut state,&mut view),
                     }}
                     render::draw_frame(canvas,&mut cached,&state,&view,&camera,&input,Some(&font)).map_err(|error|error.to_string())?;

@@ -25,10 +25,12 @@ Authority is the local **released** source under `ctp2_source/ctp2_code/`, not t
 For a nearest-sampled chart pixel `(px,py)` relative to its interior, the independent integer reference is:
 
 ```
-row = floor((2*py+1)*worldHeight/(2*controlHeight))
-halfColumn = floor((2*px+1)*worldWidth/controlWidth)
+row = floor(py*worldHeight/controlHeight)
+halfColumn = floor(2*px*worldWidth/controlWidth)
 column = floor((halfColumn-row)/2) mod worldWidth
 ```
+
+`ui/aui_utils/primitives.cpp::primitives_Scale16` starts at source zero, not at destination+0.5. Filter ON shifts each source coordinate by-0.5, bilinearly weights four temporary samples, then truncates **packed565/555** channels before expanding to SDL RGB. Integer rational weights avoid repeated floating accumulation. Original filtered first/last taps can read negative/one-past source memory: the client deliberately fixes this by clamping both taps to the real chart edge, not wrapping into unrelated memory or invented knowledge. This restores the original optional filter, not a change to global UI density or screenshot-fitting resampling.
 
 Add any public nonzero world minimum only after obtaining these local coordinates. This modulo is a **chart row-layout operation**, not permission for gameplay to wrap a bounded world.
 
@@ -57,6 +59,14 @@ Changing zoom changes the camera footprint, hence the indicator size; it does no
 `MouseLGrabInside` checks disabled/interactive/ownership/control bounds, resets smooth offsets, maps the click into displayed tile coordinates, centers the same current view size and refreshes/invalidates the main map. `ComputeCenteredMap/CenterMap` perform the programmatic centering equivalent. The original aligns view top to an even staggered row. `MouseRGrabInside` refreshes the chart, not a world command. `IncludePointInView` can recenter a point outside the current view.
 
 The client's approved extension holds a radar-origin left drag and continually centers valid public canonical cells. A map-origin unit drag must not become a radar drag. Release/outside/focus loss/modal/key/right cancellation ends capture without a retained journey or server request. Terrain and inverse navigation share the exact same row mapping, including unknown black cells: public bounds permit camera navigation, not terrain discovery.
+
+## Implemented local controls and source field
+
+The six source profile defaults are Yes in installed `ctp2_program/ctp/userprofile.txt`; minimize starts off. Shared native/accessibility rectangles are x12,36,60,84,108,132,159, yTop+14,24x20. Released `aui_switch.cpp::{MouseLGrabInside,MouseLDropInside,SetState}` grants pointer ownership on press and invokes ON/OFF on matching release; outside/focus/hidden/modal cancellation and double-click notification must not toggle or drop a world order. `ctp2_Switch.cpp::DrawThis` centers20px art(+2x), shows ON while grabbed, and uses the3px pressed/raised bevel over uptg32. All fourteen installed states and transient press compare against independent native source-order composition. Minimize keeps its header interactive, releases the old map's input shield, and restores the same chart without camera/selection/authority changes.
+
+Installed `Colors00.txt` contains nine generic + seventeen player rows before `COLOR_TERRAIN_0`. Terrain color is indexed by **terrain database record order**, not `TilesetIndex`: Forest is database0/art22. The loader reads associations, never embeds/copies the asset table. Current received participant slots determine owner colors, selected known cities use source red, cities precede unit contacts, cities-off can expose an authorized unit, and terrain-off uses named grass/deep colors from observed classification only. Current visible units exclude cargo/stale descriptors; remembered cities/owners remain last-observed facts. Known-owner strokes follow actual canonical server adjacency, never fabricate a physical seam or neutral ownership from a missing field. This is the Cartesian integration adapter, not a hidden C++ world lookup.
+
+Only bounded sampled parents/colors and public owner/contact metadata are retained. Exact array witnesses plus actual value equality adopt nonvisual receipt updates; filter/layer/contact/owner changes invalidate the correct field and ordinary/pressed header pixels independently. Normal authoritative reconciliation preserves these local flags. The existing yellow selected-unit marker remains an explicit client addition. Current server `visibility.go::TradeRouteProjection` has endpoints/public facts, not route cells: the Trade preference remains local and enabling it explicitly reports unavailable route-cell geometry. It does **not** turn endpoints into yellow paths or unknown data into a zero route census. Additional native radar-detection/overlay observations are not invented.
 
 ## Verification and limits
 

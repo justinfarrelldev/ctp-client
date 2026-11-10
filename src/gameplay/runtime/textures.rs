@@ -13,7 +13,7 @@ use sdl2::video::WindowContext;
 use std::path::{Path, PathBuf};
 
 use crate::gameplay::assets::rim::RgbaImage;
-use crate::gameplay::assets::tile::TileSet;
+use crate::gameplay::assets::tile::{PixelFormat,TileSet};
 use crate::gameplay::model::{FogState, GameState, MapPoint, TerrainKind, UnitKind};
 use crate::gameplay::{GameplayError, asset_error};
 
@@ -267,6 +267,12 @@ impl<'texture> GameplayTextures<'texture> {
             observed: observed::ObservedTiles::default(),
             strict,
         };
+        if let Some(players)=textures.palette.as_ref() {
+            match crate::gameplay::assets::player_colors::radar::RadarPalette::load(root,players) {
+                Ok(palette)=>{textures.radar=radar::TerrainCache::with_palette(palette,players.clone(),textures.tiles.as_ref().map_or_else(PixelFormat::default,|original|original.format));}
+                Err(error) if strict=>return Err(error),Err(_)=>{},
+            }
+        }
         for &name in art::UI_NAMES {
             match textures.pictures.load(name).and_then(|mut image| {
                 if name == "uptbtest.rim" {

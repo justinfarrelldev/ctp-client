@@ -18,6 +18,9 @@ pub(super) fn world(wrap_x: bool, wrap_y: bool) -> GameState {
     .expect("public topology");
     let mut state = GameState::from_server_projection(&projection, 1_u8, 1_u64);
     state.popups.clear();
+    // Geometry/raster fixtures deliberately exercise the source NEAREST mode;
+    // original default-on bilinear behavior has separate channel/edge oracles.
+    state.filters.radar_options.filter=false;
     state
 }
 
@@ -25,8 +28,8 @@ pub(super) fn world(wrap_x: bool, wrap_y: bool) -> GameState {
 /// Never call production Projection to manufacture expected terrain or hits.
 pub(super) fn reference_cell(plot: sdl2::rect::Rect, x:i32, y:i32, minimum:MapPoint, width:u16, height:u16)->Option<MapPoint> {
     if !plot.contains_point((x,y)) || width==0_u16 || height==0_u16 {return None;}
-    let row=(i64::from(y.checked_sub(plot.y())?).checked_mul(2_i64)?.checked_add(1_i64)?).checked_mul(i64::from(height))?.checked_div(i64::from(plot.height()).checked_mul(2_i64)?)?;
-    let temporary_column=(i64::from(x.checked_sub(plot.x())?).checked_mul(2_i64)?.checked_add(1_i64)?).checked_mul(i64::from(width))?.checked_div(i64::from(plot.width()))?;
+    let row=i64::from(y.checked_sub(plot.y())?).checked_mul(i64::from(height))?.checked_div(i64::from(plot.height()))?;
+    let temporary_column=i64::from(x.checked_sub(plot.x())?).checked_mul(2_i64)?.checked_mul(i64::from(width))?.checked_div(i64::from(plot.width()))?;
     let shifted=temporary_column.checked_sub(row.rem_euclid(2_i64))?.div_euclid(2_i64);
     let column=shifted.checked_sub(row.div_euclid(2_i64))?.rem_euclid(i64::from(width));
     Some(MapPoint::new(minimum.x.checked_add(u16::try_from(column).ok()?)?, minimum.y.checked_add(u16::try_from(row).ok()?)?))

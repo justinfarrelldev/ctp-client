@@ -6,9 +6,8 @@
 )]
 
 use super::chrome::{draw_art, draw_art_rect, tiled_ui};
-use super::tile_color;
 use crate::gameplay::model::{FogState, GameState};
-use crate::gameplay::runtime::layout::{RADAR_TOOLBAR_HEIGHT, radar_rect};
+use crate::gameplay::runtime::layout::RADAR_TOOLBAR_HEIGHT;
 use crate::gameplay::runtime::radar::Projection;
 use crate::gameplay::runtime::textures::GameplayTextures;
 use crate::gameplay::runtime::view::Camera;
@@ -28,14 +27,19 @@ mod direction_tests;
 #[cfg(test)]
 mod retail_tests;
 
-/// Draws the release radar art rather than a labeled debug rectangle.
-pub(in crate::gameplay::runtime) fn draw_radar(
+/// Normal-state native source oracle; production also supplies transient switch ownership.
+#[cfg(test)]
+pub(in crate::gameplay::runtime) fn draw_radar(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,camera:&Camera)->Result<(),GameplayError> {draw_radar_with_input(canvas,textures,state,camera,None)}
+
+/// Draws released radar art and its actual transient source switch press.
+pub(in crate::gameplay::runtime) fn draw_radar_with_input(
     canvas: &mut Canvas<Window>,
     textures: &mut GameplayTextures<'_>,
     state: &GameState,
     camera: &Camera,
+    pressed:Option<crate::gameplay::model::radar::RadarOption>,
 ) -> Result<(), GameplayError> {
-    let rect = radar_rect();
+    let rect = crate::gameplay::runtime::radar::options::window(state);
     canvas.set_draw_color(Color::RGB(0, 0, 0));
     canvas.fill_rect(rect).map_err(runtime_error)?;
     let inner = crate::gameplay::runtime::layout::radar_map_rect();
@@ -75,38 +79,27 @@ pub(in crate::gameplay::runtime) fn draw_radar(
     ] {
         draw_art(canvas, textures, name, x, y)?;
     }
-    for (index, name) in [
-        "upcb20.rim",
-        "upcb21.rim",
-        "upcb22.rim",
-        "upcb23u.rim",
-        "upcb24.rim",
-        "upcb25.rim",
-        "upcb26.rim",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let x = if index == 6_usize {
-            159_i32
-        } else {
-            12_i32.saturating_add(i32::try_from(index).map_or(0_i32, |v| v.saturating_mul(24_i32)))
-        };
-        let target = Rect::new(x, rect.y().saturating_add(14_i32), 24, 20);
-        let background = if matches!(index, 3_usize | 6_usize) {
-            "radar-off"
-        } else {
-            "radar-on"
-        };
-        draw_art_rect(canvas, textures, background, target)?;
-        draw_art(canvas, textures, name, x.saturating_add(2_i32), target.y())?;
+    /* Released ctp2_source/ctp2_code/ui/aui_ctp2/ctp2_Switch.cpp::DrawThis centers the20px
+     * upcb20..27 image in each runtime24x20 control (+2x), uses the ON image
+     * during grab and bevelwidth3/IsOn, over Pattern::Draw uptg32. Installed
+     * controlpanel.ldl::RADARWINDOW_TOGGLE_BUTTON and RadarWindow.TopBorder.
+     * Button1..7 establish those images/pattern/bevel. Source first draws its
+     * icon then bevel; stock chromakey edges are transparent across that bevel,
+     * so the retained common beveled background plus centered icon is identical
+     * for all fourteen actual source states (native installed-pixel oracle).
+     */
+    for (control,off,on) in crate::gameplay::runtime::radar::options::switches(state) {
+        let crate::gameplay::runtime::controls::ControlIntent::Radar(option)=control.intent else {continue;};
+        let active=pressed==Some(option)||state.filters.radar_options.enabled(option);let target=Rect::new(control.rect.x,control.rect.y,control.rect.width,control.rect.height);
+        draw_art_rect(canvas,textures,if active {"radar-on"}else{"radar-off"},target)?;
+        draw_art(canvas,textures,if active {on}else{off},target.x().saturating_add(2_i32),target.y())?;
     }
     /* radarwindow.cpp::radarwindow_Initialize binds Button1..7 in the single
      *36px TopBorder from controlpanel.ldl. The former second row duplicated
      * Trade/Terrain icons without source controls. No copied/changed art or
      * global scaling; the174px chart remains at its established anchor.
      */
-    draw_chart(canvas, Some(textures), state, camera, inner)
+    if state.filters.radar_options.minimized {Ok(())}else{draw_chart(canvas, Some(textures), state, camera, inner)}
 }
 
 /// Uncached original row path retained as an independent native-pixel test oracle.
@@ -138,7 +131,8 @@ pub(in crate::gameplay::runtime) fn draw_chart(
         if let Some(texture)=textures.radar_terrain(state,projection)? {
             canvas.copy(texture,None,rect).map_err(runtime_error)?;
         } else {
-            for y in rect.y()..rect.bottom() {draw_row(canvas,state,projection,rect,y)?;}
+            let content=crate::gameplay::runtime::textures::radar::uncached_content(state,projection);
+            for y in rect.y()..rect.bottom() {draw_row(canvas,state,projection,rect,y,&content)?;}
         }
         return draw_clipped_markers(canvas,state,camera,projection,rect,Some(textures));
     }
@@ -165,8 +159,9 @@ fn draw_uncached(
     let Some(projection) = Projection::new(state) else {
         return Ok(());
     };
+    let content=crate::gameplay::runtime::textures::radar::uncached_content(state,projection);
     for y in rect.y()..rect.bottom() {
-        draw_row(canvas, state, projection, rect, y)?;
+        draw_row(canvas, state, projection, rect, y,&content)?;
     }
     draw_clipped_markers(canvas,state,camera,projection,rect,None)
 }
@@ -191,6 +186,7 @@ fn draw_row(
     projection: Projection,
     rect: Rect,
     y: i32,
+    content:&crate::gameplay::runtime::radar::content::Contents,
 ) -> Result<(), GameplayError> {
     let mut start = rect.x();
     let mut color = Color::RGB(0, 0, 0);
@@ -198,11 +194,7 @@ fn draw_row(
         let next = if x == rect.right() {
             Color::RGB(0, 0, 0)
         } else {
-            projection
-                .tile_at(x, y)
-                .and_then(|point| state.tile(point))
-                .filter(|tile| tile.fog != FogState::Hidden)
-                .map_or(Color::RGB(0, 0, 0), |tile| tile_color(tile.terrain))
+            let [red,green,blue]=crate::gameplay::runtime::textures::radar::uncached_pixel(state,projection,x,y,content);Color::RGB(red,green,blue)
         };
         if next != color || x == rect.right() {
             if color != Color::RGB(0, 0, 0) {

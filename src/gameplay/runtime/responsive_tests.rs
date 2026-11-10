@@ -14,8 +14,8 @@ fn responsive_gameplay_anchors_and_semantic_panel_controls_follow_actual_extent(
         assert_eq!(layout::radar_rect().y(),height.saturating_sub(222_i32),"source single-row radar fully bottom-left");
         let end=layout::end_turn_button_rect();
         assert_eq!(end.x.saturating_add(i32::try_from(end.width).expect("native width")),width,"native and accessible end-turn reach right edge");
-        assert!(layout::click_in_non_map_ui(end.x,end.y),"anchored button cannot fall through into movement");
-        assert!(!layout::click_in_non_map_ui(500_i32,300_i32),"expanded middle map remains interactive");
+        assert!(layout::click_in_non_map_ui(&state,end.x,end.y),"anchored button cannot fall through into movement");
+        assert!(!layout::click_in_non_map_ui(&state,500_i32,300_i32),"expanded middle map remains interactive");
         assert_eq!(super::cursor::edge_direction(Some((width.saturating_sub(1_i32),300_i32))),Some(super::cursor::CursorKind::ScrollRight),"scroll edge follows full window");
         let mut camera=Camera::centered_on_selected(&state);
         let selected=state.selected_unit().expect("unit").position;

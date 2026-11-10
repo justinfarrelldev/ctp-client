@@ -23,6 +23,8 @@ pub enum ControlIntent {
     Tab(ControlPanelTab),
     /// Switch the source tile palette, without constructing an improvement order.
     TileCategory(TileCategory),
+    /// Toggle a local released radar preference, not a gameplay order.
+    Radar(crate::gameplay::model::radar::RadarOption),
     /// Activate the selected unit's original hover/click movement mode.
     ActivateUnit,
     /// Choose an attack destination without inventing a combat quote.
@@ -121,7 +123,7 @@ pub(super) const TABS: [(ControlPanelTab, &str); 5] = [
 /// Returns all fixed panel controls without touching SDL, files or a server.
 #[must_use]
 pub fn panel_controls(state: &GameState, active_tab: ControlPanelTab) -> Vec<GameplayControl> {
-    let mut controls = Vec::new();
+    let mut controls:Vec<_> = super::radar::options::switches(state).into_iter().map(|(control,_,_)|control).collect();
     controls.push(GameplayControl {
         id: "end-turn",
         label: "End Turn",
@@ -356,6 +358,7 @@ pub(super) fn apply_intent(
         ControlIntent::TileCategory(category) => {
             ui.tile_category = category;
         }
+        ControlIntent::Radar(option)=>{movement.radar_switch=None;ui.radar_pressed=None;super::radar::options::activate(option,state,ui);}
         ControlIntent::ActivateUnit => {
             if let Some(position) = state.selected_unit().map(|unit| unit.position) {
                 super::begin_or_activate_unit_drag(state, movement, position);

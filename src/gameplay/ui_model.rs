@@ -382,6 +382,8 @@ pub struct InGameUiModel {
     pub hovered_tile: Option<MapPoint>,
     /// Logical-frame pointer location; absent outside/unfocused SDL windows.
     pub pointer: Option<(i32, i32)>,
+    /// Transient source radar switch press, never a persisted preference or order.
+    pub radar_pressed:Option<crate::gameplay::model::radar::RadarOption>,
     /// Open map context, owned by UI rather than immediately executing an order.
     pub context: Option<context::ContextView>,
     /// Visible/remembered tile explicitly opened for map information.
@@ -420,6 +422,7 @@ impl Default for InGameUiModel {
             menu_text_widths: Vec::new(),
             hovered_tile: None,
             pointer: None,
+            radar_pressed:None,
             context: None,
             map_info: None,
             selected_city: None,

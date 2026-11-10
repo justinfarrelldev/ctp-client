@@ -49,8 +49,12 @@ pub(in crate::gameplay::runtime) struct Plain {
     transport:Vec<Widget>,
     /// Actual twelve art/enabled decisions; command payloads/revisions are not pixels.
     orders:Vec<(Option<&'static str>,bool)>,
-    /// Original radar visibility; toolbar art otherwise stays constant.
+    /// Original radar visibility.
     radar:bool,
+    /// Actual source switch imagery/window position, independently of map colors.
+    radar_options:crate::gameplay::model::radar::RadarPreferences,
+    /// Source press feedback changes images without changing any preference.
+    radar_pressed:Option<crate::gameplay::model::radar::RadarOption>,
     /// Exact existing unavailable/pending/resynchronizing top-center banner.
     network:NetworkStatus,
     /// Actual permission-safe tip string, including pointer/focus-control text.
@@ -138,7 +142,7 @@ impl Plain {
             });
             Ok(Unit {title:panel::unit_title(art,source,selected.kind,ui),single})
         }).transpose()?;
-        Ok(Some(Self {buttons:ui.menu_buttons.iter().map(|button|(button.label,button.x,button.width)).collect(),balances:menus::balances(state),pollution:menus::pollution(state),date:crate::gameplay::ui_model::observed::date(state),progress:panel::progress_color(textures,state),unread:ui.messages.unread()>0_usize,panel:Arc::clone(&ui.management.panel),unit,cargo,transport:crate::gameplay::ui_model::transport::widgets(state,ui).into_iter().map(Widget::from).collect(),orders:panel::order_icons(state),radar:state.filters.radar,network:state.network,footer:ui.footer_status(state).into_owned()}))
+        Ok(Some(Self {buttons:ui.menu_buttons.iter().map(|button|(button.label,button.x,button.width)).collect(),balances:menus::balances(state),pollution:menus::pollution(state),date:crate::gameplay::ui_model::observed::date(state),progress:panel::progress_color(textures,state),unread:ui.messages.unread()>0_usize,panel:Arc::clone(&ui.management.panel),unit,cargo,transport:crate::gameplay::ui_model::transport::widgets(state,ui).into_iter().map(Widget::from).collect(),orders:panel::order_icons(state),radar:state.filters.radar,radar_options:state.filters.radar_options,radar_pressed:ui.radar_pressed.filter(|option|!state.filters.radar_options.enabled(*option)),network:state.network,footer:ui.footer_status(state).into_owned()}))
     }
 }
 /// Input/body/reason normalization remains independent of current semantic authority.

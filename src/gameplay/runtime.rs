@@ -343,7 +343,7 @@ fn handle_left_click(
         movement.cancel_drag();
         return controls::apply_intent(intent, state, ui, camera, movement, authority);
     }
-    if click_in_non_map_ui(x, y) {
+    if click_in_non_map_ui(state,x, y) {
         movement.cancel_drag();
         return None;
     }
@@ -359,7 +359,7 @@ fn handle_mouse_motion(
     camera: &Camera,
     movement: &mut MovementInputState,
 ) {
-    if click_in_non_map_ui(x, y) {
+    if click_in_non_map_ui(state,x, y) {
         movement.cancel_drag();
         return;
     }
@@ -376,7 +376,7 @@ fn handle_mouse_hover(
     camera: &Camera,
     movement: &mut MovementInputState,
 ) {
-    if click_in_non_map_ui(x, y) {
+    if click_in_non_map_ui(state,x, y) {
         movement.cancel_drag();
         return;
     }
@@ -399,7 +399,7 @@ fn handle_left_release(
         || ui.open_menu.is_some()
         || ui.context.is_some()
         || ui.map_info.is_some()
-        || click_in_non_map_ui(x, y)
+        || click_in_non_map_ui(state,x, y)
     {
         movement.cancel_drag();
         return None;
@@ -443,7 +443,7 @@ fn handle_right_click(
         ui.open_menu = None;
         return None;
     }
-    if click_in_non_map_ui(x, y) {
+    if click_in_non_map_ui(state,x, y) {
         return None;
     }
     if ui.context.take().is_some() || ui.map_info.take().is_some() {

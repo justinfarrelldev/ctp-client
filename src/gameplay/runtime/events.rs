@@ -45,6 +45,7 @@ pub(super) fn dispatch_event(
         return None;
     }
     if management_input::consume(event, state, ui, movement, authority.as_deref_mut())
+        || radar::options::consume(event,state,ui,movement)
         || radar::consume(event, state, ui, camera, movement)
     {
         return None;
@@ -115,7 +116,7 @@ pub(super) fn dispatch_event(
             }
             let pointer=crate::gameplay::display::ui_point(mouse_x,mouse_y);
             ui.pointer=Some(pointer);
-            let anchor=(!click_in_non_map_ui(pointer.0,pointer.1)).then_some((mouse_x,mouse_y));
+            let anchor=(!click_in_non_map_ui(state,pointer.0,pointer.1)).then_some((mouse_x,mouse_y));
             match y.cmp(&0_i32) {
                 Ordering::Greater => camera.zoom_around(true,anchor),
                 Ordering::Less => camera.zoom_around(false,anchor),
@@ -138,7 +139,7 @@ fn pointer_motion(
     camera: &Camera,
     movement: &mut MovementInputState,
 ) {
-    ui.hovered_tile = if click_in_non_map_ui(x, y) {
+    ui.hovered_tile = if click_in_non_map_ui(state,x, y) {
         None
     } else {
         camera.screen_to_tile(x, y)

@@ -4,7 +4,7 @@
 //! comparisons stay in memory; no live server or screenshot file is used.
 
 use crate::gameplay::model::{
-    FogState, GameState, MapPoint, PlayerId, TerrainKind, UnitId, UnitKind,
+    FogState, GameState, MapPoint, PlayerId, UnitId, UnitKind,
 };
 use crate::gameplay::runtime::authority::{
     RuntimeAuthority, server_unit_id_for_unit, state_from_authority_projection,
@@ -89,10 +89,17 @@ fn decoded_starting_snapshot_selects_and_renders_settler_terrain_and_minimap() {
                 Rect::new(12_i32, 416_i32, 174_u32, 174_u32),
                 PixelFormatEnum::RGBA32,
             )?;
-            let color = super::tile_color(TerrainKind::Plains);
+            // RadarMap::RadarTileColor uses Colors00's DATABASE-order terrain
+            // palette, not the main-map debug fallback. Other native regressions
+            // independently assert original forest row26 vs art-family22.
+            let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("ctp2");
+            let players=crate::gameplay::assets::player_colors::PlayerPalette::load(&root).map_err(|error|error.to_string())?;
+            let palette=crate::gameplay::assets::player_colors::radar::RadarPalette::load(&root,&players).map_err(|error|error.to_string())?;
+            let format=crate::gameplay::assets::tile::TileSet::load_from_installation(&root).map_err(|error|error.to_string())?.format;
+            let color=palette.terrain(1_u8,format).ok_or("original plains palette row")?;
             if !radar
                 .chunks_exact(4_usize)
-                .any(|pixel| pixel[..3_usize] == [color.r, color.g, color.b])
+                .any(|pixel| pixel[..3_usize] == color)
             {
                 return Err("server-projected terrain is absent from minimap".to_owned());
             }

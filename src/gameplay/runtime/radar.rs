@@ -8,6 +8,21 @@ use sdl2::rect::Rect;
 
 /// Retail-style rectangular map-view bounds and supported seam splitting.
 pub(super) mod viewport;
+/// Shared source switch art, hit rectangles and minimized position.
+pub(in crate::gameplay::runtime) mod options;
+/// Bounded original nearest/bilinear source sampling.
+pub(in crate::gameplay::runtime) mod sampling;
+/// Sanitized actually drawn contacts/known-owner borders.
+pub(in crate::gameplay::runtime) mod content;
+/// Native/accessibility source switch regression.
+#[cfg(test)]
+mod option_tests;
+/// Independent literal source phase/channel and safe-boundary oracles.
+#[cfg(test)]
+mod sampling_tests;
+/// Native source contact/owner/known-memory layer evidence.
+#[cfg(test)]
+mod content_tests;
 
 /// One complete public domain spanning the unchanged radar control.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,8 +89,15 @@ impl Projection {
         if !self.plot.contains_point((x, y)) {
             return None;
         }
-        let half_column=i64::from(x.checked_sub(self.plot.x())?).checked_mul(2_i64)?.checked_add(1_i64)?.checked_mul(i64::from(self.width))?.checked_div(i64::from(self.plot.width()))?;
-        let row=i64::from(y.checked_sub(self.plot.y())?).checked_mul(2_i64)?.checked_add(1_i64)?.checked_mul(i64::from(self.height))?.checked_div(i64::from(self.plot.height()).checked_mul(2_i64)?)?;
+        /* Released ui/aui_utils/primitives.cpp::primitives_Scale16 starts
+         * unfiltered src_x/src_y at sRect.left/top=0 (RadarMap::RenderMap's
+         * full2W x H temporary surface), with no destination half-pixel bias.
+         * Keep hit inversion on that actual raster; rounding a marker into its
+         * painted cell below is a bounded integer-address correction, not UI
+         * scaling or a camera/server-coordinate change.
+         */
+        let half_column=i64::from(x.checked_sub(self.plot.x())?).checked_mul(2_i64)?.checked_mul(i64::from(self.width))?.checked_div(i64::from(self.plot.width()))?;
+        let row=i64::from(y.checked_sub(self.plot.y())?).checked_mul(i64::from(self.height))?.checked_div(i64::from(self.plot.height()))?;
         let column=half_column.checked_sub(row)?.div_euclid(2_i64).rem_euclid(i64::from(self.width));
         Some(MapPoint::new(
             self.minimum.x.checked_add(u16::try_from(column).ok()?)?,
@@ -88,10 +110,11 @@ impl Projection {
         let row = i64::from(point.y).saturating_sub(i64::from(self.minimum.y));
         let horizontal=column.saturating_mul(2_i64).saturating_add(row).saturating_add(1_i64).rem_euclid(i64::from(self.width).saturating_mul(2_i64));
         let vertical=row.saturating_mul(2_i64).saturating_add(1_i64);
-        (
-            self.plot.x().saturating_add(i32::try_from(horizontal.saturating_mul(i64::from(self.plot.width())).div_euclid(i64::from(self.width).saturating_mul(2_i64))).unwrap_or(0_i32)),
-            self.plot.y().saturating_add(i32::try_from(vertical.saturating_mul(i64::from(self.plot.height())).div_euclid(i64::from(self.height).saturating_mul(2_i64))).unwrap_or(0_i32)),
-        )
+        let denominator=i64::from(self.width).saturating_mul(2_i64);let mut x=horizontal.saturating_mul(i64::from(self.plot.width())).div_euclid(denominator);
+        let mut y=vertical.saturating_mul(i64::from(self.plot.height())).div_euclid(i64::from(self.height).saturating_mul(2_i64));
+        if i64::from(self.width)<=i64::from(self.plot.width())&&horizontal>0_i64 {let first=horizontal.saturating_sub(1_i64).saturating_mul(i64::from(self.plot.width())).saturating_add(denominator.saturating_sub(1_i64)).div_euclid(denominator);x=x.max(first);}
+        if i64::from(self.height)<=i64::from(self.plot.height())&&row>=0_i64 {let first=row.saturating_mul(i64::from(self.plot.height())).saturating_add(i64::from(self.height).saturating_sub(1_i64)).div_euclid(i64::from(self.height));y=y.max(first);}
+        (self.plot.x().saturating_add(i32::try_from(x).unwrap_or(0_i32)),self.plot.y().saturating_add(i32::try_from(y).unwrap_or(0_i32)))
     }
     /// Periodic rectangular map-view bounds clipped to this canonical chart.
     pub(super) fn viewports(self, camera: &Camera) -> Vec<viewport::ViewRect> {
@@ -108,7 +131,7 @@ impl Projection {
 pub(super) fn cancel_blocked(
     event: &Event,
     state: &GameState,
-    ui: &InGameUiModel,
+    ui: &mut InGameUiModel,
     input: &mut MovementInputState,
 ) {
     if cursor::pointer_blocked(state, ui)
@@ -127,8 +150,8 @@ pub(super) fn cancel_blocked(
                 }
         )
     {
-        input.radar_drag = false;
-    }
+        input.radar_drag = false;input.radar_switch=None;ui.radar_pressed=None;
+    } else if state.filters.radar_options.minimized {input.radar_drag=false;}
 }
 
 /// Captures only radar-origin left gestures, never a dragged unit from the map.
@@ -147,7 +170,7 @@ pub(super) fn consume(
      * navigating unknown black cells does not discover them. Outside/focus loss
      * and modal ownership still cancel capture; no game orders are emitted.
      */
-    if cursor::pointer_blocked(state, ui) || !state.filters.radar {
+    if cursor::pointer_blocked(state, ui) || !state.filters.radar || state.filters.radar_options.minimized {
         return false;
     }
     let position = match *event {

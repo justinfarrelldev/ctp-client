@@ -1,49 +1,48 @@
-//! Exact independent radar pixels in root demand, without any texture upload/paint.
-use alloc::{collections::BTreeSet,sync::Arc};
-use super::{TerrainCache,Rgb,color};
-use crate::gameplay::{model::{GameState,MapPoint,MapTile},runtime::{Camera,radar::{Projection,viewport::ViewRect}},shared_vec::Stamp};
+//! Exact desired radar field independent of native publication and server revisions.
+use alloc::sync::Arc;
+use super::{TerrainCache,color};
+use crate::gameplay::{model::{GameState,MapPoint,MapTile},runtime::{Camera,radar::{Projection,content::Contents,sampling::Cell,viewport::ViewRect}},shared_vec::Stamp};
 use sdl2::rect::Rect;
 
-/* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::RadarMap::{RenderMap,RenderTile,UpdateMap,
- * RenderViewRect,DrawThis}, installed controlpanel.ldl::RadarWindow.RadarMap,
- * and the existing retained TerrainCache define the same174x174 inverse-sampled
- * chart and white view bounds. A main-map-offscreen tile may STILL change these
- * pixels. Root demand must compare their exact sampled RGB, not just ordinary
- * HUD labels or main-map chunk damage. The existing yellow selected marker is
- * an explicit client integration addition. Reuse the SAME color/marker/projection
- * helpers, with no new geometry, visibility rules, scaling or canonical facts.
+/* Released ctp2_source/ctp2_code/ui/aui_ctp2/radarmap.cpp::RadarMap::{RadarTileColor,RenderMap,
+ * RenderTileBorder,UpdateMap,RenderViewRect,DrawThis}, installed controlpanel.ldl::
+ * RadarWindow.{RadarMap,TopBorder.Button1..6} define the same source field used
+ * by native painting. Root demand must include actual filter-parent colors,
+ * authorized contacts/known-owner edges and original switch state, not only main
+ * map chunks. Current renderer metadata is immutable; model/observation weak
+ * witnesses prove unchanged values, never authority by address/revision/TTL.
+ * Yellow selected marker remains the explicit existing client addition.
  */
-/// Desired exact chart colors/overlays, separate from successfully uploaded textures.
+/// Exact desired radar data, not a claim that its native upload succeeded.
 pub(in crate::gameplay::runtime) struct Inputs {
-    /// Exact current public domain and original plot placement.
+    /// Actual public source chart geometry.
     projection:Projection,
-    /// Distinct actually sampled cells/colors; no full world or hidden fact ownership.
-    colors:Arc<[(MapPoint,Rgb)]>,
-    /// Existing selected marker's exact known-cell rectangle.
+    /// Bounded actual sample colors and packing provenance, not a full world.
+    colors:Arc<[(MapPoint,Cell)]>,
+    /// Sanitized source contacts/owners, including safe immutable sampling metadata.
+    content:Arc<Contents>,
+    /// Exact existing selected-unit overlay rectangle.
     marker:Option<Rect>,
-    /// Existing exact wrapped white map-view rectangles.
+    /// Current real white edges/open wrap fragments.
     views:Vec<ViewRect>,
-    /// Non-owning proof that plain model cells did not mutate since validation.
+    /// Non-owning exact raw-model witness.
     owner:Stamp<MapTile>,
-    /// Model lookup row stride/bounds are independent of public domain extents.
+    /// Actual canonical lookup dimensions.
     dimensions:(u16,u16),
+    /// Color mode cannot hide behind unchanged canonical model ownership.
+    terrain:bool,
 }
 impl PartialEq for Inputs {
-    fn eq(&self,other:&Self)->bool {self.projection==other.projection&&self.colors==other.colors&&self.marker==other.marker&&self.views==other.views}
+    fn eq(&self,other:&Self)->bool {self.projection==other.projection&&(Arc::ptr_eq(&self.colors,&other.colors)||self.colors==other.colors)&&self.content==other.content&&self.marker==other.marker&&self.views==other.views}
 }
 impl Eq for Inputs {}
 impl Inputs {
-    /// Reuse immutable exact values or resample only existing distinct cell dependencies.
+    /// Reuse exact values or read only currently sampled parents; no inverse loop when warm.
     pub(super) fn capture(cache:&TerrainCache<'_>,previous:Option<&Self>,state:&GameState,camera:&Camera)->Option<Self> {
-        if !state.filters.radar {return None;}let projection=Projection::new(state)?;let dimensions=(state.width,state.height);
-        let colors=previous.filter(|old|old.projection==projection&&old.dimensions==dimensions&&old.owner.matches(&state.tiles)).map_or_else(|| {
-            let points:Vec<_>=previous.filter(|old|old.projection==projection).map_or_else(|| {
-                if cache.projection==Some(projection)&&!cache.samples.is_empty() {cache.samples.iter().map(|&(point,_rgb)|point).collect()}else {
-                    let plot=projection.plot();(plot.y()..plot.bottom()).flat_map(|y|(plot.x()..plot.right()).filter_map(move|x|projection.tile_at(x,y))).collect::<BTreeSet<_>>().into_iter().collect()
-                }
-            },|previous|previous.colors.iter().map(|&(point,_rgb)|point).collect());
-            Arc::from(points.into_iter().map(|point|(point,color(state,point))).collect::<Vec<_>>())
-        },|previous|Arc::clone(&previous.colors));
-        Some(Self {projection,colors,marker:crate::gameplay::runtime::render::radar::marker(state,projection),views:projection.viewports(camera),owner:state.tiles.stamp(),dimensions})
+        if !state.filters.radar||state.filters.radar_options.minimized {return None;}
+        let projection=Projection::new(state)?;let dimensions=(state.width,state.height);
+        let content=Arc::new(Contents::capture(previous.map(|old|old.content.as_ref()).or_else(||cache.source.as_ref().map(|source|source.content.as_ref())),state,projection,cache.players.as_ref(),cache.palette.as_ref(),cache.format));
+        let colors=previous.filter(|old|old.projection==projection&&old.dimensions==dimensions&&old.owner.matches(&state.tiles)&&old.terrain==state.filters.radar_options.terrain&&old.content==content).map_or_else(||Arc::from(content.points().map(|point|(point,color(state,point,cache.palette.as_ref(),cache.format,&content))).collect::<Vec<_>>()),|old|Arc::clone(&old.colors));
+        Some(Self {projection,colors,content,marker:crate::gameplay::runtime::render::radar::marker(state,projection),views:projection.viewports(camera),owner:state.tiles.stamp(),dimensions,terrain:state.filters.radar_options.terrain})
     }
 }

@@ -100,7 +100,7 @@ pub(super) fn prepare(event: &Event, state: &GameState, ui: &mut InGameUiModel) 
             x,
             y,
             ..
-        } => super::click_in_non_map_ui(x, y),
+        } => super::click_in_non_map_ui(state,x, y),
         Event::KeyDown {
             keycode: Some(key),
             keymod,
@@ -183,7 +183,7 @@ pub(super) fn consume(
         ..
     } = *event
     {
-        if !super::click_in_non_map_ui(x, y) {
+        if !super::click_in_non_map_ui(state,x, y) {
             movement.deactivate();
             if let Some(plan) = camera.screen_to_tile(x,y).and_then(|point|transport::choose_plan(state,ui,point)) {
                 super::transport_delivery::deliver(plan,state,ui,authority);

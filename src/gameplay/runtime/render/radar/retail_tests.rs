@@ -13,8 +13,9 @@ fn world()->GameState {
 fn released_minimap_fills_every_chart_pixel_with_exact_staggered_row_inverse() {
     let state=world();let projection=Projection::new(&state).expect("chart");let plot=layout::radar_map_rect();
     for y in 0_i32..174_i32 {for x in 0_i32..174_i32 {
-        let row=(2_i32.saturating_mul(y).saturating_add(1_i32)).saturating_mul(128_i32).div_euclid(348_i32);
-        let half_column=(2_i32.saturating_mul(x).saturating_add(1_i32)).saturating_mul(64_i32).div_euclid(174_i32);
+        // Actual primitives_Scale16 source scan starts at zero, not dest+0.5.
+        let row=y.saturating_mul(128_i32).div_euclid(174_i32);
+        let half_column=x.saturating_mul(128_i32).div_euclid(174_i32);
         let column=half_column.saturating_sub(row).div_euclid(2_i32).rem_euclid(64_i32);
         let expected=MapPoint::new(7_u16.saturating_add(u16::try_from(column).expect("column")),9_u16.saturating_add(u16::try_from(row).expect("row")));
         assert_eq!(projection.tile_at(plot.x().saturating_add(x),plot.y().saturating_add(y)),Some(expected),"source2W temporary raster/odd half-cell seam at{x},{y}; no diamond voids");

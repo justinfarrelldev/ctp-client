@@ -1,7 +1,7 @@
 //! Source/screenshot contracts independent of the accidental reference map pan.
 
 use super::{
-    DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, click_in_non_map_ui, end_turn_button_rect,
+    DEFAULT_WINDOW_HEIGHT, DEFAULT_WINDOW_WIDTH, click_in_non_map_ui, end_turn_button_rect,GameState,
 };
 
 #[test]
@@ -67,24 +67,25 @@ fn hidden_unit_order_buttons_cannot_be_clicked_through_another_tab() {
 
 #[test]
 fn map_input_is_not_blocked_by_old_full_width_bottom_and_right_panels() {
+    let state=GameState::new(24_u16,18_u16,1_u8,42_u64);
     assert!(
-        !click_in_non_map_ui(780_i32, 100_i32),
+        !click_in_non_map_ui(&state,780_i32, 100_i32),
         "upper right is map, not the old debug radar panel"
     );
     assert!(
-        !click_in_non_map_ui(100_i32, 280_i32),
+        !click_in_non_map_ui(&state,100_i32, 280_i32),
         "space above the actual radar remains map"
     );
     assert!(
-        click_in_non_map_ui(100_i32, 450_i32),
+        click_in_non_map_ui(&state,100_i32, 450_i32),
         "bottom-left radar consumes map input"
     );
     assert!(
-        click_in_non_map_ui(600_i32, 510_i32),
+        click_in_non_map_ui(&state,600_i32, 510_i32),
         "unit/order panel consumes map input"
     );
     assert!(
-        click_in_non_map_ui(60_i32, 12_i32),
+        click_in_non_map_ui(&state,60_i32, 12_i32),
         "top menus consume map input"
     );
 }

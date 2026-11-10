@@ -5,7 +5,7 @@ use sdl2::{render::{Canvas,BlendMode},video::Window};
 /// Conservative unobscured original HUD only; modal/manager lifecycle keeps ordinary paint.
 pub(super) fn unobscured(state:&GameState,view:&InGameUiModel)->bool {
     let extent=crate::gameplay::display::size();
-    extent.0>=800_u32&&extent.1>=600_u32&&state.filters.radar&&state.popups.is_empty()&&view.management.view.is_none()&&view.open_menu.is_none()&&view.context.is_none()&&view.map_info.is_none()&&view.great_library.is_none()&&view.operation.is_none()&&view.battle.is_none()&&view.messages.selected.is_none()
+    extent.0>=800_u32&&extent.1>=600_u32&&state.filters.radar&&!state.filters.radar_options.minimized&&state.popups.is_empty()&&view.management.view.is_none()&&view.open_menu.is_none()&&view.context.is_none()&&view.map_info.is_none()&&view.great_library.is_none()&&view.operation.is_none()&&view.battle.is_none()&&view.messages.selected.is_none()
 }
 /// Restores old/new outline damage from retained GPU terrain, then original live markers.
 pub(super) fn apply(canvas:&mut Canvas<Window>,textures:&mut GameplayTextures<'_>,state:&GameState,view:&InGameUiModel,camera:&Camera,previous:&[ViewRect])->Result<bool,GameplayError> {

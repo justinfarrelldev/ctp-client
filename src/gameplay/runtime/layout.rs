@@ -105,9 +105,16 @@ pub(super) fn top_menu_click_action(
 }
 
 /// Tests actual chrome regions; unused upper-right space remains interactive map.
-pub(super) fn click_in_non_map_ui(x: i32, y: i32) -> bool {
+pub(super) fn click_in_non_map_ui(state:&crate::gameplay::model::GameState,x: i32, y: i32) -> bool {
+    /* Released ctp2_source/ctp2_code/ui/interface/radarwindow.cpp::{MinimizeCallback,
+     * radarwindow_Display,radarwindow_Hide} moves/hides the actual window;
+     * controlpanel.ldl::RadarWindow.TopBorder remains the only exposed36px
+     * while minimized. Its old map rectangle must not shield the world from
+     * selection, hover, zoom anchors, context menus or transport gestures.
+     * Use the exact shared displayed window, not its default source position.
+     */
     y < i32::try_from(MENU_BAR_HEIGHT).map_or(0_i32, |v| v)
         || panel_rect(0_i32, 0_i32, CONTROL_PANEL_WIDTH, CONTROL_PANEL_HEIGHT)
             .contains_point((x, y))
-        || radar_rect().contains_point((x, y))
+        || (state.filters.radar&&super::radar::options::window(state).contains_point((x,y)))
 }

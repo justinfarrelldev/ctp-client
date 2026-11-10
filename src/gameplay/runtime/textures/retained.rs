@@ -151,7 +151,8 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
     let extent=(size.0,size.1,crate::gameplay::display::scale().percent());let font_key=fonts.retention_key();
     // Only radar reads camera within this UI painter. Reuse HUD until the exact
     // RadarMap::RenderViewRect-derived rectangles change; units/cursor stay live.
-    let viewports=state.filters.radar.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|projection.viewports(camera))).flatten();
+    let radar_visible=state.filters.radar&&!state.filters.radar_options.minimized;
+    let viewports=radar_visible.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|projection.viewports(camera))).flatten();
     /* Ordinary source HUD helpers record exactly its drawable labels/art/
      * health/enabled/palette/cargo/style facts (see render/hud_inputs.rs's
      * released callback/LDL chain), not unrelated terrain/quotes/closed managers.
@@ -163,8 +164,8 @@ pub(in crate::gameplay::runtime) fn ui<'texture>(canvas:&mut Canvas<Window>,text
      */
     let plain=crate::gameplay::runtime::render::hud_inputs::Plain::capture(textures,state,view)?;
     let snapshot=plain.is_none().then(||textures.retained.ui.as_ref().and_then(|key|key.content.conservative_state()).filter(|previous|previous.as_ref()==state).map(Arc::clone)).flatten();
-    let chart=state.filters.radar.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|(projection,crate::gameplay::runtime::render::radar::marker(state,projection)))).flatten();
-    let chart_stale=plain.is_some()&&state.filters.radar&&chart.is_some_and(|(projection,_)|!textures.radar.current(state,projection));
+    let chart=radar_visible.then(||crate::gameplay::runtime::radar::Projection::new(state).map(|projection|(projection,crate::gameplay::runtime::render::radar::marker(state,projection)))).flatten();
+    let chart_stale=plain.is_some()&&radar_visible&&chart.is_some_and(|(projection,_)|!textures.radar.current(state,projection));
     let footer=view.footer_status(state).into_owned();let mut camera_changed=false;let mut chart_changed=false;
     let mut warm=textures.ui_layer.is_some() && textures.retained.ui.as_mut().is_some_and(|key| {
         let content_matches=key.content.matches(plain.as_ref(),view,&key.footer,&footer,snapshot.is_some());

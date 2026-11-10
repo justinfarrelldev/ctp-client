@@ -3,6 +3,12 @@ use super::{asset_error,pixel::{expand5,expand6},text,tile::PixelFormat};
 use crate::gameplay::GameplayError;
 use std::{fs::File,io::Read,path::Path};
 
+/// Read-only original terrain/radar palette metadata.
+pub mod radar;
+/// Fileless original order/art-family validation and native packing edges.
+#[cfg(test)]
+mod radar_tests;
+
 /// Installed default color set; the client does not expose alternate sets yet.
 const FILE:&str="ctp2_data/default/gamedata/Colors00.txt";
 /// Nine general colors precede player0; enum names are one-based, file comments zero-based.
@@ -14,7 +20,7 @@ const MAX_BYTES:u64=0x0001_0000_u64;
 /// Owned RGB rows read once from the selected installation, not generated content.
 #[derive(Debug,Clone,PartialEq,Eq)]
 pub struct PlayerPalette {
-    /// Only source player0..16 RGB entries, in their original slot order.
+    /// Complete original table, including generic/player/terrain RGB rows.
     colors:Vec<[u8;3]>,
 }
 impl PlayerPalette {
@@ -34,12 +40,12 @@ impl PlayerPalette {
         let mut tokens=input.lines().flat_map(|line|line.split('#').next().unwrap_or_default().split_whitespace());
         let count=tokens.next().and_then(|value|value.parse::<usize>().ok()).filter(|count|(PLAYER_OFFSET.saturating_add(PLAYER_COUNT)..100_usize).contains(count)).ok_or_else(||asset_error("invalid original player palette count".to_owned()))?;
         if tokens.next()!=Some("COLORSET")||tokens.next()!=Some("{"){return Err(asset_error("invalid original player palette header".to_owned()));}
-        let mut colors=Vec::with_capacity(PLAYER_COUNT);
-        for index in 0_usize..count {
+        let mut colors=Vec::with_capacity(count);
+        for _index in 0_usize..count {
             if tokens.next()!=Some("COLORSET_COLOR"){return Err(asset_error("truncated original player palette".to_owned()));}
             let mut rgb=[0_u8;3_usize];
             for channel in &mut rgb {*channel=tokens.next().and_then(|value|value.parse::<u8>().ok()).ok_or_else(||asset_error("invalid original player palette channel".to_owned()))?;}
-            if (PLAYER_OFFSET..PLAYER_OFFSET.saturating_add(PLAYER_COUNT)).contains(&index){colors.push(rgb);}
+            colors.push(rgb);
         }
         if tokens.next()!=Some("}")||tokens.next().is_some(){return Err(asset_error("invalid original player palette terminator".to_owned()));}
         Ok(Self{colors})
@@ -54,12 +60,17 @@ impl PlayerPalette {
     /// Exact original packed-channel normal/remembered color; overflow stays unknown.
     #[must_use]
     pub fn color(&self,slot:u8,format:PixelFormat,explored:bool)->Option<[u8;3]> {
-        let rgb=self.colors.get(usize::from(slot))?;
-        let green_shift=if format==PixelFormat::Rgb565 {2_u8}else{3_u8};
-        let mut packed=[rgb[0_usize]>>3_u8,rgb[1_usize]>>green_shift,rgb[2_usize]>>3_u8];
-        if explored {for channel in &mut packed {*channel=channel.div_euclid(2_u8);}}
-        Some([expand5(packed[0_usize]),if format==PixelFormat::Rgb565 {expand6(packed[1_usize])}else{expand5(packed[1_usize])},expand5(packed[2_usize])])
+        if usize::from(slot)>=PLAYER_COUNT {return None;}
+        self.colors.get(PLAYER_OFFSET.saturating_add(usize::from(slot))).map(|rgb|packed(*rgb,format,explored))
     }
+}
+
+/// Original565/555 channel conversion and optional packed half-shadow.
+fn packed(rgb:[u8;3],format:PixelFormat,explored:bool)->[u8;3] {
+    let green_shift=if format==PixelFormat::Rgb565 {2_u8}else{3_u8};
+    let mut channels=[rgb[0_usize]>>3_u8,rgb[1_usize]>>green_shift,rgb[2_usize]>>3_u8];
+    if explored {for channel in &mut channels {*channel=channel.div_euclid(2_u8);}}
+    [expand5(channels[0_usize]),if format==PixelFormat::Rgb565 {expand6(channels[1_usize])}else{expand5(channels[1_usize])},expand5(channels[2_usize])]
 }
 
 #[cfg(test)]

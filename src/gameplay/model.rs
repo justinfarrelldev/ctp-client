@@ -373,6 +373,8 @@ pub struct MapFilters {
     pub fog_of_war: bool,
     /// Show minimap/radar.
     pub radar: bool,
+    /// Source radar presentation switches, never gameplay permissions.
+    pub radar_options:radar::RadarPreferences,
 }
 
 /* Released ctp2_source/ctp2_code/ctp/userprofile.txt sets both
@@ -391,6 +393,7 @@ impl Default for MapFilters {
             city_influence:true,
             fog_of_war: true,
             radar: true,
+            radar_options:radar::RadarPreferences::default(),
         }
     }
 }
@@ -453,6 +456,8 @@ pub struct GameState {
 
 /// Game-state actions, turn processing, fog, combat, and generation helpers.
 mod actions;
+/// Presentation-only source radar switches.
+pub mod radar;
 /// Validated public world normalization shared by drawing and coordinate intents.
 pub(crate) mod topology;
 /// Exclusive map identities and received movement-selection handoff.
