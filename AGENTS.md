@@ -179,6 +179,12 @@ You can fetch documentation here as needed:
 - **`https://github.com/civctp/civctp2` is NOT the original released CTP2 source.** It is the **Apolyton Edition**, which we are **NOT trying to copy**. Do not use it or its accumulated community UI/gameplay changes as implementation authority or silently treat them as retail behavior. The local released source above is authoritative; explicitly identify installation/reference variants rather than importing Apolyton changes.
 - **UI scaling is deferred to later work.** Preserve the current scaling while restoring original-source UI accuracy/functionality. Track scaling discrepancies for that later pass; do not spend current screen work on global/per-widget scaling, resampling, or ad-hoc screenshot-fitting adjustments. Do not claim full-frame parity while unresolved scaling differences remain.
 
+## Important - Do not use random scripts
+
+Do not use random Javascript or Python scripts where your internal tools would suffice. It is inefficient and prone to error. Instead of using JS to read a directory and all of its files ending in .rs, use your built-in tools to read those files.
+
+Do not use Ripgrep, Grep or Find (or other similar tools) for these either where the internal tools would suffice. Use your internal tools.
+
 ## End-goal
 
 The end goal is to have near-perfect copies of the original games playable via this client. The server that the client should be integrated with is available if you `cd $CTPSERVER` - that server should be the authoritative single-source-of-truth when playing multiplayer online. The client should expose ALL prerequisite server options for logging in, for playing the games (switching gamemodes, customizations the server exposes, etc) and for allowing people to play multiplayer. Please note that the client should be built around the server's authoritativeness while playing in multiplayer, for now singleplayer should not be a target.
